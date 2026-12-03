@@ -95,13 +95,7 @@ All trap paths (`internal_prefix`), polymorphic credential prefixes (`internal/t
 
 Mazetrix is free and open-source software published under GNU AGPL-3.0 by PhuongNA (`@misecx`). All features in this repository are available cleanly without license keys or paywalls.
 
-If Mazetrix saves bandwidth or blocks automated noise on your servers, voluntary personal sponsorship helps fund maintenance and new open-source stack profiles via [GitHub Sponsors](https://github.com/sponsors/misecx), [mazetrix.pages.dev/#donate](https://mazetrix.pages.dev/#donate), or the personal VietQR card below. Sponsorship is purely voluntary and carries no feature gates or support obligations.
-
-<details>
-<summary>Personal VietQR / Napas 247 (SACOMBANK - Nguyen Anh Phuong)</summary>
-<p><img src="./assets/vietqr-donate.png" alt="VietQR Napas 247 - Nguyen Anh Phuong - SACOMBANK 68989" width="240" /></p>
-<p>Bank: SACOMBANK (Napas 247) | Account Holder: NGUYEN ANH PHUONG | Account No.: <code>68989</code> | Memo: <code>CHUYEN TIEN NHANH QUA QR</code></p>
-</details>
+If Mazetrix saves bandwidth or blocks automated noise on your servers, voluntary personal sponsorship helps fund maintenance and new open-source stack profiles via [GitHub Sponsors](https://github.com/sponsors/misecx) or [mazetrix.pages.dev/#donate](https://mazetrix.pages.dev/#donate). Sponsorship is purely voluntary and carries no feature gates or support obligations.
 
 ## Contributing
 

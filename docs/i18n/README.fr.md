@@ -54,13 +54,7 @@ mazetrix selftest -tells
 
 ## Auteur et soutien volontaire
 
-Mazetrix est un logiciel libre sous licence GNU AGPL-3.0 maintenu par PhuongNA (`@misecx`), sans clé de licence ni restriction. Un don volontaire personnel via [GitHub Sponsors](https://github.com/sponsors/misecx), [mazetrix.pages.dev/#donate](https://mazetrix.pages.dev/#donate) ou le VietQR ci-dessous aide au financement de la maintenance.
-
-<details>
-<summary>Personal VietQR / Napas 247 (SACOMBANK - Nguyen Anh Phuong)</summary>
-<p><img src="../../assets/vietqr-donate.png" alt="VietQR Napas 247 - Nguyen Anh Phuong - SACOMBANK 68989" width="240" /></p>
-<p>Bank: SACOMBANK (Napas 247) | Account Holder: NGUYEN ANH PHUONG | Account No.: <code>68989</code> | Memo: <code>CHUYEN TIEN NHANH QUA QR</code></p>
-</details>
+Mazetrix est un logiciel libre sous licence GNU AGPL-3.0 maintenu par PhuongNA (`@misecx`), sans clé de licence ni restriction. Un don volontaire personnel via [GitHub Sponsors](https://github.com/sponsors/misecx) ou [mazetrix.pages.dev/#donate](https://mazetrix.pages.dev/#donate) aide au financement de la maintenance.
 
 ## Contribuer
 

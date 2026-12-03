@@ -54,13 +54,7 @@ mazetrix selftest -tells
 
 ## 작성자 및 자발적 후원
 
-Mazetrix는 PhuongNA(`@misecx`)가 GNU AGPL-3.0 라이선스로 공개한 완전 무료 오픈소스 소프트웨어입니다. [GitHub Sponsors](https://github.com/sponsors/misecx), [mazetrix.pages.dev/#donate](https://mazetrix.pages.dev/#donate) 또는 아래 개인 VietQR을 통해 기능 제한이나 상업적 조건 없이 자발적으로 후원할 수 있습니다.
-
-<details>
-<summary>Personal VietQR / Napas 247 (SACOMBANK - Nguyen Anh Phuong)</summary>
-<p><img src="../../assets/vietqr-donate.png" alt="VietQR Napas 247 - Nguyen Anh Phuong - SACOMBANK 68989" width="240" /></p>
-<p>Bank: SACOMBANK (Napas 247) | Account Holder: NGUYEN ANH PHUONG | Account No.: <code>68989</code> | Memo: <code>CHUYEN TIEN NHANH QUA QR</code></p>
-</details>
+Mazetrix는 PhuongNA(`@misecx`)가 GNU AGPL-3.0 라이선스로 공개한 완전 무료 오픈소스 소프트웨어입니다. [GitHub Sponsors](https://github.com/sponsors/misecx) 또는 [mazetrix.pages.dev/#donate](https://mazetrix.pages.dev/#donate)를 통해 기능 제한이나 상업적 조건 없이 자발적으로 후원할 수 있습니다.
 
 ## 기여하기
 

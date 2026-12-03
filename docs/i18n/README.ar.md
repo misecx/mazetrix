@@ -60,17 +60,7 @@ mazetrix selftest -tells
 
 ## المؤلف والدعم التطوعي
 
-مشروع Mazetrix مجاني ومفتوح المصدر بموجب رخصة GNU AGPL-3.0 من تطوير PhuongNA (`@misecx`). يمكن دعم البحث المستمر تطوعيا عبر [GitHub Sponsors](https://github.com/sponsors/misecx) أو [mazetrix.pages.dev/#donate](https://mazetrix.pages.dev/#donate) أو عبر VietQR الشخصي أدناه دون أي قيود على المزايا.
-
-</div>
-
-<details>
-<summary>Personal VietQR / Napas 247 (SACOMBANK - Nguyen Anh Phuong)</summary>
-<p><img src="../../assets/vietqr-donate.png" alt="VietQR Napas 247 - Nguyen Anh Phuong - SACOMBANK 68989" width="240" /></p>
-<p>Bank: SACOMBANK (Napas 247) | Account Holder: NGUYEN ANH PHUONG | Account No.: <code>68989</code> | Memo: <code>CHUYEN TIEN NHANH QUA QR</code></p>
-</details>
-
-<div dir="rtl">
+مشروع Mazetrix مجاني ومفتوح المصدر بموجب رخصة GNU AGPL-3.0 من تطوير PhuongNA (`@misecx`). يمكن دعم البحث المستمر تطوعيا عبر [GitHub Sponsors](https://github.com/sponsors/misecx) أو [mazetrix.pages.dev/#donate](https://mazetrix.pages.dev/#donate) دون أي قيود على المزايا.
 
 ## المساهمة والأمان
 

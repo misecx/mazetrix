@@ -87,13 +87,7 @@ mazetrix doctor -config mazetrix.json
 
 Mazetrix được phát hành miễn phí theo giấy phép GNU AGPL-3.0 bởi PhuongNA (`@misecx`). Toàn bộ tính năng đều mở sẵn, không có khóa bản quyền hay rào cản thương mại.
 
-Nếu Mazetrix giúp giảm tải cho máy chủ của bạn, tác giả trân trọng mọi khoản ủng hộ cá nhân hoàn toàn tự nguyện qua [GitHub Sponsors](https://github.com/sponsors/misecx), [mazetrix.pages.dev/vi/#donate](https://mazetrix.pages.dev/vi/#donate) hoặc mã VietQR bên dưới. Việc ủng hộ không kèm theo cam kết dịch vụ hay ràng buộc thương mại.
-
-<details>
-<summary>Mã VietQR cá nhân / Napas 247 (SACOMBANK - Nguyễn Anh Phương)</summary>
-<p><img src="../../assets/vietqr-donate.png" alt="VietQR Napas 247 - Nguyen Anh Phuong - SACOMBANK 68989" width="240" /></p>
-<p>Ngân hàng: SACOMBANK (Napas 247) | Chủ tài khoản: NGUYEN ANH PHUONG | Số tài khoản: <code>68989</code> | Nội dung: <code>CHUYEN TIEN NHANH QUA QR</code></p>
-</details>
+Nếu Mazetrix giúp giảm tải cho máy chủ của bạn, tác giả trân trọng mọi khoản ủng hộ cá nhân hoàn toàn tự nguyện qua [GitHub Sponsors](https://github.com/sponsors/misecx) hoặc [mazetrix.pages.dev/vi/#donate](https://mazetrix.pages.dev/vi/#donate). Việc ủng hộ không kèm theo cam kết dịch vụ hay ràng buộc thương mại.
 
 ## Đóng góp mã nguồn
 
