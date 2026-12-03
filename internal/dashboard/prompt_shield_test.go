@@ -30,7 +30,9 @@ func TestPromptShieldCRUDPersistenceRBACAndLiveHotReload(t *testing.T) {
 	cfg.Admin.Token = "admin-ps-token-012345"
 	audHash, _ := HashPassword("AudPass!2026")
 	socHash, _ := HashPassword("SocPass!2026")
+	admHash, _ := HashPassword("AdmPass!2026")
 	cfg.Admin.Users = []config.AdminUser{
+		{Username: "superadmin", PasswordHash: admHash, Role: RoleSuperAdmin},
 		{Username: "auditor1", PasswordHash: audHash, Role: RoleAuditor},
 		{Username: "soc1", PasswordHash: socHash, Role: RoleSOCResponder},
 	}
@@ -66,8 +68,8 @@ func TestPromptShieldCRUDPersistenceRBACAndLiveHotReload(t *testing.T) {
 		return w
 	}
 
-	// Sign in via cookie to test CSRF + RBAC.
-	wLogin := call("POST", "/api/v1/auth/login", "", nil, "", map[string]string{"token": cfg.Admin.Token})
+	// Sign in via superadmin RBAC cookie to test CSRF + RBAC.
+	wLogin := call("POST", "/api/v1/auth/login", "", nil, "", map[string]string{"username": "superadmin", "password": "AdmPass!2026"})
 	if wLogin.Code != 200 {
 		t.Fatalf("admin login failed: %d", wLogin.Code)
 	}

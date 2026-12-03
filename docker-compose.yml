@@ -1,16 +1,20 @@
 # Copyright (c) 2026 PhuongNA (@misecx). Licensed under GNU AGPL-3.0.
 # 30-second Quickstart Stack: Mazetrix CE Gateway guarding bundled demo-site.
+# On first start, open http://127.0.0.1:9090/ to create your Super Admin account + optional 2FA OTP.
 services:
   demosite:
     build: .
     command: ["demo-site", "-listen", ":8081"]
+    healthcheck:
+      disable: true
 
   mazetrix:
     build: .
     depends_on: [demosite]
     environment:
-      MAZETRIX_SECRET: ${MAZETRIX_SECRET:-change-this-32byte-hmac-secret-for-production}
-      MAZETRIX_ADMIN_TOKEN: ${MAZETRIX_ADMIN_TOKEN:-change-this-admin-console-token}
+      MAZETRIX_SECRET: ${MAZETRIX_SECRET:-}
+      MAZETRIX_ADMIN_USER: ${MAZETRIX_ADMIN_USER:-}
+      MAZETRIX_ADMIN_PASSWORD: ${MAZETRIX_ADMIN_PASSWORD:-}
       MAZETRIX_UPSTREAM: http://demosite:8081
     ports:
       - "8080:8080"

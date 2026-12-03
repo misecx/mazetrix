@@ -1050,7 +1050,8 @@ func Load(path string) (*Config, error) {
 
 // Validate checks the values and fills generated secrets.
 func (c *Config) Validate() error {
-	if strings.HasPrefix(c.Secret, "change-me") || strings.HasPrefix(c.Admin.Token, "change-me") {
+	if strings.HasPrefix(c.Secret, "change-me") || strings.HasPrefix(c.Secret, "change-this") ||
+		strings.HasPrefix(c.Admin.Token, "change-me") || strings.HasPrefix(c.Admin.Token, "change-this") {
 		return fmt.Errorf("secret and admin.token still hold a placeholder: set real values or leave them empty")
 	}
 	if c.Secret != "" && len(c.Secret) < 16 {

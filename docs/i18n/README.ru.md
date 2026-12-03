@@ -59,6 +59,11 @@ mazetrix selftest -tells
 .\deploy\Install-MazetrixWindows.ps1 -BinaryPath .\dist\mazetrix-windows-amd64.exe -Mode sidecar -Profile ai-shield
 .\connectors\iis\Install-MazetrixIIS.ps1 -SiteName "Default Web Site" -SidecarUrl "http://127.0.0.1:9081" -TimeoutMs 10
 ```
+### Первая настройка консоли (:9090), продакшн `80`/`443` и релизы
+
+- Мастер первого входа (`:9090`): Откройте `http://127.0.0.1:9090/` (или через SSH-туннель `ssh -N -L 9090:127.0.0.1:9090 ops@host`), чтобы создать первого `super_admin` с логином, паролем и опциональным 6-значным TOTP (статический веб-токен отключен). Сброс и управление доступны через `mazetrix user set -config mazetrix.json -user admin -password '...'`.
+- Промышленные порты `80` / `443`: Оставьте Nginx/Apache/IIS на `80`/`443` в режиме Sidecar (`127.0.0.1:9081`) или запустите Gateway с TLS (`-p 80:8080 -p 443:8443`).
+- Готовые сборки GitHub Releases: `mazetrix-linux-amd64`, `mazetrix-linux-arm64`, `mazetrix-darwin-arm64`, `mazetrix-windows-amd64.exe` и `SHA256SUMS`.
 
 ---
 

@@ -26,29 +26,60 @@
         </div>
       </div>
 
-      <div class="login-tabs" role="tablist">
-        <button type="button" id="tab-token" class="tab-btn active" role="tab" aria-selected="true" data-i18n="login_tab_token">Admin Token</button>
-        <button type="button" id="tab-rbac" class="tab-btn" role="tab" aria-selected="false" data-i18n="login_tab_rbac">RBAC / MFA</button>
+      <div id="setup-panel" class="hidden">
+        <div class="setup-head">
+          <strong data-i18n="setup_heading">Khởi tạo tài khoản Super Admin</strong>
+          <p class="setup-sub" data-i18n="setup_desc">Chưa có tài khoản quản trị nào. Tạo tài khoản đầu tiên để bảo vệ Command Console (:9090).</p>
+        </div>
+        <form id="setup-form" class="login-form" autocomplete="off">
+          <div id="setup-code-wrap" class="field hidden">
+            <label for="su-code" data-i18n="setup_code_lbl">Mã xác nhận khởi tạo (MAZETRIX_SETUP_CODE)</label>
+            <input id="su-code" type="password" placeholder="••••••••">
+          </div>
+          <div class="field">
+            <label for="su-user" data-i18n="login_user">Tên đăng nhập</label>
+            <input id="su-user" type="text" placeholder="admin" required minlength="3">
+          </div>
+          <div class="field">
+            <label for="su-pass" data-i18n="setup_pass_lbl">Mật khẩu (tối thiểu 10 ký tự)</label>
+            <input id="su-pass" type="password" placeholder="••••••••••••" required minlength="10">
+          </div>
+          <div class="field">
+            <label for="su-pass2" data-i18n="setup_pass2_lbl">Nhập lại mật khẩu</label>
+            <input id="su-pass2" type="password" placeholder="••••••••••••" required minlength="10">
+          </div>
+          <label class="ps-check">
+            <input type="checkbox" id="su-enable-otp">
+            <span data-i18n="setup_otp_toggle">Bật xác thực 2 lớp OTP (TOTP Authenticator)</span>
+          </label>
+          <div id="su-otp-box" class="setup-otp-box hidden">
+            <div class="otp-secret-row">
+              <code id="su-totp-secret" class="mono"></code>
+              <button type="button" id="su-copy-totp" class="btn btn-sm btn-outline" data-i18n="btn_copy">Sao chép</button>
+            </div>
+            <div class="otp-hint" id="su-totp-uri"></div>
+            <div class="field">
+              <label for="su-totp-code" data-i18n="setup_otp_verify_lbl">Nhập mã 6 số từ app Authenticator để xác nhận</label>
+              <input id="su-totp-code" type="text" inputmode="numeric" maxlength="6" placeholder="123456">
+            </div>
+          </div>
+          <div id="setup-error" class="alert-err hidden" role="alert"></div>
+          <button type="submit" class="btn btn-primary btn-block" data-i18n="setup_submit">Tạo tài khoản &amp; Đăng nhập</button>
+        </form>
       </div>
 
       <form id="login-form" class="login-form" autocomplete="off">
-        <div id="field-token" class="field">
-          <label for="in-token" data-i18n="login_token_label">Mã quản trị (Admin Token / OIDC JWT)</label>
-          <input id="in-token" type="password" placeholder="••••••••••••" required>
+        <div class="field">
+          <label for="in-user" data-i18n="login_user">Tên đăng nhập</label>
+          <input id="in-user" type="text" placeholder="admin" required>
         </div>
-        <div id="field-rbac" class="hidden">
-          <div class="field">
-            <label for="in-user" data-i18n="login_user">Tên đăng nhập</label>
-            <input id="in-user" type="text" placeholder="soc-analyst">
-          </div>
-          <div class="field">
-            <label for="in-pass" data-i18n="login_pass">Mật khẩu</label>
-            <input id="in-pass" type="password" placeholder="••••••••">
-          </div>
-          <div class="field">
-            <label for="in-totp" data-i18n="login_totp">Mã MFA TOTP (nếu bật)</label>
-            <input id="in-totp" type="text" inputmode="numeric" maxlength="6" placeholder="123456">
-          </div>
+        <div class="field">
+          <label for="in-pass" data-i18n="login_pass">Mật khẩu</label>
+          <input id="in-pass" type="password" placeholder="••••••••••••" required>
+        </div>
+        <div class="field">
+          <label for="in-totp" data-i18n="login_totp">Mã MFA TOTP (tùy chọn — bỏ trống nếu chưa bật)</label>
+          <input id="in-totp" type="text" inputmode="numeric" maxlength="6" placeholder="123456">
         </div>
         <div id="login-error" class="alert-err hidden" role="alert"></div>
         <button type="submit" class="btn btn-primary btn-block" data-i18n="login_submit">Đăng nhập an toàn</button>
@@ -146,6 +177,7 @@
           <!-- Domain: siem -->
           <button type="button" class="sub-tab hidden" data-domain="siem" data-view="reports" data-i18n="nav_siem_storage">Lưu trữ 3 tầng &amp; SIEM</button>
           <button type="button" class="sub-tab hidden" data-domain="siem" data-view="audit" data-i18n="nav_audit">Nhật ký Kiểm toán</button>
+          <button type="button" class="sub-tab hidden" data-domain="siem" data-view="users" data-i18n="nav_users">Tài khoản &amp; OTP</button>
         </div>
 
         <div class="subbar-meta">
@@ -566,6 +598,7 @@
                 <button type="submit" class="btn btn-primary" data-i18n="btn_apply_pol">Áp dụng tức thì (Không gián đoạn)</button>
               </form>
               <div class="compliance-box mt-16" id="compliance-info"></div>
+              <div class="pol-guide-box mt-12" id="pol-guide-box"></div>
             </div>
           </div>
 
@@ -1122,6 +1155,121 @@
               </thead>
               <tbody id="audit-tbody"></tbody>
             </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 9C: RBAC Users, OTP (2FA) & API Keys -->
+      <section id="view-users" class="view-pane hidden">
+        <div class="policy-grid">
+          <div class="panel">
+            <div class="panel-head">
+              <div class="panel-title-wrap">
+                <svg class="ic panel-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                <h2 data-i18n="usr_heading">Quản lý Tài khoản Quản trị &amp; OTP</h2>
+              </div>
+              <button type="button" id="btn-users-refresh" class="btn btn-outline btn-sm" data-i18n="btn_refresh">Làm mới</button>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th data-i18n="login_user">Tên đăng nhập</th>
+                    <th data-i18n="col_role">Vai trò</th>
+                    <th>OTP</th>
+                    <th data-i18n="usr_col_source">Nguồn</th>
+                    <th class="col-right" data-i18n="col_action">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody id="rbac-users-tbody"></tbody>
+              </table>
+            </div>
+            <div class="panel-body border-top">
+              <form id="rbac-user-form" class="stack-form" autocomplete="off">
+                <h3 data-i18n="usr_form_title">Thêm / Cập nhật Tài khoản</h3>
+                <div class="ps-form-grid">
+                  <div class="field">
+                    <label for="usr-name" data-i18n="login_user">Tên đăng nhập</label>
+                    <input id="usr-name" class="ctrl-input" type="text" placeholder="soc-operator" required minlength="3">
+                  </div>
+                  <div class="field">
+                    <label for="usr-pass" data-i18n="usr_pass_opt">Mật khẩu (tối thiểu 10 ký tự khi tạo mới)</label>
+                    <input id="usr-pass" class="ctrl-input" type="password" placeholder="••••••••••••">
+                  </div>
+                  <div class="field">
+                    <label for="usr-role" data-i18n="col_role">Vai trò</label>
+                    <select id="usr-role" class="ctrl-select">
+                      <option value="super_admin">super_admin</option>
+                      <option value="tenant_admin">tenant_admin</option>
+                      <option value="soc_responder" selected>soc_responder</option>
+                      <option value="auditor">auditor</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="ps-toolbar">
+                  <label class="ps-inline-num"><span data-i18n="usr_otp_mode">Cấu hình OTP:</span>
+                    <select id="usr-totp-mode" class="ctrl-select">
+                      <option value="keep" data-i18n="usr_otp_keep">Giữ nguyên</option>
+                      <option value="set" data-i18n="usr_otp_set">Tạo / Bật OTP mới</option>
+                      <option value="off" data-i18n="usr_otp_off">Tắt OTP</option>
+                    </select>
+                  </label>
+                  <button type="button" id="btn-usr-gen-otp" class="btn btn-sm btn-outline hidden" data-i18n="usr_btn_gen_otp">Sinh mã OTP</button>
+                </div>
+                <div id="usr-otp-box" class="setup-otp-box hidden">
+                  <div class="otp-secret-row">
+                    <code id="usr-totp-secret" class="mono"></code>
+                    <button type="button" id="usr-copy-totp" class="btn btn-sm btn-outline" data-i18n="btn_copy">Sao chép</button>
+                  </div>
+                  <div class="field">
+                    <label for="usr-totp-code" data-i18n="setup_otp_verify_lbl">Nhập mã 6 số để xác nhận bật OTP</label>
+                    <input id="usr-totp-code" class="ctrl-input short" type="text" inputmode="numeric" maxlength="6" placeholder="123456">
+                  </div>
+                </div>
+                <div id="usr-error" class="alert-err hidden"></div>
+                <button type="submit" class="btn btn-primary btn-sm" data-i18n="usr_btn_save">Lưu tài khoản</button>
+              </form>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <div class="panel-title-wrap">
+                <svg class="ic panel-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                <h2 data-i18n="usr_keys_heading">API Keys tự động hóa (Bearer mzk_)</h2>
+              </div>
+            </div>
+            <div class="panel-body">
+              <form id="apikey-form" class="inline-form">
+                <input id="key-name" class="ctrl-input" type="text" data-i18n-placeholder="usr_ph_key_name" placeholder="Tên API Key (vd: ci-siem-sync)" required>
+                <select id="key-role" class="ctrl-select">
+                  <option value="auditor">auditor</option>
+                  <option value="soc_responder">soc_responder</option>
+                  <option value="super_admin">super_admin</option>
+                </select>
+                <button type="submit" class="btn btn-primary btn-sm" data-i18n="usr_btn_new_key">Tạo API Key</button>
+              </form>
+              <div id="apikey-created-box" class="terminal-box hidden mt-12">
+                <div class="terminal-head">
+                  <span data-i18n="usr_key_once">Sao chép ngay (chỉ hiển thị 1 lần):</span>
+                  <button type="button" id="btn-copy-apikey" class="btn btn-sm btn-term" data-i18n="btn_copy">Sao chép</button>
+                </div>
+                <pre id="apikey-created-val"></pre>
+              </div>
+            </div>
+            <div class="table-wrap border-top">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th data-i18n="usr_col_key_name">Tên Key</th>
+                    <th>Prefix</th>
+                    <th data-i18n="col_role">Vai trò</th>
+                    <th class="col-right" data-i18n="col_action">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody id="rbac-keys-tbody"></tbody>
+              </table>
+            </div>
           </div>
         </div>
       </section>

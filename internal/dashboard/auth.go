@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -82,17 +83,24 @@ type AuthManager struct {
 	sessions map[string]authSession
 	nextSeq  uint64
 
+	userMu       sync.Mutex
+	usersStat    os.FileInfo
+	managedUsers []config.AdminUser
+	apiKeys      []ManagedAPIKey
+
 	loginMu    sync.Mutex
 	loginFails map[string]loginAttemptWindow
 }
 
-// NewAuthManager initializes console authentication.
+// NewAuthManager initializes console authentication and loads persisted managed users.
 func NewAuthManager(cfg *config.Config) *AuthManager {
-	return &AuthManager{
+	a := &AuthManager{
 		cfg:        cfg,
 		sessions:   map[string]authSession{},
 		loginFails: map[string]loginAttemptWindow{},
 	}
+	a.LoadUsersFromDisk()
+	return a
 }
 
 // HashPassword hashes password using PBKDF2-SHA512 (Go 1.24 stdlib crypto/pbkdf2).
@@ -220,26 +228,23 @@ func (a *AuthManager) VerifyOIDC(jwtStr string) (Principal, error) {
 	return Principal{Username: claims.Sub, Role: role, TenantID: strings.TrimSpace(claims.TenantID), ExpiresAt: time.Unix(claims.Exp, 0)}, nil
 }
 
-// AuthenticateCredentials verifies either the admin token or local RBAC username/password (+ optional TOTP).
+// AuthenticateCredentials verifies local RBAC username/password (+ optional TOTP) or configured OIDC JWT.
+// Raw static Admin.Token web sign-ins are disabled to enforce per-operator RBAC and 2FA OTP hygiene.
 func (a *AuthManager) AuthenticateCredentials(token, username, password, totp string) (Principal, error) {
 	if token != "" {
-		if subtle.ConstantTimeCompare([]byte(token), []byte(a.cfg.Admin.Token)) == 1 {
-			return Principal{Username: "admin", Role: RoleSuperAdmin}, nil
+		if a.cfg != nil && a.cfg.Admin.OIDCHMACSecret != "" {
+			if p, err := a.VerifyOIDC(token); err == nil {
+				return p, nil
+			}
 		}
-		if p, err := a.VerifyOIDC(token); err == nil {
-			return p, nil
-		}
-		return Principal{}, errors.New("invalid credentials")
+		return Principal{}, errors.New("token web login is disabled; sign in with username and password")
 	}
 	if username == "" || password == "" {
 		return Principal{}, errors.New("credentials required")
 	}
-	var matched *config.AdminUser
-	for i := range a.cfg.Admin.Users {
-		if subtle.ConstantTimeCompare([]byte(a.cfg.Admin.Users[i].Username), []byte(username)) == 1 {
-			matched = &a.cfg.Admin.Users[i]
-		}
-	}
+	a.userMu.Lock()
+	matched := a.findUserLocked(username)
+	a.userMu.Unlock()
 	if matched == nil {
 		// Equalize timing against known-username password verification.
 		_ = VerifyPassword(password, dummyPasswordHash)
@@ -372,10 +377,13 @@ func (a *AuthManager) DestroySession(sid string) {
 // AuthenticateRequest resolves the caller from Authorization: Bearer or secure session cookie.
 // Note: URL query ?token= is explicitly NOT accepted (P0-10 fix).
 func (a *AuthManager) AuthenticateRequest(r *http.Request) (Principal, bool, bool) {
-	// 1. Programmatic Bearer token (API/CLI/Hub sync) — exempt from cookie CSRF check.
+	// 1. Programmatic Bearer token (API key mzk_, legacy hub/CLI token, or OIDC JWT) — exempt from CSRF.
 	if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
 		tok := strings.TrimSpace(strings.TrimPrefix(h, "Bearer "))
-		if tok != "" && subtle.ConstantTimeCompare([]byte(tok), []byte(a.cfg.Admin.Token)) == 1 {
+		if p, kOk := a.VerifyAPIKey(tok); kOk {
+			return p, true, false
+		}
+		if tok != "" && a.cfg != nil && a.cfg.Admin.Token != "" && subtle.ConstantTimeCompare([]byte(tok), []byte(a.cfg.Admin.Token)) == 1 {
 			return Principal{Username: "api-token", Role: RoleSuperAdmin, ExpiresAt: time.Now().Add(time.Hour)}, true, false
 		}
 		if p, err := a.VerifyOIDC(tok); err == nil {

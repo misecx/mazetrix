@@ -74,8 +74,8 @@ See [Windows Server &amp; IIS 10+ Guide](./docs/WINDOWS-IIS.md) for ARR setup, A
 
 ### Console Sign-In (`:9090`) &amp; Zero-Downtime Upgrades
 
-- Read `MAZETRIX_ADMIN_TOKEN` from `/etc/mazetrix/mazetrix.env` on Linux/macOS or `[Environment]::GetEnvironmentVariable("MAZETRIX_ADMIN_TOKEN", "Machine")` on Windows.
-- Tunnel remotely over SSH (`ssh -N -L 9090:127.0.0.1:9090 ops@host`) and open `http://127.0.0.1:9090/`.
+- Open `http://127.0.0.1:9090/` on first start (or tunnel remotely over SSH: `ssh -N -L 9090:127.0.0.1:9090 ops@host`) to complete the First-Run Super Admin setup (Username, Password, and optional 6-digit 2FA OTP). Manage or recover users over SSH anytime via `mazetrix user set -config mazetrix.json -user admin -password '...'`.
+- For public `80` / `443` traffic in live production, either keep Nginx/Apache/IIS on `80`/`443` using Sidecar mode (`127.0.0.1:9081`) or run Standalone Gateway with TLS certificates and `-p 80:8080 -p 443:8443`.
 - Reload policy rules with zero dropped connections via `mazetrix check-config` and `systemctl reload mazetrix` (`SIGHUP`), or follow the atomic binary upgrade steps in [Operations Guide](./docs/OPERATIONS-GUIDE.md).
 
 ---

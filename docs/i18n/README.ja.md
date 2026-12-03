@@ -59,6 +59,11 @@ mazetrix selftest -tells
 .\deploy\Install-MazetrixWindows.ps1 -BinaryPath .\dist\mazetrix-windows-amd64.exe -Mode sidecar -Profile ai-shield
 .\connectors\iis\Install-MazetrixIIS.ps1 -SiteName "Default Web Site" -SidecarUrl "http://127.0.0.1:9081" -TimeoutMs 10
 ```
+### 管理コンソール初回設定 (:9090)、本番 `80`/`443`、リリースバイナリ
+
+- 初回セットアップ (:9090): `http://127.0.0.1:9090/`（リモート時は `ssh -N -L 9090:127.0.0.1:9090 ops@host`）を開き、ユーザー名・パスワード・任意の 6 桁 TOTP OTP で最初の `super_admin` を作成します（静的 Web トークンは無効）。復旧や追加は `mazetrix user set -config mazetrix.json -user admin -password '...'` を実行します。
+- 本番ポート `80` / `443`: Nginx/Apache/IIS の背面 Sidecar (`127.0.0.1:9081`) で運用するか、TLS 付き Gateway (`-p 80:8080 -p 443:8443`) で公開できます。
+- GitHub Releases バイナリ: `mazetrix-linux-amd64`、`mazetrix-linux-arm64`、`mazetrix-darwin-arm64`、`mazetrix-windows-amd64.exe` および `SHA256SUMS` を配布しています。
 
 ---
 

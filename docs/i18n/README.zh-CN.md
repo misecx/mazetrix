@@ -59,6 +59,11 @@ mazetrix selftest -tells
 .\deploy\Install-MazetrixWindows.ps1 -BinaryPath .\dist\mazetrix-windows-amd64.exe -Mode sidecar -Profile ai-shield
 .\connectors\iis\Install-MazetrixIIS.ps1 -SiteName "Default Web Site" -SidecarUrl "http://127.0.0.1:9081" -TimeoutMs 10
 ```
+### 控制台首登 (:9090)、生产端口 `80`/`443` 与预编译二进制
+
+- 首次运行管理员向导 (`:9090`)：打开 `http://127.0.0.1:9090/`（或通过 SSH 隧道 `ssh -N -L 9090:127.0.0.1:9090 ops@host`）创建首个 `super_admin`（用户名、密码及可选 6 位 TOTP 动态口令；Web 端禁用静态令牌）。随时通过 `mazetrix user set -config mazetrix.json -user admin -password '...'` 重置或新增账号。
+- 线上公网 `80` / `443` 部署：Sidecar 模式让 Nginx/Apache/IIS 继续监听 `80`/`443` 并转发校验至 `127.0.0.1:9081`；独立网关模式配合 TLS 证书挂载 `-p 80:8080 -p 443:8443`。
+- GitHub Releases 预编译包：直接下载 `mazetrix-linux-amd64`、`mazetrix-linux-arm64`、`mazetrix-darwin-arm64`、`mazetrix-windows-amd64.exe` 及校验文件 `SHA256SUMS`。
 
 ---
 

@@ -95,6 +95,10 @@ func main() {
 		if err := detachCmd(os.Args[2:]); err != nil {
 			log.Fatal(err)
 		}
+	case "user":
+		if err := userCmd(os.Args[2:]); err != nil {
+			log.Fatal(err)
+		}
 	case "doctor":
 		if err := doctorCmd(os.Args[2:]); err != nil {
 			log.Fatal(err)

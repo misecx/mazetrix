@@ -59,6 +59,11 @@ mazetrix selftest -tells
 .\deploy\Install-MazetrixWindows.ps1 -BinaryPath .\dist\mazetrix-windows-amd64.exe -Mode sidecar -Profile ai-shield
 .\connectors\iis\Install-MazetrixIIS.ps1 -SiteName "Default Web Site" -SidecarUrl "http://127.0.0.1:9081" -TimeoutMs 10
 ```
+### 콘솔 초기 설정 (:9090), 운영 포트 `80`/`443` 및 릴리스 바이너리
+
+- 최초 관리자 마법사 (`:9090`): `http://127.0.0.1:9090/` (원격 서버는 `ssh -N -L 9090:127.0.0.1:9090 ops@host`)에서 사용자 이름, 비밀번호, 선택형 6자리 TOTP OTP로 첫 `super_admin` 계정을 생성합니다(정적 웹 토큰 로그인 비활성화). `mazetrix user set -config mazetrix.json -user admin -password '...'` 명령으로 언제든 계정을 관리할 수 있습니다.
+- 실서비스 `80` / `443` 포트: Nginx/Apache/IIS가 `80`/`443`을 유지하는 Sidecar 모드(`127.0.0.1:9081`) 또는 TLS 인증서 기반 Gateway (`-p 80:8080 -p 443:8443`)를 사용하세요.
+- GitHub Releases 바이너리: `mazetrix-linux-amd64`, `mazetrix-linux-arm64`, `mazetrix-darwin-arm64`, `mazetrix-windows-amd64.exe` 및 `SHA256SUMS`.
 
 ---
 

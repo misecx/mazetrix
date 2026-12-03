@@ -59,6 +59,11 @@ Vollständige Anleitungen: [End-to-End Operations Guide](../OPERATIONS-GUIDE.md)
 .\deploy\Install-MazetrixWindows.ps1 -BinaryPath .\dist\mazetrix-windows-amd64.exe -Mode sidecar -Profile ai-shield
 .\connectors\iis\Install-MazetrixIIS.ps1 -SiteName "Default Web Site" -SidecarUrl "http://127.0.0.1:9081" -TimeoutMs 10
 ```
+### Console-Ersteinrichtung (:9090), Live `80`/`443` & Release-Binaries
+
+- First-Run Setup (`:9090`): Öffnen Sie `http://127.0.0.1:9090/` (oder per SSH-Tunnel `ssh -N -L 9090:127.0.0.1:9090 ops@host`), um den ersten `super_admin` mit Benutzername, Passwort und optionalem 6-stelligem TOTP einzurichten (kein statischer Web-Token). Verwaltung/Recovery jederzeit per `mazetrix user set -config mazetrix.json -user admin -password '...'`.
+- Live-Ports `80` / `443`: Belassen Sie Nginx/Apache/IIS im Sidecar-Modus (`127.0.0.1:9081`) auf `80`/`443` oder nutzen Sie Standalone Gateway mit TLS (`-p 80:8080 -p 443:8443`).
+- GitHub Releases: Fertige Binaries `mazetrix-linux-amd64`, `mazetrix-linux-arm64`, `mazetrix-darwin-arm64`, `mazetrix-windows-amd64.exe` inkl. `SHA256SUMS`.
 
 ---
 

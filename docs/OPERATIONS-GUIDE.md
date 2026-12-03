@@ -11,7 +11,19 @@ Mazetrix ships as a single static Go 1.24 binary (roughly 11 MB) compiled strict
 - Mode 1 (`sidecar`, recommended for production sites): A fail-open (`10 ms` timeout) thin connector inside Nginx, Apache, Windows IIS, Caddy, Traefik, HAProxy, or Envoy asks a local `mazetrix` sidecar how to treat suspicious requests while passing normal traffic straight through.
 - Mode 2 (`gateway`, fastest trial): Mazetrix sits directly in front of your upstream (`-upstream http://127.0.0.1:8080`).
 
-### 1.1 Linux / macOS (Build from Source or Release Binary)
+### 1.1 Linux / macOS (GitHub Release Binary or Build from Source)
+
+Download the static binary matching your CPU from [GitHub Releases](https://github.com/misecx/mazetrix/releases) (`mazetrix-linux-amd64`, `mazetrix-linux-arm64`, `mazetrix-darwin-arm64`, `mazetrix-windows-amd64.exe`) and verify `SHA256SUMS`:
+
+```bash
+# Example for Linux x86_64 (replace binary name for arm64 or darwin-arm64)
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.2.0/mazetrix-linux-amd64
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.2.0/SHA256SUMS
+sha256sum -c SHA256SUMS --ignore-missing
+sudo install -m 0755 mazetrix-linux-amd64 /usr/local/bin/mazetrix
+```
+
+Or compile directly from Go 1.24+ source (`0` third-party packages):
 
 ```bash
 git clone https://github.com/misecx/mazetrix.git
@@ -19,6 +31,13 @@ cd mazetrix
 make build
 sudo install -m 0755 bin/mazetrix /usr/local/bin/mazetrix
 ```
+
+### 1.1b Binding Ports 80 / 443 in Live Production
+
+Quickstart defaults to `:8080` so containers run as non-root (`UID 65532`) without clashing with existing web servers. When going live on HTTP `80` and HTTPS `443`:
+
+- Mode 1 (`sidecar`, zero port or TLS changes): Leave Nginx, Apache, Caddy, Traefik, or Windows IIS listening on `80` and `443` with your existing SSL certificates. Attach Mazetrix locally on `127.0.0.1:9081` (`mazetrix attach -stack nginx ...`).
+- Mode 2 (`gateway` on public `80` / `443`): Configure `"tls": {"cert_file": "/etc/letsencrypt/.../fullchain.pem", "key_file": "/etc/letsencrypt/.../privkey.pem"}` inside `mazetrix.json`, map `-p 80:8080 -p 443:8443` in Docker (or grant `sudo setcap cap_net_bind_service=+ep /usr/local/bin/mazetrix` on Linux), and populate `"trusted_proxies"` when behind Cloudflare or a load balancer so real client IPs appear accurately.
 
 Generate a fresh configuration and `0600` credential file (containing random 48-hex tokens for `MAZETRIX_ADMIN_TOKEN`, `MAZETRIX_SECRET`, `MAZETRIX_CONNECTOR_TOKEN`, and the stealth internal prefix):
 
@@ -95,14 +114,18 @@ docker run -d \
 
 ## 2. Sign In to the Command Console (`:9090`)
 
-For operational security, the Command Console binds to loopback (`127.0.0.1:9090`) by default and refuses unauthenticated requests.
+For operational security, the Command Console binds to loopback (`127.0.0.1:9090`) by default and contains zero hardcoded `admin/admin` passwords.
 
-### 2.1 Retrieve Your Admin Token
+### 2.1 First-Run Admin Setup Wizard & Optional 2FA OTP
 
-Depending on how Mazetrix was initialized, read your initial `super_admin` token from one of two locations:
+1. Open `http://127.0.0.1:9090/` (or forward over SSH first).
+2. Because no operator account exists yet, Mazetrix presents the First-Run Super Admin setup screen. Enter your username, a strong password (minimum 10 characters), and optionally tick 2FA OTP to enroll any TOTP Authenticator app immediately.
+3. Prefer headless/IaC provisioning? Supply `MAZETRIX_ADMIN_USER` and `MAZETRIX_ADMIN_PASSWORD` in `/etc/mazetrix/mazetrix.env` (or manage accounts anytime via SSH using `mazetrix user`):
 
-- Linux / macOS (`mazetrix init`): Inspect `MAZETRIX_ADMIN_TOKEN` inside `/etc/mazetrix/mazetrix.env` (`sudo grep '^MAZETRIX_ADMIN_TOKEN=' /etc/mazetrix/mazetrix.env`) or the generated `.admin.token` file in the data directory.
-- Windows Server (`Install-MazetrixWindows.ps1`): Read the Machine-scoped environment variable via PowerShell with `[System.Environment]::GetEnvironmentVariable("MAZETRIX_ADMIN_TOKEN", "Machine")`.
+```bash
+mazetrix user set -config /etc/mazetrix/mazetrix.json -user admin -password '<StrongPass10+>' -role super_admin -totp generate
+mazetrix user list -config /etc/mazetrix/mazetrix.json
+```
 
 ### 2.2 Connect Securely Over SSH (Remote Servers)
 
@@ -112,18 +135,16 @@ Do not expose port `9090` directly on public firewall interfaces unless protecte
 ssh -N -L 9090:127.0.0.1:9090 ops@your-server.example.com
 ```
 
-Open `http://127.0.0.1:9090/` in your browser, paste `MAZETRIX_ADMIN_TOKEN` (or use username and password after provisioning RBAC accounts), and sign in.
+Open `http://127.0.0.1:9090/` in your browser and sign in with your Username, Password, and optional 6-digit OTP code.
 
-### 2.3 Hardening Console Access (Stealth Prefix, RBAC & MFA)
+### 2.3 Hardening Console Access (Stealth Prefix, RBAC & API Keys)
 
 1. Stealth Prefix (`console_prefix`): Set `"console_prefix": "/_ops_a9f2"` in `mazetrix.json` if the console shares a proxied domain, removing predictable `/admin` exposure.
-2. RBAC Users & TOTP MFA: Open SIEM & Audit and select Admin Users / RBAC (or query `/api/v1/rbac/users`) to create per-operator accounts (`viewer`, `operator`, `super_admin`) with TOTP Authenticator QR enrollment and store the root bootstrap token offline.
-3. API Automation Login:
+2. RBAC Users & OTP Management: Inside SIEM & Audit, open Users & OTP to create scoped accounts (`super_admin`, `tenant_admin`, `soc_responder`, `auditor`), reset passwords, or rotate 2FA OTP secrets. All accounts persist to `<data_dir>/admin_users.json` (`0600`).
+3. Scoped Automation API Keys (`mzk_`): Create dedicated Bearer API keys under Users & OTP instead of sharing interactive human credentials:
 
 ```bash
-curl -c cookies.txt -X POST http://127.0.0.1:9090/api/v1/auth/login \
-  -H 'Content-Type: application/json' \
-  -d '{"token":"<YOUR_MAZETRIX_ADMIN_TOKEN>"}'
+curl -H 'Authorization: Bearer mzk_<YOUR_API_KEY>' http://127.0.0.1:9090/api/summary
 ```
 
 ---
@@ -147,9 +168,15 @@ Click any suspicious session row to open the Forensics Drawer:
 
 Mazetrix separates policy tuning into three independent axes (CLI `mazetrix profiles list` or Deploy & Policy, then Policies & Allowlist):
 
-1. Posture (`profile`): `monitor` (observe-only), `balanced`, `strict`, `paranoid`, `api`, `ai-shield`.
-2. Application Stack (`stack`): 8 open-source presets (`generic`, `wordpress`, `joomla`, `drupal`, `ghost`, `strapi`, `laravel`, `nextjs`) pre-mapped to safe admin routes vs scanner traps.
-3. Upstream / WAF (`upstream_profile`): `direct`, `behind-cloudflare`, `behind-waf`, `iis-arr`, `strict-json-api`.
+1. Posture (`profile`):
+   - `monitor`: Score and log only (`0%` intercept). Ideal for initial baseline rollout.
+   - `balanced`: Default web protection (challenge at `30`, deceive at `60`, tarpit enabled, declared AI crawlers observed).
+   - `strict`: Lower thresholds (`25`/`50`), JS sensor on, Web-Worker PoW on declared AI crawlers, unknown Host routed to decoys. Keeps HTML PoW active (does NOT include `api` mode).
+   - `paranoid`: Lowest thresholds (`20`/`40`), heaviest signal weights, declared AI crawlers deceived directly, longer tarpit (`3000 ms` first byte / `30 s` max hold). Keeps HTML PoW active (does NOT include `api` mode).
+   - `api`: Purpose-built for JSON APIs and mobile backends; disables HTML bait, JS sensor, and Web-Worker PoW, returning `HTTP 429` on challenges.
+   - `ai-shield`: Anti-AI defense forcing declared and stealth AI crawlers into the Markov maze with all 7 AI Prompt Shield rules active (`steering.mode = "stop"`). Note: you can also select `strict` or `paranoid` and enable AI Prompt Shield independently in the Console.
+2. Application Stack (`stack`): 8 open-source presets (`generic`, `wordpress`, `joomla`, `drupal`, `ghost`, `strapi`, `laravel`, `nextjs-spa`) pre-mapped to safe admin routes vs scanner traps.
+3. Upstream / WAF (`upstream_profile`): `direct`, `cloudflare`, `nginx-proxy`, `modsec-crs`, `f5-awaf`, `iis-arr`, `caddy`, `strict-json-api`.
 
 Always test candidate rules using Policy Dry-Run (`POST /api/v1/policy/dry-run`) inside Policies & Allowlist before switching a site from `monitor` to `enforce: "full"`:
 

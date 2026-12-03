@@ -66,6 +66,11 @@ Xem trọn bộ hướng dẫn vòng đời: [Tài liệu Vận hành (Cài đ�
 .\deploy\Install-MazetrixWindows.ps1 -BinaryPath .\dist\mazetrix-windows-amd64.exe -Mode sidecar -Profile ai-shield
 .\connectors\iis\Install-MazetrixIIS.ps1 -SiteName "Default Web Site" -SidecarUrl "http://127.0.0.1:9081" -TimeoutMs 10
 ```
+### Đăng nhập Console (:9090), cổng thực tế `80`/`443` & Tệp cài đặt
+
+- Khởi tạo tài khoản quản trị lần đầu (`:9090`): Mở `http://127.0.0.1:9090/` (hoặc qua đường hầm SSH `ssh -N -L 9090:127.0.0.1:9090 ops@host`) để tạo `super_admin` bằng Tên đăng nhập, Mật khẩu và OTP 2FA 6 số tùy chọn (không dùng admin token tĩnh trên web). Quản trị hoặc khôi phục qua CLI bất kỳ lúc nào với `mazetrix user set -config mazetrix.json -user admin -password '...'`.
+- Triển khai thực tế trên cổng `80` / `443`: Giữ nguyên Nginx/Apache/IIS lắng nghe `80`/`443` theo chế độ Sidecar (`127.0.0.1:9081`), hoặc chạy Gateway độc lập kèm chứng chỉ TLS (`-p 80:8080 -p 443:8443`).
+- Tệp biên dịch sẵn trên GitHub Releases: `mazetrix-linux-amd64`, `mazetrix-linux-arm64`, `mazetrix-darwin-arm64`, `mazetrix-windows-amd64.exe` và `SHA256SUMS`.
 
 ---
 

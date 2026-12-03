@@ -458,7 +458,15 @@ func (d *Dashboard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Authentication endpoints.
+	// Authentication & First-Run Setup endpoints.
+	if path == "/api/v1/auth/bootstrap-status" && r.Method == http.MethodGet {
+		d.handleBootstrapStatus(w, r)
+		return
+	}
+	if path == "/api/v1/auth/bootstrap" && r.Method == http.MethodPost {
+		d.handleBootstrapAdmin(w, r)
+		return
+	}
 	if path == "/api/v1/auth/login" && r.Method == http.MethodPost {
 		d.handleLogin(w, r)
 		return
@@ -661,6 +669,14 @@ func (d *Dashboard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		d.handlePromptShieldReset(w, r, principal)
 	case d.serveEnterpriseAPI(w, r, path, principal):
 		return
+	case path == "/api/v1/rbac/users":
+		d.handleRBACUsers(w, r, principal)
+	case path == "/api/v1/rbac/totp-preview" && r.Method == http.MethodPost:
+		d.handleTOTPPreview(w, r, principal)
+	case path == "/api/v1/rbac/password" && r.Method == http.MethodPost:
+		d.handleOwnPassword(w, r, principal)
+	case path == "/api/v1/rbac/apikeys":
+		d.handleAPIKeys(w, r, principal)
 	case path == "/api/v1/audit":
 		writeJSON(w, d.auditLog(limit(200)))
 	default:
@@ -705,6 +721,12 @@ func (d *Dashboard) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	sid, csrf, ttl := d.auth.CreateSession(p)
 	p.CSRFToken = csrf
+	d.setSessionCookie(w, r, sid, ttl)
+	d.recordAudit(p, "login", "console", "authenticated session created")
+	writeJSON(w, p)
+}
+
+func (d *Dashboard) setSessionCookie(w http.ResponseWriter, r *http.Request, sid string, ttl time.Duration) {
 	cookiePath := "/"
 	if pfx := d.currentAdminPrefix(); pfx != "" {
 		cookiePath = pfx
@@ -718,8 +740,197 @@ func (d *Dashboard) handleLogin(w http.ResponseWriter, r *http.Request) {
 		SameSite: http.SameSiteStrictMode,
 		MaxAge:   int(ttl.Seconds()),
 	})
-	d.recordAudit(p, "login", "console", "authenticated session created")
+}
+
+func (d *Dashboard) handleBootstrapStatus(w http.ResponseWriter, r *http.Request) {
+	needs := !d.auth.HasAnyUsers()
+	resp := map[string]any{
+		"needs_setup":         needs,
+		"requires_setup_code": d.auth.RequiresSetupCode(),
+	}
+	if needs && r.URL.Query().Get("gen_totp") == "1" {
+		userHint := strings.TrimSpace(r.URL.Query().Get("username"))
+		sec, uri := GenerateTOTPSecret(userHint)
+		resp["totp_secret"] = sec
+		resp["otpauth_uri"] = uri
+	}
+	writeJSON(w, resp)
+}
+
+func (d *Dashboard) handleBootstrapAdmin(w http.ResponseWriter, r *http.Request) {
+	now := time.Now()
+	clientIP := loginClientIP(r)
+	if !d.auth.AllowLogin(clientIP, now) {
+		w.WriteHeader(http.StatusTooManyRequests)
+		writeJSON(w, map[string]string{"error": "rate_limited", "message": "too many setup attempts"})
+		return
+	}
+	var body struct {
+		SetupCode  string `json:"setup_code"`
+		Username   string `json:"username"`
+		Password   string `json:"password"`
+		TOTPSecret string `json:"totp_secret"`
+		TOTPCode   string `json:"totp_code"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&body); err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		writeJSON(w, map[string]string{"error": "invalid_json"})
+		return
+	}
+	p, err := d.auth.BootstrapFirstAdmin(body.SetupCode, body.Username, body.Password, body.TOTPSecret, body.TOTPCode)
+	if err != nil {
+		d.auth.RecordLoginFailure(clientIP, now)
+		code := http.StatusBadRequest
+		if strings.Contains(err.Error(), "already initialized") {
+			code = http.StatusConflict
+		}
+		w.WriteHeader(code)
+		writeJSON(w, map[string]string{"error": "bootstrap_failed", "message": err.Error()})
+		return
+	}
+	sid, csrf, ttl := d.auth.CreateSession(p)
+	p.CSRFToken = csrf
+	d.setSessionCookie(w, r, sid, ttl)
+	d.recordAudit(p, "bootstrap_admin", p.Username, "first-run super_admin created (otp="+strconv.FormatBool(strings.TrimSpace(body.TOTPSecret) != "")+")")
 	writeJSON(w, p)
+}
+
+func (d *Dashboard) handleRBACUsers(w http.ResponseWriter, r *http.Request, p Principal) {
+	if !p.CanAdmin() {
+		w.WriteHeader(http.StatusForbidden)
+		writeJSON(w, map[string]string{"error": "forbidden"})
+		return
+	}
+	switch r.Method {
+	case http.MethodGet:
+		users, keys := d.auth.ListUsers()
+		writeJSON(w, map[string]any{"users": users, "api_keys": keys})
+	case http.MethodPost:
+		if p.Role != RoleSuperAdmin {
+			w.WriteHeader(http.StatusForbidden)
+			writeJSON(w, map[string]string{"error": "forbidden", "message": "super_admin role required"})
+			return
+		}
+		var body struct {
+			Username   string `json:"username"`
+			Password   string `json:"password"`
+			Role       string `json:"role"`
+			TenantID   string `json:"tenant_id"`
+			TOTPMode   string `json:"totp_mode"`
+			TOTPSecret string `json:"totp_secret"`
+			TOTPCode   string `json:"totp_code"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&body); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			writeJSON(w, map[string]string{"error": "invalid_json"})
+			return
+		}
+		rec, err := d.auth.UpsertUser(body.Username, body.Password, body.Role, body.TenantID, body.TOTPMode, body.TOTPSecret, body.TOTPCode, true)
+		if err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			writeJSON(w, map[string]string{"error": "user_update_failed", "message": err.Error()})
+			return
+		}
+		d.recordAudit(p, "rbac_user_upsert", rec.Username, "role="+rec.Role+" otp="+strconv.FormatBool(rec.TOTPEnabled))
+		writeJSON(w, rec)
+	case http.MethodDelete:
+		if p.Role != RoleSuperAdmin {
+			w.WriteHeader(http.StatusForbidden)
+			writeJSON(w, map[string]string{"error": "forbidden", "message": "super_admin role required"})
+			return
+		}
+		target := r.URL.Query().Get("username")
+		if err := d.auth.DeleteUser(p.Username, target); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			writeJSON(w, map[string]string{"error": "user_delete_failed", "message": err.Error()})
+			return
+		}
+		d.recordAudit(p, "rbac_user_delete", target, "removed user")
+		writeJSON(w, map[string]string{"status": "deleted", "username": target})
+	default:
+		w.WriteHeader(http.StatusMethodNotAllowed)
+	}
+}
+
+func (d *Dashboard) handleTOTPPreview(w http.ResponseWriter, r *http.Request, p Principal) {
+	var body struct {
+		Username string `json:"username"`
+	}
+	_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 2<<10)).Decode(&body)
+	target := strings.TrimSpace(body.Username)
+	if target == "" {
+		target = p.Username
+	}
+	sec, uri := GenerateTOTPSecret(target)
+	writeJSON(w, map[string]string{"totp_secret": sec, "otpauth_uri": uri, "username": target})
+}
+
+func (d *Dashboard) handleOwnPassword(w http.ResponseWriter, r *http.Request, p Principal) {
+	var body struct {
+		CurrentPassword string `json:"current_password"`
+		NewPassword     string `json:"new_password"`
+		TOTPMode        string `json:"totp_mode"`
+		TOTPSecret      string `json:"totp_secret"`
+		TOTPCode        string `json:"totp_code"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&body); err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		writeJSON(w, map[string]string{"error": "invalid_json"})
+		return
+	}
+	rec, err := d.auth.ChangeOwnCredentials(p.Username, body.CurrentPassword, body.NewPassword, body.TOTPMode, body.TOTPSecret, body.TOTPCode)
+	if err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		writeJSON(w, map[string]string{"error": "password_change_failed", "message": err.Error()})
+		return
+	}
+	d.recordAudit(p, "self_credential_update", p.Username, "otp="+strconv.FormatBool(rec.TOTPEnabled))
+	writeJSON(w, rec)
+}
+
+func (d *Dashboard) handleAPIKeys(w http.ResponseWriter, r *http.Request, p Principal) {
+	if p.Role != RoleSuperAdmin {
+		w.WriteHeader(http.StatusForbidden)
+		writeJSON(w, map[string]string{"error": "forbidden", "message": "super_admin role required"})
+		return
+	}
+	switch r.Method {
+	case http.MethodGet:
+		_, keys := d.auth.ListUsers()
+		writeJSON(w, keys)
+	case http.MethodPost:
+		var body struct {
+			Name string `json:"name"`
+			Role string `json:"role"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&body); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			writeJSON(w, map[string]string{"error": "invalid_json"})
+			return
+		}
+		if body.Role == "" {
+			body.Role = RoleAuditor
+		}
+		meta, rawSecret, err := d.auth.CreateAPIKey(p.Username, body.Name, body.Role)
+		if err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			writeJSON(w, map[string]string{"error": "apikey_create_failed", "message": err.Error()})
+			return
+		}
+		d.recordAudit(p, "apikey_create", meta.Name, "prefix="+meta.Prefix+" role="+meta.Role)
+		writeJSON(w, map[string]any{"key": meta, "token": rawSecret})
+	case http.MethodDelete:
+		id := r.URL.Query().Get("id")
+		if err := d.auth.RevokeAPIKey(id); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			writeJSON(w, map[string]string{"error": "apikey_revoke_failed", "message": err.Error()})
+			return
+		}
+		d.recordAudit(p, "apikey_revoke", id, "revoked")
+		writeJSON(w, map[string]string{"status": "revoked", "id": id})
+	default:
+		w.WriteHeader(http.StatusMethodNotAllowed)
+	}
 }
 
 func (d *Dashboard) handleLogout(w http.ResponseWriter, r *http.Request) {

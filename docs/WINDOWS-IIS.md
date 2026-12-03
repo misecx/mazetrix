@@ -88,14 +88,17 @@ Invoke-RestMethod -Uri "http://127.0.0.1:9090/healthz/live"
 
 ## 3. Sign In to the Command Console on Windows (`:9090`)
 
-1. Retrieve the Machine-scoped admin token in PowerShell:
+1. Open `http://127.0.0.1:9090/` locally on the Windows host (or tunnel port `9090` over OpenSSH Server, RDP, or bastion, keeping `9090` blocked on public Windows Firewall profiles).
+2. On first launch, Mazetrix presents the First-Run Super Admin Setup Wizard: create your initial username, password (minimum 10 characters), and optionally enroll a 6-digit TOTP Authenticator app.
+3. To provision or reset an operator password and OTP from PowerShell anytime:
 
 ```powershell
-[System.Environment]::GetEnvironmentVariable("MAZETRIX_ADMIN_TOKEN", "Machine")
+& "C:\Program Files\Mazetrix\mazetrix.exe" user set `
+  -config "C:\ProgramData\Mazetrix\mazetrix.json" `
+  -user admin -password "<StrongPass10+>" -role super_admin -totp generate
 ```
 
-2. Open `http://127.0.0.1:9090/` locally on the Windows host (or tunnel `9090` over OpenSSH Server, RDP, or bastion, keeping port `9090` closed on public Windows Firewall profiles).
-3. Paste the token to sign in, then inspect Deploy & Policy, open Sites & Connectors (select Windows IIS), and check live telemetry on Overview and Sessions.
+4. After signing in, open Deploy & Policy, go to Sites & Connectors (select Windows IIS), and verify live telemetry under Overview and Sessions.
 
 ---
 

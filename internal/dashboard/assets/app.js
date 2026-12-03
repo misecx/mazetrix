@@ -6,13 +6,44 @@
 
   const I18N = {
     vi: {
-      login_tab_token: 'Admin Token',
-      login_tab_rbac: 'RBAC / MFA',
-      login_token_label: 'Mã quản trị (Admin Token / OIDC JWT)',
+      setup_heading: 'Khởi tạo tài khoản Super Admin',
+      setup_desc: 'Chưa có tài khoản quản trị nào. Tạo tài khoản đầu tiên để bảo vệ Command Console (:9090).',
+      setup_code_lbl: 'Mã xác nhận khởi tạo (MAZETRIX_SETUP_CODE)',
+      setup_pass_lbl: 'Mật khẩu (tối thiểu 10 ký tự)',
+      setup_pass2_lbl: 'Nhập lại mật khẩu',
+      setup_otp_toggle: 'Bật xác thực 2 lớp OTP (TOTP Authenticator)',
+      setup_otp_verify_lbl: 'Nhập mã 6 số từ app Authenticator để xác nhận',
+      setup_submit: 'Tạo tài khoản & Đăng nhập',
+      setup_pass_mismatch: 'Mật khẩu nhập lại không khớp.',
       login_user: 'Tên đăng nhập',
       login_pass: 'Mật khẩu',
-      login_totp: 'Mã MFA TOTP (nếu bật)',
+      login_totp: 'Mã MFA TOTP (tùy chọn — bỏ trống nếu chưa bật)',
       login_submit: 'Đăng nhập an toàn',
+      nav_users: 'Tài khoản & OTP',
+      usr_heading: 'Quản lý Tài khoản Quản trị & OTP',
+      usr_col_source: 'Nguồn',
+      usr_form_title: 'Thêm / Cập nhật Tài khoản',
+      usr_pass_opt: 'Mật khẩu (tối thiểu 10 ký tự khi tạo mới)',
+      usr_otp_mode: 'Cấu hình OTP:',
+      usr_otp_keep: 'Giữ nguyên',
+      usr_otp_set: 'Tạo / Bật OTP mới',
+      usr_otp_off: 'Tắt OTP',
+      usr_btn_gen_otp: 'Sinh mã OTP',
+      usr_btn_save: 'Lưu tài khoản',
+      usr_keys_heading: 'API Keys tự động hóa (Bearer mzk_)',
+      usr_ph_key_name: 'Tên API Key (vd: ci-siem-sync)',
+      usr_btn_new_key: 'Tạo API Key',
+      usr_key_once: 'Sao chép ngay (chỉ hiển thị 1 lần):',
+      usr_col_key_name: 'Tên Key',
+      lbl_total_short: 'tổng',
+      lbl_ai_agents: 'Tác nhân AI',
+      dr_ip: 'IP nguồn',
+      dr_family: 'Nhóm trình duyệt',
+      dr_score_req: 'Điểm / Yêu cầu',
+      dr_pages_assets: 'Trang / Tài nguyên',
+      dr_bot_agent: 'Bot / Tác nhân ký số',
+      dr_cost: 'Chi phí tiêu hao',
+      dr_tries_held: 'Thử đăng nhập / Giữ chân',
 
       dom_overview: 'Tổng quan',
       dom_rings: 'Phòng vệ 3 vòng',
@@ -258,13 +289,44 @@
       live_reconn: 'KẾT NỐI LẠI',
     },
     en: {
-      login_tab_token: 'Admin Token',
-      login_tab_rbac: 'RBAC / MFA',
-      login_token_label: 'Admin Token or OIDC JWT',
+      setup_heading: 'Create Initial Super Admin',
+      setup_desc: 'No console accounts exist yet. Create your first operator account to secure Command Console (:9090).',
+      setup_code_lbl: 'Setup Confirmation Code (MAZETRIX_SETUP_CODE)',
+      setup_pass_lbl: 'Password (minimum 10 characters)',
+      setup_pass2_lbl: 'Confirm Password',
+      setup_otp_toggle: 'Enable 2FA OTP (TOTP Authenticator)',
+      setup_otp_verify_lbl: 'Enter 6-digit code from Authenticator app to confirm',
+      setup_submit: 'Create Account & Sign In',
+      setup_pass_mismatch: 'Passwords do not match.',
       login_user: 'Username',
       login_pass: 'Password',
-      login_totp: 'MFA TOTP Code (if enabled)',
+      login_totp: 'MFA TOTP Code (optional — leave blank if disabled)',
       login_submit: 'Sign In Securely',
+      nav_users: 'Users & OTP',
+      usr_heading: 'RBAC Operator Accounts & 2FA OTP',
+      usr_col_source: 'Source',
+      usr_form_title: 'Create / Update Account',
+      usr_pass_opt: 'Password (min 10 chars for new accounts)',
+      usr_otp_mode: 'OTP Setting:',
+      usr_otp_keep: 'Keep Existing',
+      usr_otp_set: 'Generate / Enable New OTP',
+      usr_otp_off: 'Disable OTP',
+      usr_btn_gen_otp: 'Generate OTP',
+      usr_btn_save: 'Save Account',
+      usr_keys_heading: 'Automation API Keys (Bearer mzk_)',
+      usr_ph_key_name: 'Key label (e.g. ci-siem-sync)',
+      usr_btn_new_key: 'Create API Key',
+      usr_key_once: 'Copy now (shown once only):',
+      usr_col_key_name: 'Key Name',
+      lbl_total_short: 'total',
+      lbl_ai_agents: 'AI Agents',
+      dr_ip: 'Client IP',
+      dr_family: 'Client Family',
+      dr_score_req: 'Score / Requests',
+      dr_pages_assets: 'Pages / Assets',
+      dr_bot_agent: 'Bot / Signed Agent',
+      dr_cost: 'Cost Impact',
+      dr_tries_held: 'Login Tries / Held',
 
       dom_overview: 'Overview',
       dom_rings: 'Defense Rings',
@@ -524,6 +586,44 @@
     license: 'governance',
     reports: 'siem',
     audit: 'siem',
+    users: 'siem',
+  };
+
+  const PROFILE_DESC_I18N = {
+    vi: {
+      monitor: 'Chỉ chấm điểm và ghi log (0% chặn). Mọi truy vấn đi thẳng về Origin. Khuyên dùng khi mới triển khai để rà soát False Positive.',
+      balanced: 'Mặc định cân bằng. Challenge ở mức 30, đánh lừa ở mức 60, bật tarpit, bot AI tự khai báo chỉ ở chế độ quan sát.',
+      strict: 'Ngưỡng thấp hơn (25/50), bật cảm biến JS, bot AI tự khai báo phải giải PoW, Host lạ đưa vào bẫy. Không tắt HTML/PoW cho JSON API.',
+      paranoid: 'Ngưỡng thấp nhất (20/40), tăng nặng điểm mọi tín hiệu tự động, dẫn dụ ngay bot AI tự khai báo và tăng giữ chân tarpit. Không gộp preset api.',
+      api: 'Dành riêng cho JSON API / Mobile App: TẮT bẫy HTML, TẮT cảm biến JS và Web-Worker PoW, phản hồi Challenge trả HTTP 429.',
+      'ai-shield': 'Tối ưu chống AI Scraper & Agent (Artex, Strix, PentAGI): đưa crawler AI vào mê cung vô tận + kích hoạt sẵn 7 luật AI Prompt Shield (chế độ stop).'
+    },
+    en: {
+      monitor: 'Score and log only (0% block). All traffic reaches origin untouched. Recommended for initial rollout & Dry-Run tuning.',
+      balanced: 'Balanced default. Challenge at 30, deceive at 60, tarpit on, declared AI crawlers observed.',
+      strict: 'Lower thresholds (25/50), JS sensor on, declared AI crawlers challenged via PoW, unknown Host sent to decoys. Keeps HTML PoW active (not api mode).',
+      paranoid: 'Lowest thresholds (20/40), heaviest automation signal weights, declared AI crawlers deceived directly, longer tarpit. Keeps HTML/JS defenses on (not api mode).',
+      api: 'Dedicated to JSON APIs / mobile backends: disables HTML bait, JS sensor & Web-Worker PoW, Challenge returns HTTP 429.',
+      'ai-shield': 'Anti-AI containment: sends declared & stealth AI agents into the endless maze with 7 AI Prompt Shield rules active (steering stop mode).'
+    }
+  };
+
+  const STACK_DESC_I18N = {
+    vi: {
+      generic: 'Web/HTTP tổng quát',
+      wordpress: 'WordPress CMS (Gutenberg, wp-json, wp-admin an toàn)',
+      joomla: 'Joomla CMS (TinyMCE, administrator an toàn)',
+      drupal: 'Drupal CMS (CKEditor, JSON:API an toàn)',
+      ghost: 'Ghost Publishing & Admin API',
+      strapi: 'Strapi Headless CMS & Content-Manager API',
+      laravel: 'Laravel PHP (Livewire, Sanctum CSRF)',
+      'nextjs-spa': 'Next.js SPA / RSC & Server Actions',
+      weblogic: 'Oracle WebLogic Enterprise App',
+      'tomcat-spring': 'Apache Tomcat & Spring Boot',
+      'iis-aspnet': 'Windows Server IIS & ASP.NET',
+      sharepoint: 'Microsoft SharePoint Server',
+      magento: 'Magento / Adobe Commerce'
+    }
   };
 
   const state = {
@@ -621,6 +721,10 @@
     if ($('btn-lang')) $('btn-lang').textContent = state.lang.toUpperCase();
     if ($('live-label')) $('live-label').textContent = state.live ? t('live_on') : t('live_paused');
     renderQuietButton();
+    renderProfileSelectOptions();
+    populateProfilesCatalogSelects();
+    renderSitePolicySummary();
+    renderComplianceAndGuide();
   }
 
   const BASE_PREFIX = (() => {
@@ -658,10 +762,21 @@
     return data;
   }
 
+  async function refreshBootstrapStatus() {
+    try {
+      const st = await fetch(withBase('/api/v1/auth/bootstrap-status'), { credentials: 'same-origin' }).then((r) => r.json());
+      const needs = Boolean(st && st.needs_setup);
+      if ($('setup-panel')) $('setup-panel').classList.toggle('hidden', !needs);
+      if ($('login-form')) $('login-form').classList.toggle('hidden', needs);
+      if ($('setup-code-wrap')) $('setup-code-wrap').classList.toggle('hidden', !Boolean(st && st.requires_setup_code));
+    } catch (_) {}
+  }
+
   function showLogin() {
     if (state.sse) { state.sse.close(); state.sse = null; }
     $('app-shell').classList.add('hidden');
     $('login-view').classList.remove('hidden');
+    refreshBootstrapStatus();
   }
 
   function showApp() {
@@ -695,6 +810,7 @@
     if (v === 'license') loadLicense();
     if (v === 'reports') loadSIEMStatus();
     if (v === 'audit') loadAudit();
+    if (v === 'users') loadUsersView();
     if (v === 'bait' || v === 'ring3') loadPlacements();
   }
 
@@ -710,8 +826,8 @@
     const decCount = (s.levels && s.levels.deceive) || 0;
     const chalCount = (s.levels && s.levels.challenge) || 0;
     $('kpi-trapped').textContent = fmtNum(decCount);
-    if ($('kpi-trapped-pill')) $('kpi-trapped-pill').textContent = fmtNum(s.ai_agents || 0) + ' AI Agents';
-    $('kpi-trapped-sub').textContent = fmtNum(s.trapped_sessions || 0) + ' total · ' + fmtNum(chalCount) + ' ' + t('leg_chal') + ' · ' + fmtNum(s.decoy_requests || 0) + ' ' + t('lbl_decoy_req');
+    if ($('kpi-trapped-pill')) $('kpi-trapped-pill').textContent = fmtNum(s.ai_agents || 0) + ' ' + t('lbl_ai_agents');
+    $('kpi-trapped-sub').textContent = fmtNum(s.trapped_sessions || 0) + ' ' + t('lbl_total_short') + ' · ' + fmtNum(chalCount) + ' ' + t('leg_chal') + ' · ' + fmtNum(s.decoy_requests || 0) + ' ' + t('lbl_decoy_req');
 
     $('kpi-honeytokens').textContent = fmtNum(s.honeytoken_uses || 0);
 
@@ -1171,14 +1287,14 @@
       const cards = $('dr-cards');
       while (cards.firstChild) cards.removeChild(cards.firstChild);
       const kv = [
-        ['Client IP', s.ip],
+        [t('dr_ip'), s.ip],
         ['TLS JA4', s.fp || 'n/a'],
-        ['Client Family', s.fp_family || 'unknown'],
-        ['Score / Requests', s.score + ' pts · ' + fmtNum(s.requests) + ' req'],
-        ['Pages / Assets', (s.pages || 0) + ' pages · ' + (s.assets || 0) + ' assets'],
-        ['Bot / Signed Agent', (s.bot_status || '-') + ' / ' + (s.signed_agent || '-')],
-        ['Cost Impact', '$' + ((s.est_token_usd || 0) + (s.est_time_usd || 0)).toFixed(3) + ' · ' + fmtNum(s.est_tokens) + ' tok'],
-        ['Login Tries / Held', (s.login_tries || 0) + ' tries · ' + fmtDur(s.held_sec)],
+        [t('dr_family'), s.fp_family || 'unknown'],
+        [t('dr_score_req'), s.score + ' pts · ' + fmtNum(s.requests) + ' req'],
+        [t('dr_pages_assets'), (s.pages || 0) + ' · ' + (s.assets || 0)],
+        [t('dr_bot_agent'), (s.bot_status || '-') + ' / ' + (s.signed_agent || '-')],
+        [t('dr_cost'), '$' + ((s.est_token_usd || 0) + (s.est_time_usd || 0)).toFixed(3) + ' · ' + fmtNum(s.est_tokens) + ' tok'],
+        [t('dr_tries_held'), (s.login_tries || 0) + ' · ' + fmtDur(s.held_sec)],
       ];
       kv.forEach(([k, v]) => {
         const c = document.createElement('div');
@@ -1357,9 +1473,75 @@
     box.classList.remove('hidden');
   }
 
+  function profDesc(name, fallback) {
+    const m = PROFILE_DESC_I18N[state.lang] || PROFILE_DESC_I18N.en;
+    return (m && m[name]) || fallback || '';
+  }
+
+  function renderProfileSelectOptions() {
+    const psel = $('pol-profile');
+    if (!psel || !state.meta) return;
+    const prev = psel.value;
+    while (psel.firstChild) psel.removeChild(psel.firstChild);
+    (state.meta.profile_names || []).forEach((n) => {
+      const opt = document.createElement('option');
+      opt.value = n;
+      opt.textContent = n + ' — ' + profDesc(n, (state.meta.profiles && state.meta.profiles[n]) || '');
+      psel.appendChild(opt);
+    });
+    if (prev && Array.from(psel.options).some((o) => o.value === prev)) {
+      psel.value = prev;
+    } else if (state.summary && state.summary.profile) {
+      psel.value = state.summary.profile;
+    }
+  }
+
+  function renderComplianceAndGuide() {
+    if (state.meta && $('compliance-info')) {
+      const meta = state.meta;
+      const isVI = state.lang === 'vi';
+      if (meta.edition_build === 'community') {
+        $('compliance-info').textContent = isVI
+          ? 'Lưu trữ cục bộ: ' + meta.retain_days + ' ngày · Ẩn danh IP: ' + meta.anonymize + ' · ' + (meta.copyright || '')
+          : 'Local Retention: ' + meta.retain_days + ' days · IP Anonymize Mode: ' + meta.anonymize + ' · ' + (meta.copyright || '');
+      } else {
+        $('compliance-info').textContent = isVI
+          ? 'Lưu trữ theo Luật 91/2025/QH15: ' + meta.retain_days + ' ngày · Ẩn danh IP: ' + meta.anonymize + ' · ' + (meta.copyright || '')
+          : 'Law 91/2025/QH15 Retention: ' + meta.retain_days + ' days · IP Anonymize Mode: ' + meta.anonymize + ' · ' + (meta.copyright || '');
+      }
+    }
+    const gbox = $('pol-guide-box');
+    if (!gbox) return;
+    while (gbox.firstChild) gbox.removeChild(gbox.firstChild);
+    const isVI = state.lang === 'vi';
+    const title = document.createElement('div');
+    title.className = 'pol-guide-title';
+    title.textContent = isVI
+      ? 'Hướng dẫn chọn Profile & Kiểm thử Live'
+      : 'Profile Matrix & Live Rollout Checklist';
+    const ul = document.createElement('ul');
+    ul.className = 'pol-guide-list';
+    const bullets = isVI ? [
+      'strict / paranoid KHÔNG bao gồm chế độ api: Hai profile này bật cảm biến JS & Web-Worker PoW cho Web/HTML (client API/Mobile app không chạy được JS). Nếu cần bảo vệ JSON API, hãy chọn riêng profile api hoặc tách /api/ qua Custom Safe Routes.',
+      'strict / paranoid KHÔNG tự bật 7 luật AI Prompt Shield như ai-shield: Bảng AI Prompt Shield phía dưới độc lập theo site — bạn có thể chọn strict/paranoid rồi bật thêm checkbox "AI Prompt Shield" bên dưới để kết hợp cả hai.',
+      'Quy trình đưa lên Live an toàn: (1) Khởi chạy với monitor để quan sát log thật -> (2) Thử URL nhạy cảm bằng Policy Dry-Run -> (3) Chuyển sang balanced hoặc ai-shield -> (4) Tải lại không rớt kết nối qua SIGHUP hoặc giữ Quiet Shield khi cần.'
+    ] : [
+      'strict / paranoid do NOT include api mode: They enable JS sensor and Web-Worker PoW for HTML sites (headless API/mobile clients cannot solve PoW). Protect JSON endpoints with profile api or Custom Safe Routes.',
+      'strict / paranoid do NOT auto-enable AI Prompt Shield steering like ai-shield: You can combine them anytime by selecting strict/paranoid above and enabling AI Prompt Shield rules below.',
+      'Safe Live Rollout: (1) Start in monitor -> (2) Verify sensitive paths with Policy Dry-Run -> (3) Switch to balanced or ai-shield -> (4) Use SIGHUP reload or Quiet Shield during maintenance.'
+    ];
+    bullets.forEach((b) => {
+      const li = document.createElement('li');
+      li.textContent = b;
+      ul.appendChild(li);
+    });
+    gbox.append(title, ul);
+  }
+
   function populateProfilesCatalogSelects() {
     const cat = state.profilesCatalog;
     if (!cat) return;
+    const isVI = state.lang === 'vi';
     const fill = (selId, items, fmt) => {
       const sel = $(selId);
       if (!sel) return;
@@ -1373,25 +1555,29 @@
       });
       if (prev && Array.from(sel.options).some((o) => o.value === prev)) sel.value = prev;
     };
-    fill('sp-profile', cat.posture, (it) => it.name);
-    fill('sp-stack', cat.stack, (it) => it.name + (it.title ? ' — ' + it.title : ''));
+    fill('sp-profile', cat.posture, (it) => it.name + ' — ' + profDesc(it.name, it.title));
+    fill('sp-stack', cat.stack, (it) => it.name + ' — ' + ((isVI && STACK_DESC_I18N.vi[it.name]) || it.title || ''));
     fill('sp-upstream', cat.upstream, (it) => it.name + (it.title ? ' — ' + it.title : ''));
-    fill('wizard-profile', cat.posture, (it) => 'Profile: ' + it.name);
-    fill('wizard-stack', cat.stack, (it) => 'Stack: ' + it.name);
-    fill('wizard-upstream', cat.upstream, (it) => 'Upstream: ' + it.name);
+    fill('wizard-profile', cat.posture, (it) => (isVI ? 'Hồ sơ: ' : 'Profile: ') + it.name);
+    fill('wizard-stack', cat.stack, (it) => (isVI ? 'Nền tảng: ' : 'Stack: ') + it.name);
+    fill('wizard-upstream', cat.upstream, (it) => (isVI ? 'WAF/Proxy: ' : 'Upstream: ') + it.name);
     if (state.view === 'connectors') loadWizardCmd();
   }
 
   function renderSitePolicySummary() {
     const box = $('sp-profile-summary');
     if (!box || !state.profilesCatalog) return;
+    const isVI = state.lang === 'vi';
+    const profName = $('sp-profile') ? $('sp-profile').value : 'balanced';
     const stackName = $('sp-stack') ? $('sp-stack').value : 'generic';
     const upName = $('sp-upstream') ? $('sp-upstream').value : 'direct';
+    const pf = (state.profilesCatalog.posture || []).find((x) => x.name === profName);
     const sp = (state.profilesCatalog.stack || []).find((x) => x.name === stackName);
     const up = (state.profilesCatalog.upstream || []).find((x) => x.name === upName);
     const parts = [];
-    if (sp) parts.push('Stack [' + sp.name + ']: ' + (sp.description || ''));
-    if (up) parts.push('Upstream [' + up.name + ']: ' + (up.description || ''));
+    if (pf) parts.push((isVI ? 'Mức độ [' : 'Posture [') + pf.name + ']: ' + profDesc(pf.name, pf.description));
+    if (sp) parts.push((isVI ? 'Nền tảng [' : 'Stack [') + sp.name + ']: ' + ((isVI && STACK_DESC_I18N.vi[sp.name]) || sp.description || ''));
+    if (up) parts.push((isVI ? 'Lớp trước [' : 'Upstream [') + up.name + ']: ' + (up.description || ''));
     box.textContent = parts.join(' | ');
   }
 
@@ -2040,15 +2226,8 @@
     renderQuietButton();
     if (meta.license) renderLicenseBanner(meta.license);
 
-    const psel = $('pol-profile');
-    while (psel.firstChild) psel.removeChild(psel.firstChild);
-    (meta.profile_names || []).forEach((n) => {
-      const opt = document.createElement('option');
-      opt.value = n;
-      opt.textContent = n + ' — ' + ((meta.profiles && meta.profiles[n]) || '');
-      psel.appendChild(opt);
-    });
-    $('compliance-info').textContent = 'Law 91/2025/QH15 Retention: ' + meta.retain_days + ' days · IP Anonymize Mode: ' + meta.anonymize + ' · ' + meta.copyright;
+    renderProfileSelectOptions();
+    renderComplianceAndGuide();
     if (meta.version) {
       const prodLabel = meta.product || 'Mazetrix';
       if ($('footer-product-version')) {
@@ -2067,9 +2246,7 @@
       if ($('nav-tab-license')) $('nav-tab-license').classList.add('hidden');
       if ($('license-banner')) $('license-banner').classList.add('hidden');
       document.querySelectorAll('button[data-view="bait"], button[data-view="ring3"], button[data-jump-view="ring3"]').forEach((el) => el.classList.add('hidden'));
-      if ($('compliance-info')) {
-        $('compliance-info').textContent = 'Local Retention: ' + meta.retain_days + ' days · IP Anonymize Mode: ' + meta.anonymize + ' · ' + (meta.copyright || '');
-      }
+      renderComplianceAndGuide();
       if ($('workspace-copyright')) {
         $('workspace-copyright').textContent = meta.copyright || 'Copyright (c) 2026 PhuongNA (@misecx). Licensed under GNU AGPL-3.0.';
       }
@@ -2083,25 +2260,148 @@
     state.pollTimer = setInterval(() => { if (state.live) refreshAll(); }, 5000);
   }
 
+  let setupTotpSecret = '';
+  let usrTotpSecret = '';
+
+  async function loadUsersView() {
+    if (!$('rbac-users-tbody')) return;
+    try {
+      const data = await api('/api/v1/rbac/users');
+      const tbody = $('rbac-users-tbody');
+      while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
+      (data.users || []).forEach((u) => {
+        const tr = document.createElement('tr');
+        const tdAct = document.createElement('td');
+        tdAct.className = 'col-right';
+        if (u.source === 'managed' && state.user && state.user.username !== u.username) {
+          const btnDel = document.createElement('button');
+          btnDel.type = 'button';
+          btnDel.className = 'btn btn-sm btn-outline';
+          btnDel.textContent = t('btn_delete');
+          btnDel.addEventListener('click', async () => {
+            try {
+              await api('/api/v1/rbac/users?username=' + encodeURIComponent(u.username), { method: 'DELETE' });
+              toast('Removed ' + u.username);
+              loadUsersView();
+              loadAudit();
+            } catch (err) { toast(err.message); }
+          });
+          tdAct.appendChild(btnDel);
+        }
+        tr.append(
+          mkCell(u.username, 'mono'),
+          mkCell(u.role, 'mono'),
+          mkCell(u.totp_enabled ? 'ON (2FA)' : 'OFF', 'mono'),
+          mkCell(u.source || 'managed', 'mono'),
+          tdAct
+        );
+        tbody.appendChild(tr);
+      });
+
+      const ktbody = $('rbac-keys-tbody');
+      if (ktbody) {
+        while (ktbody.firstChild) ktbody.removeChild(ktbody.firstChild);
+        (data.api_keys || []).forEach((k) => {
+          const tr = document.createElement('tr');
+          const tdAct = document.createElement('td');
+          tdAct.className = 'col-right';
+          const btnRev = document.createElement('button');
+          btnRev.type = 'button';
+          btnRev.className = 'btn btn-sm btn-outline';
+          btnRev.textContent = t('btn_delete');
+          btnRev.addEventListener('click', async () => {
+            try {
+              await api('/api/v1/rbac/apikeys?id=' + encodeURIComponent(k.id), { method: 'DELETE' });
+              toast('Revoked ' + k.name);
+              loadUsersView();
+              loadAudit();
+            } catch (err) { toast(err.message); }
+          });
+          tdAct.appendChild(btnRev);
+          tr.append(mkCell(k.name), mkCell(k.prefix + '...', 'mono'), mkCell(k.role, 'mono'), tdAct);
+          ktbody.appendChild(tr);
+        });
+      }
+    } catch (err) {
+      if ($('usr-error')) { $('usr-error').textContent = err.message; $('usr-error').classList.remove('hidden'); }
+    }
+  }
+
   function wireEvents() {
-    $('tab-token').addEventListener('click', () => {
-      $('tab-token').classList.add('active'); $('tab-rbac').classList.remove('active');
-      $('field-token').classList.remove('hidden'); $('field-rbac').classList.add('hidden');
-      $('in-token').required = true;
-    });
-    $('tab-rbac').addEventListener('click', () => {
-      $('tab-rbac').classList.add('active'); $('tab-token').classList.remove('active');
-      $('field-rbac').classList.remove('hidden'); $('field-token').classList.add('hidden');
-      $('in-token').required = false;
-    });
+    if ($('sp-profile')) {
+      $('sp-profile').addEventListener('change', () => renderSitePolicySummary());
+    }
+
+    if ($('su-enable-otp')) {
+      $('su-enable-otp').addEventListener('change', async () => {
+        const on = $('su-enable-otp').checked;
+        if ($('su-otp-box')) $('su-otp-box').classList.toggle('hidden', !on);
+        if (on && !setupTotpSecret) {
+          try {
+            const un = ($('su-user') && $('su-user').value.trim()) || 'admin';
+            const st = await fetch(withBase('/api/v1/auth/bootstrap-status?gen_totp=1&username=' + encodeURIComponent(un)), { credentials: 'same-origin' }).then((r) => r.json());
+            setupTotpSecret = st.totp_secret || '';
+            if ($('su-totp-secret')) $('su-totp-secret').textContent = setupTotpSecret;
+            if ($('su-totp-uri')) $('su-totp-uri').textContent = st.otpauth_uri || '';
+          } catch (_) {}
+        }
+        if ($('su-totp-code')) $('su-totp-code').required = on;
+      });
+    }
+
+    if ($('su-copy-totp')) {
+      $('su-copy-totp').addEventListener('click', () => {
+        if (setupTotpSecret && navigator.clipboard) {
+          navigator.clipboard.writeText(setupTotpSecret).then(() => toast('Copied OTP Secret'));
+        }
+      });
+    }
+
+    if ($('setup-form')) {
+      $('setup-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        $('setup-error').classList.add('hidden');
+        const p1 = $('su-pass').value;
+        const p2 = $('su-pass2').value;
+        if (p1 !== p2) {
+          $('setup-error').textContent = t('setup_pass_mismatch');
+          $('setup-error').classList.remove('hidden');
+          return;
+        }
+        const useOTP = Boolean($('su-enable-otp') && $('su-enable-otp').checked);
+        const payload = {
+          setup_code: $('su-code') ? $('su-code').value.trim() : '',
+          username: $('su-user').value.trim(),
+          password: p1,
+          totp_secret: useOTP ? setupTotpSecret : '',
+          totp_code: useOTP && $('su-totp-code') ? $('su-totp-code').value.trim() : '',
+        };
+        try {
+          const res = await fetch(withBase('/api/v1/auth/bootstrap'), {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload), credentials: 'same-origin',
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.message || data.error || 'Setup failed');
+          state.csrf = data.csrf_token || '';
+          setupTotpSecret = '';
+          $('su-pass').value = ''; $('su-pass2').value = '';
+          await bootAuthenticated();
+        } catch (err) {
+          $('setup-error').textContent = err.message;
+          $('setup-error').classList.remove('hidden');
+        }
+      });
+    }
 
     $('login-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       $('login-error').classList.add('hidden');
-      const isToken = $('tab-token').classList.contains('active');
-      const payload = isToken
-        ? { token: $('in-token').value.trim() }
-        : { username: $('in-user').value.trim(), password: $('in-pass').value, totp: $('in-totp').value.trim() };
+      const payload = {
+        username: $('in-user').value.trim(),
+        password: $('in-pass').value,
+        totp: $('in-totp') ? $('in-totp').value.trim() : '',
+      };
       try {
         const res = await fetch(withBase('/api/v1/auth/login'), {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -2110,13 +2410,108 @@
         const data = await res.json();
         if (!res.ok) throw new Error(data.message || data.error || 'Authentication failed');
         state.csrf = data.csrf_token || '';
-        $('in-token').value = ''; $('in-pass').value = '';
+        $('in-pass').value = '';
+        if ($('in-totp')) $('in-totp').value = '';
         await bootAuthenticated();
       } catch (err) {
         $('login-error').textContent = err.message;
         $('login-error').classList.remove('hidden');
       }
     });
+
+    if ($('btn-users-refresh')) $('btn-users-refresh').addEventListener('click', () => loadUsersView());
+
+    if ($('usr-totp-mode')) {
+      $('usr-totp-mode').addEventListener('change', async () => {
+        const isSet = $('usr-totp-mode').value === 'set';
+        if ($('btn-usr-gen-otp')) $('btn-usr-gen-otp').classList.toggle('hidden', !isSet);
+        if ($('usr-otp-box')) $('usr-otp-box').classList.toggle('hidden', !isSet);
+        if (isSet && !usrTotpSecret) {
+          try {
+            const un = ($('usr-name') && $('usr-name').value.trim()) || 'operator';
+            const r = await api('/api/v1/rbac/totp-preview', { method: 'POST', body: { username: un } });
+            usrTotpSecret = r.totp_secret || '';
+            if ($('usr-totp-secret')) $('usr-totp-secret').textContent = usrTotpSecret;
+          } catch (_) {}
+        }
+      });
+    }
+
+    if ($('btn-usr-gen-otp')) {
+      $('btn-usr-gen-otp').addEventListener('click', async () => {
+        try {
+          const un = ($('usr-name') && $('usr-name').value.trim()) || 'operator';
+          const r = await api('/api/v1/rbac/totp-preview', { method: 'POST', body: { username: un } });
+          usrTotpSecret = r.totp_secret || '';
+          if ($('usr-totp-secret')) $('usr-totp-secret').textContent = usrTotpSecret;
+          if ($('usr-otp-box')) $('usr-otp-box').classList.remove('hidden');
+        } catch (err) { toast(err.message); }
+      });
+    }
+
+    if ($('usr-copy-totp')) {
+      $('usr-copy-totp').addEventListener('click', () => {
+        if (usrTotpSecret && navigator.clipboard) {
+          navigator.clipboard.writeText(usrTotpSecret).then(() => toast('Copied OTP Secret'));
+        }
+      });
+    }
+
+    if ($('rbac-user-form')) {
+      $('rbac-user-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if ($('usr-error')) $('usr-error').classList.add('hidden');
+        const mode = $('usr-totp-mode') ? $('usr-totp-mode').value : 'keep';
+        try {
+          await api('/api/v1/rbac/users', {
+            method: 'POST',
+            body: {
+              username: $('usr-name').value.trim(),
+              password: $('usr-pass').value,
+              role: $('usr-role').value,
+              totp_mode: mode,
+              totp_secret: mode === 'set' ? usrTotpSecret : '',
+              totp_code: mode === 'set' && $('usr-totp-code') ? $('usr-totp-code').value.trim() : '',
+            },
+          });
+          usrTotpSecret = '';
+          $('usr-pass').value = '';
+          if ($('usr-totp-code')) $('usr-totp-code').value = '';
+          if ($('usr-totp-mode')) $('usr-totp-mode').value = 'keep';
+          if ($('usr-otp-box')) $('usr-otp-box').classList.add('hidden');
+          toast('Saved RBAC user');
+          loadUsersView();
+          loadAudit();
+        } catch (err) {
+          if ($('usr-error')) { $('usr-error').textContent = err.message; $('usr-error').classList.remove('hidden'); }
+        }
+      });
+    }
+
+    if ($('apikey-form')) {
+      $('apikey-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+          const res = await api('/api/v1/rbac/apikeys', {
+            method: 'POST',
+            body: { name: $('key-name').value.trim(), role: $('key-role').value },
+          });
+          $('key-name').value = '';
+          if ($('apikey-created-val')) $('apikey-created-val').textContent = res.token || '';
+          if ($('apikey-created-box')) $('apikey-created-box').classList.remove('hidden');
+          toast('API Key created');
+          loadUsersView();
+          loadAudit();
+        } catch (err) { toast(err.message); }
+      });
+    }
+
+    if ($('btn-copy-apikey')) {
+      $('btn-copy-apikey').addEventListener('click', () => {
+        const txt = $('apikey-created-val') ? $('apikey-created-val').textContent : '';
+        if (txt && navigator.clipboard) navigator.clipboard.writeText(txt).then(() => toast('Copied API Key'));
+      });
+    }
 
     $('btn-logout').addEventListener('click', async () => {
       try { await api('/api/v1/auth/logout', { method: 'POST' }); } catch (_) {}
@@ -2136,6 +2531,7 @@
       if (state.view === 'policies') { loadSitePolicy(); loadAllowlist(); loadPromptShield(); }
       if (state.view === 'license') loadLicense();
       if (state.view === 'audit') loadAudit();
+      if (state.view === 'users') loadUsersView();
       if (state.view === 'bait') loadPlacements();
     });
 
