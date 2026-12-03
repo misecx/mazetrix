@@ -1,5 +1,5 @@
 <div align="center">
-  <h1>MAZETRIX</h1>
+  <p><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/mazetrix-logo-dark.svg" /><source media="(prefers-color-scheme: light)" srcset="./assets/mazetrix-logo-light.svg" /><img alt="Mazetrix Logo" src="./assets/mazetrix-logo-light.svg" width="320" height="64" /></picture></p>
   <p>Proxy phòng thủ đánh lừa bằng Go không phụ thuộc ngoài, xác thực RFC 9421, mê cung AI và lá chắn PoW trên Web Worker (Sidecar <code>0.36 ms</code>, Fail-Open dưới 10 ms, một tệp thực thi tĩnh).</p>
   <p><a href="https://mazetrix.pages.dev/vi/">Trang chủ</a> | <a href="./README.md">English</a> | <a href="https://mazetrix.pages.dev/vi/#quickstart">Chạy nhanh</a> | <a href="https://mazetrix.pages.dev/vi/#donate">Ủng hộ tác giả</a></p>
 </div>
@@ -86,7 +86,13 @@ mazetrix doctor -config mazetrix.json
 
 Mazetrix bản Cộng đồng được phát hành miễn phí theo giấy phép GNU AGPL-3.0 bởi PhuongNA (`@misecx`).
 
-Nếu Mazetrix giúp giảm tải cho máy chủ của bạn, tác giả trân trọng mọi khoản ủng hộ cá nhân hoàn toàn tự nguyện qua [GitHub Sponsors](https://github.com/sponsors/misecx) hoặc [mazetrix.pages.dev/vi/#donate](https://mazetrix.pages.dev/vi/#donate). Việc ủng hộ không kèm theo cam kết dịch vụ hay mở khóa tính năng.
+Nếu Mazetrix giúp giảm tải cho máy chủ của bạn, tác giả trân trọng mọi khoản ủng hộ cá nhân hoàn toàn tự nguyện qua [GitHub Sponsors](https://github.com/sponsors/misecx), [mazetrix.pages.dev/vi/#donate](https://mazetrix.pages.dev/vi/#donate) hoặc mã VietQR cá nhân bên dưới. Việc ủng hộ không kèm theo cam kết dịch vụ hay mở khóa tính năng.
+
+<details>
+<summary>Mã VietQR cá nhân / Napas 247 (SACOMBANK - Nguyễn Anh Phương)</summary>
+<p><img src="./assets/vietqr-donate.png" alt="VietQR Napas 247 - Nguyễn Anh Phương - SACOMBANK 68989" width="240" /></p>
+<p>Ngân hàng: SACOMBANK (Napas 247) | Chủ tài khoản: NGUYEN ANH PHUONG | Số tài khoản: <code>68989</code> | Nội dung: <code>CHUYEN TIEN NHANH QUA QR</code></p>
+</details>
 
 Các tổ chức cần dịch vụ giám sát vận hành tập trung, nguồn cấp tri thức mối đe dọa ký số `.mzpack`, theo dõi liên IP 64 phân đoạn, `HoneySQLi` / giả lập `MCP`, đồng bộ EDL với tường lửa/WAF, cụm điều khiển Hub mTLS hoặc chứng thư dịch vụ có SLA có thể tham khảo tại [mazetrixpro.pages.dev](https://mazetrixpro.pages.dev/vi/).
 

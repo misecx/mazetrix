@@ -1,6 +1,6 @@
 <div align="center">
-  <h1>MAZETRIX</h1>
-  <p>Zero-dependency Go cyber deception proxy, RFC 9421 Web Bot Auth, AI Labyrinth, and Web-Worker PoW shield (`0.36 ms` sidecar inspection, sub-10 ms Fail-Open, single static binary).</p>
+  <p><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/mazetrix-logo-dark.svg" /><source media="(prefers-color-scheme: light)" srcset="./assets/mazetrix-logo-light.svg" /><img alt="Mazetrix Logo" src="./assets/mazetrix-logo-light.svg" width="320" height="64" /></picture></p>
+  <p>Zero-dependency Go cyber deception proxy, RFC 9421 Web Bot Auth, AI Labyrinth, and Web-Worker PoW shield (<code>0.36 ms</code> sidecar inspection, sub-10 ms Fail-Open, single static binary).</p>
   <p><a href="https://mazetrix.pages.dev">Website</a> | <a href="./README.vi.md">Tiếng Việt</a> | <a href="https://mazetrix.pages.dev/#quickstart">Quickstart</a> | <a href="https://mazetrix.pages.dev/#donate">Sponsor</a></p>
 </div>
 
@@ -94,7 +94,13 @@ All trap paths (`internal_prefix`), polymorphic credential prefixes (`internal/t
 
 Mazetrix Community Edition is published under GNU AGPL-3.0 by PhuongNA (`@misecx`).
 
-If Mazetrix saves bandwidth or blocks automated noise on your infrastructure, voluntary personal sponsorship helps fund maintenance and new open-source stack profiles via [GitHub Sponsors](https://github.com/sponsors/misecx) or [mazetrix.pages.dev/#donate](https://mazetrix.pages.dev/#donate). Sponsorship is purely voluntary and carries no feature gates or support SLAs.
+If Mazetrix saves bandwidth or blocks automated noise on your infrastructure, voluntary personal sponsorship helps fund maintenance and new open-source stack profiles via [GitHub Sponsors](https://github.com/sponsors/misecx), [mazetrix.pages.dev/#donate](https://mazetrix.pages.dev/#donate), or personal VietQR below. Sponsorship is purely voluntary and carries no feature gates or support SLAs.
+
+<details>
+<summary>Personal VietQR / Napas 247 (SACOMBANK - Nguyen Anh Phuong)</summary>
+<p><img src="./assets/vietqr-donate.png" alt="VietQR Napas 247 - Nguyen Anh Phuong - SACOMBANK 68989" width="240" /></p>
+<p>Bank: SACOMBANK (Napas 247) | Account Holder: NGUYEN ANH PHUONG | Account No.: <code>68989</code> | Memo: <code>CHUYEN TIEN NHANH QUA QR</code></p>
+</details>
 
 Organizations requiring managed cyber-defense operations, signed `.mzpack` threat-intelligence feeds, cross-IP 64-shard `authHash` correlation, stateful `HoneySQLi` / MCP decoys, Firewall/WAF EDL sync, multi-node mTLS Hub, or SLA-backed service certificates can explore managed plans at [mazetrixpro.pages.dev](https://mazetrixpro.pages.dev).
 
