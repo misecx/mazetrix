@@ -13,6 +13,11 @@ Mazetrix leitet verifizierte Suchmaschinen-Crawler und reguläre Nutzer in `0,36
 
 
 <div align="center">
+  <img alt="Mazetrix Active Deception Demo" src="../../assets/mazetrix-demo.gif" width="900" />
+  <p><em>15s Live-Flow: 0,36 ms legitimer Pass-Through &rarr; KI-Scraper im Markov-Labyrinth &rarr; polymorphe Honeycred-Auslösung &rarr; 28/28 Stealth-Selbsttest.</em></p>
+</div>
+
+<div align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/console-overview-dark.png" />
     <source media="(prefers-color-scheme: light)" srcset="../../assets/screenshots/console-overview-light.png" />

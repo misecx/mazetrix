@@ -13,6 +13,11 @@ Mazetrix cho người dùng thật và bot tìm kiếm hợp lệ đi thẳng t�
 
 
 <div align="center">
+  <img alt="Mazetrix Active Deception Demo" src="../../assets/mazetrix-demo.gif" width="900" />
+  <p><em>Demo thực tế 15 giây: đi thẳng 0.36 ms &rarr; giam trình cào AI vào mê cung Markov &rarr; bẫy honeycred đa hình &rarr; 28/28 bài kiểm tra tàng hình.</em></p>
+</div>
+
+<div align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/console-overview-dark.png" />
     <source media="(prefers-color-scheme: light)" srcset="../../assets/screenshots/console-overview-light.png" />

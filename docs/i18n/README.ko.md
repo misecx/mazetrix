@@ -13,6 +13,11 @@ Mazetrix는 검증된 검색 엔진과 정상 사용자를 `0.36 ms` 만에 원�
 
 
 <div align="center">
+  <img alt="Mazetrix Active Deception Demo" src="../../assets/mazetrix-demo.gif" width="900" />
+  <p><em>15초 라이브 데모: 0.36 ms 정상 통과 &rarr; Markov 미궁 격리 &rarr; 허니크레드 재사용 탐지 &rarr; 28/28 스텔스 자가진단.</em></p>
+</div>
+
+<div align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/console-overview-dark.png" />
     <source media="(prefers-color-scheme: light)" srcset="../../assets/screenshots/console-overview-light.png" />

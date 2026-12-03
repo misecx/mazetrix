@@ -13,6 +13,11 @@ Mazetrix laisse passer les navigateurs légitimes et moteurs de recherche vérif
 
 
 <div align="center">
+  <img alt="Mazetrix Active Deception Demo" src="../../assets/mazetrix-demo.gif" width="900" />
+  <p><em>Démo en direct (15 s) : passage légitime en 0,36 ms &rarr; scraper IA piégé dans le labyrinthe Markov &rarr; rejeu d'honeycred &rarr; autotest 28/28.</em></p>
+</div>
+
+<div align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/console-overview-dark.png" />
     <source media="(prefers-color-scheme: light)" srcset="../../assets/screenshots/console-overview-light.png" />

@@ -12,6 +12,11 @@ AI scrapers and autonomous pentest frameworks (`Artex`, `Strix`, `PentAGI`, `Sha
 Mazetrix routes verified search engines and real visitors straight to your origin in `0.36 ms`, providing self-hosted anti-bot protection, LLM crawler tarpits, WAF-compatible decoys, and autonomous prompt-injection defense across Linux, macOS, Windows/IIS, and Docker without sacrificing SEO.
 
 <div align="center">
+  <img alt="Mazetrix OSS 15-Second Active Deception Demo" src="./assets/mazetrix-demo.gif" width="920" />
+  <p><em>15s live flow: 0.36 ms legitimate pass-through &rarr; AI scraper trapped in Markov Labyrinth &rarr; polymorphic honeycred replay &rarr; 28/28 stealth selftest.</em></p>
+</div>
+
+<div align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./assets/screenshots/console-overview-dark.png" />
     <source media="(prefers-color-scheme: light)" srcset="./assets/screenshots/console-overview-light.png" />

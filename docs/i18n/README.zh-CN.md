@@ -13,6 +13,11 @@ Mazetrix 让验证通过的搜索引擎与真实访客在 `0.36 ms` 内直达源
 
 
 <div align="center">
+  <img alt="Mazetrix Active Deception Demo" src="../../assets/mazetrix-demo.gif" width="900" />
+  <p><em>15 秒实时演示：0.36 ms 正常放行 &rarr; AI 爬虫坠入 Markov 迷宫 &rarr; 多态蜜罐凭据告警 &rarr; 28/28 隐蔽性自检。</em></p>
+</div>
+
+<div align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/console-overview-dark.png" />
     <source media="(prefers-color-scheme: light)" srcset="../../assets/screenshots/console-overview-light.png" />

@@ -13,6 +13,11 @@ Mazetrix пропускает реальных пользователей и п�
 
 
 <div align="center">
+  <img alt="Mazetrix Active Deception Demo" src="../../assets/mazetrix-demo.gif" width="900" />
+  <p><em>15-сек демо: пропуск трафика за 0,36 мс &rarr; захват ИИ-бота в лабиринте Маркова &rarr; срабатывание honeycred &rarr; 28/28 тестов скрытности.</em></p>
+</div>
+
+<div align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/console-overview-dark.png" />
     <source media="(prefers-color-scheme: light)" srcset="../../assets/screenshots/console-overview-light.png" />
