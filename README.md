@@ -1,7 +1,7 @@
 <div align="center">
   <p><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/mazetrix-logo-dark.svg" /><source media="(prefers-color-scheme: light)" srcset="./assets/mazetrix-logo-light.svg" /><img alt="Mazetrix Logo" src="./assets/mazetrix-logo-light.svg" width="320" height="64" /></picture></p>
-  <p>Zero-dependency Go cyber deception proxy, RFC 9421 Web Bot Auth, AI Labyrinth, and Web-Worker PoW shield (<code>0.36 ms</code> sidecar inspection, sub-10 ms Fail-Open, single static binary).</p>
-  <p><a href="https://mazetrix.pages.dev">Website</a> | <a href="#quickstart-and-full-lifecycle">Quickstart</a> | <a href="./docs/WINDOWS-IIS.md">Windows IIS</a> | <a href="./docs/OPERATIONS-GUIDE.md">Operations Guide</a> | <a href="#author-and-voluntary-support">Sponsor</a></p>
+  <p>Self-hosted, zero-dependency Go anti-AI scraper, HTTP/SSH tarpit, active cyber deception proxy, RFC 9421 Web Bot Auth, and prompt-injection defense (<code>0.36 ms</code> sidecar, sub-10 ms Fail-Open, 11 MB static binary for Linux, macOS, Windows/IIS, and Docker).</p>
+  <p><a href="https://mazetrix.pages.dev">Website</a> | <a href="#quickstart-and-full-lifecycle">Quickstart</a> | <a href="./docs/OPERATIONS-GUIDE.md">Operations Guide (All OS)</a> | <a href="./docs/WINDOWS-IIS.md">Windows IIS</a> | <a href="#author-and-voluntary-support">Sponsor</a></p>
   <p><a href="./docs/i18n/README.ar.md">Arabic (العربية)</a> &middot; <a href="./docs/i18n/README.zh-CN.md">Chinese (简体中文)</a> &middot; <a href="./docs/i18n/README.de.md">Deutsch</a> &middot; <strong>English</strong> &middot; <a href="./docs/i18n/README.es.md">Español</a> &middot; <a href="./docs/i18n/README.fr.md">Français</a> &middot; <a href="./docs/i18n/README.ja.md">Japanese (日本語)</a> &middot; <a href="./docs/i18n/README.ko.md">Korean (한국어)</a> &middot; <a href="./docs/i18n/README.pt-BR.md">Português</a> &middot; <a href="./docs/i18n/README.ru.md">Russian (Русский)</a> &middot; <a href="./docs/i18n/README.vi.md">Tiếng Việt</a></p>
 </div>
 
@@ -9,7 +9,7 @@
 
 AI scrapers and autonomous pentest frameworks (`Artex`, `Strix`, `PentAGI`, `Shannon`) ignore `robots.txt`, solve basic JS gates, and rotate headless browsers faster than static WAF rules keep up. Returning a blanket `403` breaks search indexing or pushes scrapers to rotate proxies.
 
-Mazetrix routes verified search engines and real visitors straight to your origin in `0.36 ms`, while steering unauthorized AI crawlers and offensive agents into an endless Markov labyrinth, slow-drip tarpits, and polymorphic credential decoys that exhaust attacker time and token budgets.
+Mazetrix routes verified search engines and real visitors straight to your origin in `0.36 ms`, providing self-hosted anti-bot protection, LLM crawler tarpits, WAF-compatible decoys, and autonomous prompt-injection defense across Linux, macOS, Windows/IIS, and Docker without sacrificing SEO.
 
 <div align="center">
   <picture>
@@ -19,9 +19,9 @@ Mazetrix routes verified search engines and real visitors straight to your origi
   </picture>
 </div>
 
-| AI Session Forensics &amp; Token Drain | Windows Server &amp; IIS 10+ Connectors |
+| AI Session Forensics &amp; Token Drain | Web Server &amp; Proxy Connectors |
 | :---: | :---: |
-| ![Mazetrix CE Forensics Drawer](./assets/screenshots/console-forensics-dark.png) | ![Mazetrix CE Windows IIS Connectors](./assets/screenshots/console-iis-connectors-light.png) |
+| ![Mazetrix CE Forensics Drawer](./assets/screenshots/console-forensics-dark.png) | ![Mazetrix CE Web Connectors](./assets/screenshots/console-iis-connectors-light.png) |
 | **AI Prompt Shield &amp; Policy Dry-Run** | **Dark Theme Cluster Telemetry** |
 | ![Mazetrix CE Prompt Shield](./assets/screenshots/console-policies-shield-light.png) | ![Mazetrix CE Dark Overview](./assets/screenshots/console-overview-dark.png) |
 
@@ -29,9 +29,9 @@ Mazetrix routes verified search engines and real visitors straight to your origi
 
 ## Quickstart and Full Lifecycle
 
-Complete operator runbooks: [End-to-End Operations Guide](./docs/OPERATIONS-GUIDE.md) and [Windows Server &amp; IIS 10+ Guide](./docs/WINDOWS-IIS.md).
+Complete operator runbooks for all supported platforms: [End-to-End Operations Guide (Linux, macOS, Windows, Docker, Proxies)](./docs/OPERATIONS-GUIDE.md) and [Windows Server &amp; IIS 10+ Guide](./docs/WINDOWS-IIS.md).
 
-### Option 1: Docker Compose (Gateway + Bundled Demo App)
+### Option 1: Docker Compose (Linux / macOS / Windows)
 
 ```bash
 git clone https://github.com/misecx/mazetrix.git
@@ -39,11 +39,21 @@ cd mazetrix
 docker compose up -d
 ```
 
-- Protected origin: `http://127.0.0.1:8080`
+- Protected origin: `http://127.0.0.1:8080` (map `-p 80:8080 -p 443:8443` for public TLS)
 - Command Console (`127.0.0.1` loopback): `http://127.0.0.1:9090`
 - Test a credential probe without touching any secret: `curl -i http://127.0.0.1:8080/.env`
 
-### Option 2: Build or Install with Go 1.24+
+### Option 2: Pre-Built Static Binaries (Linux `amd64`/`arm64`, macOS `arm64`, Windows `amd64`)
+
+```bash
+# Example: Linux x86_64 (use mazetrix-linux-arm64 or mazetrix-darwin-arm64 on ARM/Apple Silicon)
+curl -fsSLO https://github.com/misecx/mazetrix/releases/latest/download/mazetrix-linux-amd64
+curl -fsSLO https://github.com/misecx/mazetrix/releases/latest/download/SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS && sudo install -m 0755 mazetrix-linux-amd64 /usr/local/bin/mazetrix
+mazetrix selftest -tells
+```
+
+### Option 3: Build or Install Anywhere with Go 1.24+
 
 ```bash
 go install github.com/misecx/mazetrix/cmd/mazetrix@latest
@@ -58,7 +68,7 @@ Verify stealth against 28 automated honeypot-tell checks at any time:
 mazetrix selftest -tells
 ```
 
-### Option 3: Windows Server &amp; IIS 10+ (PowerShell Admin)
+### Option 4: Native Windows Server &amp; IIS 10+ Add-on (PowerShell Admin)
 
 No Visual Studio or external SDK is required; `Install-MazetrixIIS.ps1` compiles `MazetrixHttpModule.cs` directly with the built-in `.NET Framework 4.x csc.exe` compiler and sets `<httpErrors existingResponse="PassThrough" />`.
 
