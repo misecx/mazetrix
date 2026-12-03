@@ -1,0 +1,50 @@
+<!-- Copyright (c) 2026 PhuongNA (Misoft). All rights reserved. -->
+<!-- Misoft Mazetrix 1.2.0 — Apache Tomcat / Servlet Container web.xml Registration Snippet -->
+<!--
+  Placement: Insert inside <web-app> BEFORE other application filters (Spring Security, Struts,
+  UrlRewriteFilter) so Mazetrix inspects original requests while preserving ;jsessionid= on allow.
+  Pair with Mazetrix config: "stack_profile": "tomcat-spring", "upstream_profile": "tomcat-proxy".
+-->
+<filter>
+  <filter-name>MazetrixFilter</filter-name>
+  <filter-class>com.misoft.mazetrix.connector.MazetrixFilter</filter-class>
+  <init-param>
+    <param-name>sidecarUrl</param-name>
+    <param-value>http://127.0.0.1:9081</param-value>
+  </init-param>
+  <init-param>
+    <param-name>timeoutMs</param-name>
+    <param-value>15</param-value>
+  </init-param>
+  <init-param>
+    <param-name>internalPrefix</param-name>
+    <param-value>/__mt</param-value>
+  </init-param>
+  <!-- Optional: set connectorToken to match sidecar.connector_token (or use env MAZETRIX_CONNECTOR_TOKEN) -->
+  <!--
+  <init-param>
+    <param-name>connectorToken</param-name>
+    <param-value>change-me-connector-token</param-value>
+  </init-param>
+  -->
+  <!-- Optional: trusted front-end proxy / WAF CIDRs (comma-separated IPv4/IPv6 CIDR) -->
+  <init-param>
+    <param-name>trustedProxies</param-name>
+    <param-value>127.0.0.1/32,::1/128,10.0.0.0/8</param-value>
+  </init-param>
+  <!-- Optional: WAF client-IP header (X-Forwarded-For, Incap-Client-IP, CF-Connecting-IP, X-Real-IP, True-Client-IP) -->
+  <init-param>
+    <param-name>clientIPHeader</param-name>
+    <param-value>X-Forwarded-For</param-value>
+  </init-param>
+  <init-param>
+    <param-name>trustJA4</param-name>
+    <param-value>false</param-value>
+  </init-param>
+</filter>
+
+<filter-mapping>
+  <filter-name>MazetrixFilter</filter-name>
+  <url-pattern>/*</url-pattern>
+  <dispatcher>REQUEST</dispatcher>
+</filter-mapping>

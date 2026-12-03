@@ -1,0 +1,1086 @@
+// Copyright (c) 2026 PhuongNA (@misecx). Licensed under GNU AGPL-3.0.
+
+// Package dashboard serves the Misoft Mazetrix Command Console (Dark SOC + Light CERT)
+// with RBAC/PBKDF2/TOTP/OIDC authentication, strict no-unsafe-inline CSP, live SSE,
+// full session forensics, active response actions, dual-mode onboarding, and audit logs.
+package dashboard
+
+import (
+	"crypto/sha256"
+	"embed"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"net"
+	"net/http"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/misecx/mazetrix/internal/config"
+	"github.com/misecx/mazetrix/internal/core"
+	"github.com/misecx/mazetrix/internal/tarpit"
+	"github.com/misecx/mazetrix/internal/token"
+	"github.com/misecx/mazetrix/internal/version"
+)
+
+//go:embed index.html assets
+var consoleFS embed.FS
+
+const sessionCookieName = "mz_session"
+
+// AuditEntry is a hash-chained administrative audit record.
+type AuditEntry struct {
+	Time     time.Time `json:"time"`
+	Actor    string    `json:"actor"`
+	Role     string    `json:"role"`
+	Action   string    `json:"action"`
+	Target   string    `json:"target"`
+	Detail   string    `json:"detail,omitempty"`
+	PrevHash string    `json:"prev_hash"`
+	Hash     string    `json:"hash"`
+}
+
+// SiteView is one protected site for multi-site gateways/sidecars.
+type SiteView struct {
+	Name    string
+	Hosts   []string
+	Profile string
+	Store   *core.Store
+	Tarpit  *tarpit.Tarpit
+	Config  *config.Config
+}
+
+// HubBridge connects the Console to Hub-level APIs when running on a Hub node.
+type HubBridge interface {
+	ReleaseGlobalIP(ip, actor string)
+	ForceDeceiveGlobalIP(ip, actor string, ttl time.Duration)
+	RecordAudit(actor, role, action, target, detail string)
+}
+
+type Dashboard struct {
+	cfg           *config.Config
+	store         *core.Store
+	tarpit        *tarpit.Tarpit
+	tok           *token.Maker
+	auth          *AuthManager
+	sites         func() []SiteView
+	hub           HubBridge
+	quietGet      func() bool
+	quietSet      func(bool)
+	policyRefresh func(siteName string)
+	enterpriseDashboardState
+
+	auditMu sync.Mutex
+	audit   []AuditEntry
+	lastH   string
+	psMu    sync.Mutex
+
+	probeMu         sync.Mutex
+	probeWinMin     int64
+	probeGlobalHits int
+	probeByIP       map[string]int64
+	decoyProbes     atomic.Int64
+	pathPrefix      atomic.Pointer[string]
+}
+
+// New constructs the Misoft Mazetrix Command Console handler.
+func New(cfg *config.Config, store *core.Store, tp *tarpit.Tarpit) *Dashboard {
+	d := &Dashboard{
+		cfg:       cfg,
+		store:     store,
+		tarpit:    tp,
+		tok:       token.New(cfg.Secret),
+		auth:      NewAuthManager(cfg),
+		lastH:     "0000000000000000000000000000000000000000000000000000000000000000",
+		probeByIP: make(map[string]int64),
+	}
+	if cfg != nil {
+		d.SetAdminPathPrefix(cfg.EffectiveAdminPathPrefix())
+	}
+	d.loadPolicyOverridesFromDisk()
+	d.loadPromptShieldFromDisk()
+	return d
+}
+
+// SetAdminPathPrefix atomically updates the active Admin console path prefix (e.g. on SIGHUP reload).
+func (d *Dashboard) SetAdminPathPrefix(raw string) {
+	norm, err := config.NormalizeAdminPathPrefix(raw)
+	if err != nil {
+		norm = ""
+	}
+	d.pathPrefix.Store(&norm)
+}
+
+func (d *Dashboard) currentAdminPrefix() string {
+	if p := d.pathPrefix.Load(); p != nil {
+		return *p
+	}
+	if d.cfg != nil {
+		return d.cfg.EffectiveAdminPathPrefix()
+	}
+	return ""
+}
+
+// DecoyAdminProbes returns the total count of untrusted /admin or /api/admin probes observed on the console listener.
+func (d *Dashboard) DecoyAdminProbes() int64 {
+	return d.decoyProbes.Load()
+}
+
+func (d *Dashboard) recordDecoyAdminProbe(r *http.Request) {
+	d.decoyProbes.Add(1)
+	now := time.Now().UTC()
+	nowMin := now.Unix() / 60
+	clientIP := loginClientIP(r)
+	if clientIP == "" {
+		clientIP = "unknown"
+	}
+
+	d.probeMu.Lock()
+	if d.probeWinMin != nowMin {
+		d.probeWinMin = nowMin
+		d.probeGlobalHits = 0
+		clear(d.probeByIP)
+	}
+	const maxAlertsPerMin = 30
+	if d.probeGlobalHits >= maxAlertsPerMin {
+		d.probeMu.Unlock()
+		return
+	}
+	if _, seen := d.probeByIP[clientIP]; seen {
+		d.probeMu.Unlock()
+		return
+	}
+	if len(d.probeByIP) < 256 {
+		d.probeByIP[clientIP] = now.Unix()
+	}
+	d.probeGlobalHits++
+	d.probeMu.Unlock()
+
+	d.recordAudit(
+		Principal{Username: clientIP, Role: "untrusted_probe"},
+		"decoy_admin_probe",
+		r.URL.Path,
+		fmt.Sprintf("%s probe against decoy /admin route", r.Method),
+	)
+}
+
+func hasUnsafeURLTraversal(r *http.Request) bool {
+	for _, s := range []string{r.URL.Path, r.URL.RawPath} {
+		if s == "" {
+			continue
+		}
+		if strings.Contains(s, "..") || strings.Contains(s, `\`) || strings.Contains(s, "//") || strings.ContainsRune(s, 0) {
+			return true
+		}
+		low := strings.ToLower(s)
+		if strings.Contains(low, "%2e") || strings.Contains(low, "%2f") || strings.Contains(low, "%5c") || strings.Contains(low, "%00") {
+			return true
+		}
+	}
+	return false
+}
+
+func rewriteConsoleIndexForPrefix(raw []byte, prefix string) []byte {
+	if prefix == "" {
+		return raw
+	}
+	s := string(raw)
+	metaTag := `<meta name="mz-base-prefix" content="` + prefix + `">` + "\n  "
+	s = strings.Replace(s, `<link rel="stylesheet" href="/assets/app.css">`, metaTag+`<link rel="stylesheet" href="`+prefix+`/assets/app.css">`, 1)
+	s = strings.Replace(s, `<script src="/assets/app.js" defer></script>`, `<script src="`+prefix+`/assets/app.js" defer></script>`, 1)
+	s = strings.ReplaceAll(s, `href="/api/hub/`, `href="`+prefix+`/api/hub/`)
+	s = strings.ReplaceAll(s, `href="/metrics"`, `href="`+prefix+`/metrics"`)
+	return []byte(s)
+}
+
+// SetSites registers the multi-site callback (re-evaluated on each request across SIGHUP)
+// and loads each site's persisted policy_overrides.json and prompt_shield.json into its Store/Config (P1-04).
+func (d *Dashboard) SetSites(f func() []SiteView) {
+	d.psMu.Lock()
+	d.sites = f
+	if f != nil {
+		for _, s := range f() {
+			LoadPolicyOverridesForSite(s.Store, s.Config)
+			d.loadSitePromptShield(s.Store, s.Config)
+		}
+	}
+	d.psMu.Unlock()
+}
+
+// SetHubBridge connects Hub global active-response and audit hooks.
+func (d *Dashboard) SetHubBridge(h HubBridge) { d.hub = h }
+
+// SetQuietModeHooks wires the 1-click Ring 1 Quiet Shield kill-switch into active gateways/sidecar.
+func (d *Dashboard) SetQuietModeHooks(get func() bool, set func(bool)) {
+	d.quietGet = get
+	d.quietSet = set
+}
+
+func (d *Dashboard) isQuietMode() bool {
+	if d.quietGet != nil {
+		return d.quietGet()
+	}
+	if c := d.store.Config(); c != nil {
+		return c.Deception.Escalation.QuietMode
+	}
+	return d.cfg.Deception.Escalation.QuietMode
+}
+
+// Auth exposes the AuthManager so Hub/wrapper handlers share identical session auth.
+func (d *Dashboard) Auth() *AuthManager { return d.auth }
+
+func (d *Dashboard) recordAudit(p Principal, action, target, detail string) {
+	d.auditMu.Lock()
+	now := time.Now().UTC()
+	sum := sha256.Sum256([]byte(fmt.Sprintf("%s|%s|%s|%s|%s|%s|%s",
+		d.lastH, now.Format(time.RFC3339Nano), p.Username, p.Role, action, target, detail)))
+	h := hex.EncodeToString(sum[:])
+	entry := AuditEntry{
+		Time: now, Actor: p.Username, Role: p.Role, Action: action, Target: target, Detail: detail,
+		PrevHash: d.lastH, Hash: h,
+	}
+	d.lastH = h
+	d.audit = append(d.audit, entry)
+	if len(d.audit) > 1000 {
+		d.audit = d.audit[len(d.audit)-1000:]
+	}
+	d.auditMu.Unlock()
+	if d.hub != nil {
+		d.hub.RecordAudit(p.Username, p.Role, action, target, detail)
+	}
+}
+
+func (d *Dashboard) auditLog(limit int) []AuditEntry {
+	d.auditMu.Lock()
+	defer d.auditMu.Unlock()
+	n := len(d.audit)
+	if limit <= 0 || limit > n {
+		limit = n
+	}
+	out := make([]AuditEntry, 0, limit)
+	for i := n - 1; i >= n-limit; i-- {
+		out = append(out, d.audit[i])
+	}
+	return out
+}
+
+func liveConfig(store *core.Store, fallback *config.Config) *config.Config {
+	if store != nil {
+		if c := store.Config(); c != nil {
+			return c
+		}
+	}
+	return fallback
+}
+
+func cloneStringSlice(in []string) []string {
+	if in == nil {
+		return nil
+	}
+	out := make([]string, len(in))
+	copy(out, in)
+	return out
+}
+
+func cloneStringMap(in map[string]string) map[string]string {
+	if in == nil {
+		return nil
+	}
+	out := make(map[string]string, len(in))
+	for k, v := range in {
+		out[k] = v
+	}
+	return out
+}
+
+func cloneIntMap(in map[string]int) map[string]int {
+	if in == nil {
+		return nil
+	}
+	out := make(map[string]int, len(in))
+	for k, v := range in {
+		out[k] = v
+	}
+	return out
+}
+
+// cloneConfig deep-copies mutable maps/slices on a Config before live updates (P1-03).
+func cloneConfig(cur *config.Config) config.Config {
+	if cur == nil {
+		return *config.Default()
+	}
+	next := *cur
+	next.Detection.Points = cloneIntMap(cur.Detection.Points)
+	next.Detection.GoodBotNoRDNS = cloneStringSlice(cur.Detection.GoodBotNoRDNS)
+	next.Detection.IgnoreMissingHeaders = cloneStringSlice(cur.Detection.IgnoreMissingHeaders)
+	next.Detection.ExtraPasswordFields = cloneStringSlice(cur.Detection.ExtraPasswordFields)
+	next.Detection.WebBotAuth.Keys = cloneStringMap(cur.Detection.WebBotAuth.Keys)
+	next.Steering.PromptShield = clonePromptShield(cur.Steering.PromptShield)
+	next.Traps.Prefixes = cloneStringSlice(cur.Traps.Prefixes)
+	next.Traps.DecoyPaths = cloneIntMap(cur.Traps.DecoyPaths)
+	next.Traps.ExtraDecoyPaths = cloneIntMap(cur.Traps.ExtraDecoyPaths)
+	next.Traps.ExcludeDecoyPaths = cloneStringSlice(cur.Traps.ExcludeDecoyPaths)
+	next.Traps.Fallback404Paths = cloneIntMap(cur.Traps.Fallback404Paths)
+	next.Traps.ExcludeBypassPrefixes = cloneStringSlice(cur.Traps.ExcludeBypassPrefixes)
+	next.RouteRules = cloneRouteRules(cur.RouteRules)
+	next.Network.ClientIPHeaders = cloneStringSlice(cur.Network.ClientIPHeaders)
+	next.Network.EdgeProxyCIDRs = cloneStringSlice(cur.Network.EdgeProxyCIDRs)
+	next.Network.ProtoHeaders = cloneStringSlice(cur.Network.ProtoHeaders)
+	next.Network.HealthcheckUserAgents = cloneStringSlice(cur.Network.HealthcheckUserAgents)
+	next.Scoring.GoodBots = cloneStringSlice(cur.Scoring.GoodBots)
+	next.AllowCIDRs = cloneStringSlice(cur.AllowCIDRs)
+	next.TrustedProxies = cloneStringSlice(cur.TrustedProxies)
+	next.SharedIPCIDRs = cloneStringSlice(cur.SharedIPCIDRs)
+	next.BypassPrefixes = cloneStringSlice(cur.BypassPrefixes)
+	next.DecoyHosts = cloneStringMap(cur.DecoyHosts)
+	return next
+}
+
+func (d *Dashboard) pick(r *http.Request) (*core.Store, *tarpit.Tarpit, *config.Config) {
+	if d.sites != nil {
+		list := d.sites()
+		want := r.URL.Query().Get("site")
+		for _, s := range list {
+			if s.Name == want || want == "" {
+				return s.Store, s.Tarpit, liveConfig(s.Store, s.Config)
+			}
+		}
+	}
+	return d.store, d.tarpit, liveConfig(d.store, d.cfg)
+}
+
+func (d *Dashboard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	// Strict enterprise security headers — ZERO 'unsafe-inline' in CSP!
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Frame-Options", "DENY")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("X-Robots-Tag", "noindex, nofollow, noarchive")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'")
+
+	if hasUnsafeURLTraversal(r) {
+		http.NotFound(w, r)
+		return
+	}
+
+	path := r.URL.Path
+	prefix := d.currentAdminPrefix()
+
+	// Health probes (K8s loopback liveness/readiness; zero product/version tells).
+	switch path {
+	case "/healthz", "/healthz/live", "/healthz/ready":
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		writeJSON(w, map[string]any{"status": "ok"})
+		return
+	}
+	if prefix != "" {
+		switch path {
+		case prefix + "/healthz", prefix + "/healthz/live", prefix + "/healthz/ready":
+			w.Header().Set("Content-Type", "application/json; charset=utf-8")
+			writeJSON(w, map[string]any{"status": "ok"})
+			return
+		}
+	}
+
+	// Decoy /admin & /api/admin probe trap: never expose real console or leak PathPrefix!
+	lowPath := strings.ToLower(path)
+	if lowPath == "/admin" || strings.HasPrefix(lowPath, "/admin/") || lowPath == "/api/admin" || strings.HasPrefix(lowPath, "/api/admin/") {
+		d.recordDecoyAdminProbe(r)
+		w.Header().Set("WWW-Authenticate", `Bearer realm="restricted"`)
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(http.StatusUnauthorized)
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": "unauthorized", "code": "ERR_SESSION_REQUIRED"})
+		return
+	}
+
+	// When Admin.PathPrefix (e.g. "/adm1nvx") is configured, enforce strict segment boundary
+	// so "/adm1nvxfoo", "/", "/login", and "/api/*" outside "/adm1nvx/*" return plain 404 with 0 OPSEC leaks.
+	if prefix != "" {
+		if path == prefix {
+			http.Redirect(w, r, prefix+"/", http.StatusFound)
+			return
+		}
+		if !strings.HasPrefix(path, prefix+"/") {
+			http.NotFound(w, r)
+			return
+		}
+		path = strings.TrimPrefix(path, prefix)
+	}
+
+	// Static embedded assets and SPA entry shell (authentication enforced on all APIs; login screen rendered in SPA).
+	if path == "/" || path == "/rings" || path == "/login" {
+		if r.URL.Query().Get("token") != "" {
+			// P0-10: Never accept ?token= in URLs; strip and redirect cleanly to login screen.
+			redirTarget := "/"
+			if prefix != "" {
+				redirTarget = prefix + "/"
+			}
+			http.Redirect(w, r, redirTarget, http.StatusFound)
+			return
+		}
+		b, _ := consoleFS.ReadFile("index.html")
+		b = rewriteConsoleIndexForPrefix(b, prefix)
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Write(b)
+		return
+	}
+	if strings.HasPrefix(path, "/assets/") {
+		sub, err := fs.Sub(consoleFS, "assets")
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		if strings.HasSuffix(path, ".woff2") {
+			w.Header().Set("Content-Type", "font/woff2")
+			w.Header().Set("Cache-Control", "public, max-age=86400")
+		} else {
+			w.Header().Set("Cache-Control", "public, max-age=300")
+		}
+		rAsset := r
+		if r.URL.Path != path {
+			rAsset = r.Clone(r.Context())
+			rAsset.URL.Path = path
+			rAsset.URL.RawPath = ""
+		}
+		http.StripPrefix("/assets/", http.FileServer(http.FS(sub))).ServeHTTP(w, rAsset)
+		return
+	}
+
+	// Authentication endpoints.
+	if path == "/api/v1/auth/login" && r.Method == http.MethodPost {
+		d.handleLogin(w, r)
+		return
+	}
+	if path == "/api/v1/auth/logout" && r.Method == http.MethodPost {
+		d.handleLogout(w, r)
+		return
+	}
+
+	// All remaining API routes require valid session cookie or Bearer token.
+	principal, ok, fromCookie := d.auth.AuthenticateRequest(r)
+	if !ok {
+		w.Header().Set("WWW-Authenticate", `Bearer realm="restricted"`)
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(http.StatusUnauthorized)
+		json.NewEncoder(w).Encode(map[string]string{"error": "unauthorized", "message": "Sign in via POST " + prefix + "/api/v1/auth/login or provide Authorization: Bearer token"})
+		return
+	}
+
+	// Enforce CSRF on cookie-authenticated state-changing operations.
+	if fromCookie && r.Method != http.MethodGet && r.Method != http.MethodHead {
+		if !VerifyCSRF(r, principal) {
+			w.WriteHeader(http.StatusForbidden)
+			writeJSON(w, map[string]string{"error": "csrf_failed"})
+			return
+		}
+	}
+
+	limit := func(def int) int {
+		n, err := strconv.Atoi(r.URL.Query().Get("limit"))
+		if err != nil || n <= 0 || n > 1000 {
+			return def
+		}
+		return n
+	}
+
+	switch {
+	case path == "/api/v1/auth/me":
+		writeJSON(w, principal)
+	case path == "/api/v1/meta":
+		writeJSON(w, map[string]any{
+			"product":       version.Product,
+			"short_name":    version.ShortName,
+			"edition_build": version.EditionBuild,
+			"vendor":        version.Vendor,
+			"version":       version.Version,
+			"copyright":     version.Copyright,
+			"footer":        version.Footer,
+			"mode":        d.cfg.Mode,
+			"ring":        d.cfg.Ring,
+			"sensor_name": d.cfg.SensorName,
+			"hub_enabled": d.cfg.Control.AcceptEvents,
+			"hub_url":     d.cfg.Control.HubURL,
+			"retain_days": d.cfg.Storage.RetainDays,
+			"anonymize":   d.cfg.EffectiveAnonymizeMode(),
+			"sidecar": map[string]any{
+				"listen":              d.cfg.Sidecar.Listen,
+				"timeout_ms":          d.cfg.Sidecar.TimeoutMs,
+				"backoff_mode":        d.cfg.Sidecar.BackoffMode,
+				"max_capped_hold_sec": d.cfg.Sidecar.MaxCappedHoldSec,
+				"enable_local_ring3":  d.cfg.Sidecar.EnableLocalRing3,
+				"connector_auth":      d.cfg.Sidecar.ConnectorToken != "",
+			},
+			"profiles":      config.Profiles,
+			"profile_names": config.ProfileNames(),
+			"quiet_mode":    d.isQuietMode(),
+			"license":       d.licenseStatus(),
+			"services":      d.cfg.Services,
+			"decoy_hosts":   d.cfg.DecoyHosts,
+			"internal": map[string]any{
+				"decoy_accounts":    d.cfg.Internal.DecoyAccounts,
+				"dns_canary_listen": d.cfg.Internal.DNSCanaryListen,
+				"dns_canary_domain": d.cfg.Internal.DNSCanaryDomain,
+				"lateral_hold_sec":  d.cfg.Internal.LateralHoldSec,
+			},
+		})
+	case path == "/api/summary":
+		store, tp, cfg := d.pick(r)
+		sum := store.Summary()
+		activeTP := int64(0)
+		if tp != nil {
+			activeTP = tp.Active()
+		}
+		writeJSON(w, map[string]any{
+			"summary":       sum,
+			"tarpit_active": activeTP,
+			"locale":        cfg.Content.Locale,
+			"unit_prices":   cfg.Cost,
+			"thresholds":    map[string]int{"challenge": cfg.Scoring.ChallengeAt, "deceive": cfg.Scoring.DeceiveAt},
+			"profile":       cfg.Profile,
+			"enforce":       cfg.Scoring.Enforce,
+			"mode":          cfg.Mode,
+		})
+	case path == "/api/sessions":
+		store, _, _ := d.pick(r)
+		writeJSON(w, store.Sessions(limit(200)))
+	case strings.HasPrefix(path, "/api/v1/sessions/"):
+		id := strings.TrimPrefix(path, "/api/v1/sessions/")
+		d.handleSessionDetail(w, r, id)
+	case path == "/api/events":
+		store, _, _ := d.pick(r)
+		writeJSON(w, store.Events(limit(200)))
+	case path == "/api/sites":
+		hostsForSite := func(name string, viewHosts []string) []string {
+			if len(viewHosts) > 0 {
+				return viewHosts
+			}
+			if d.cfg != nil {
+				for _, s := range d.cfg.Sites {
+					if s.Name == name {
+						return s.Hosts
+					}
+				}
+			}
+			return nil
+		}
+		buildSiteEntry := func(name string, hosts []string, fallbackProf string, sum core.Summary, sc *config.Config) map[string]any {
+			if sc == nil {
+				sc = d.cfg
+			}
+			prof := fallbackProf
+			if sc.Profile != "" {
+				prof = sc.Profile
+			}
+			stack := sc.StackProfile
+			if stack == "" {
+				stack = "generic"
+			}
+			upstreamProf := sc.UpstreamProfile
+			if upstreamProf == "" {
+				upstreamProf = "direct"
+			}
+			return map[string]any{
+				"name":             name,
+				"hosts":            hostsForSite(name, hosts),
+				"profile":          prof,
+				"stack_profile":    stack,
+				"upstream_profile": upstreamProf,
+				"enforce":          sc.Scoring.Enforce,
+				"upstream":         sc.Upstream,
+				"mode":             sc.Mode,
+				"decoy_mode":       sc.Deception.DecoyMode,
+				"waf_safe_decoy":   sc.Deception.WAFSafeDecoy,
+				"vertical_pack":    sc.Deception.VerticalPack,
+				"bypass_prefixes":  sc.BypassPrefixes,
+				"route_rules":      sc.RouteRules,
+				"requests":         sum.Requests,
+				"trapped":          sum.Trapped,
+				"levels":           sum.Levels,
+			}
+		}
+		var out []map[string]any
+		if d.sites != nil {
+			for _, s := range d.sites() {
+				out = append(out, buildSiteEntry(s.Name, s.Hosts, s.Profile, s.Store.Summary(), liveConfig(s.Store, s.Config)))
+			}
+		} else {
+			sc := liveConfig(d.store, d.cfg)
+			out = append(out, buildSiteEntry(sc.SiteName, nil, sc.Profile, d.store.Summary(), sc))
+		}
+		writeJSON(w, out)
+	case path == "/api/v1/stream":
+		d.handleSSE(w, r)
+	case path == "/api/v1/allowlist":
+		d.handleAllowlist(w, r, principal)
+	case path == "/api/v1/actions/release" && r.Method == http.MethodPost:
+		d.handleRelease(w, r, principal)
+	case path == "/api/v1/actions/deceive" && r.Method == http.MethodPost:
+		d.handleForceDeceive(w, r, principal)
+	case path == "/api/v1/profiles":
+		d.handleProfilesCatalog(w, r)
+	case path == "/api/v1/policy/site":
+		d.handleSitePolicy(w, r, principal)
+	case path == "/api/v1/policy/preview":
+		d.handlePolicyPreview(w, r)
+	case path == "/api/v1/policy/profile" && r.Method == http.MethodPost:
+		d.handlePolicyProfile(w, r, principal)
+	case path == "/api/v1/policy/quiet-mode":
+		d.handleQuietMode(w, r, principal)
+	case path == "/api/v1/connectors/install":
+		d.handleConnectorInstall(w, r)
+	case d.serveEnterpriseAPI(w, r, path, principal):
+		return
+	case path == "/api/v1/audit":
+		writeJSON(w, d.auditLog(limit(200)))
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+func loginClientIP(r *http.Request) string {
+	addr := strings.TrimSpace(r.RemoteAddr)
+	if host, _, err := net.SplitHostPort(addr); err == nil {
+		return host
+	}
+	return addr
+}
+
+func (d *Dashboard) handleLogin(w http.ResponseWriter, r *http.Request) {
+	now := time.Now()
+	clientIP := loginClientIP(r)
+	if !d.auth.AllowLogin(clientIP, now) {
+		w.Header().Set("Retry-After", strconv.Itoa(int(loginRateWindow.Seconds())))
+		w.WriteHeader(http.StatusTooManyRequests)
+		writeJSON(w, map[string]string{"error": "rate_limited", "message": "too many failed login attempts"})
+		return
+	}
+	var body struct {
+		Token    string `json:"token"`
+		Username string `json:"username"`
+		Password string `json:"password"`
+		TOTP     string `json:"totp"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&body); err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		writeJSON(w, map[string]string{"error": "invalid_json"})
+		return
+	}
+	p, err := d.auth.AuthenticateCredentials(body.Token, body.Username, body.Password, body.TOTP)
+	if err != nil {
+		d.auth.RecordLoginFailure(clientIP, now)
+		w.WriteHeader(http.StatusUnauthorized)
+		writeJSON(w, map[string]string{"error": "auth_failed", "message": err.Error()})
+		return
+	}
+	sid, csrf, ttl := d.auth.CreateSession(p)
+	p.CSRFToken = csrf
+	cookiePath := "/"
+	if pfx := d.currentAdminPrefix(); pfx != "" {
+		cookiePath = pfx
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     sessionCookieName,
+		Value:    sid,
+		Path:     cookiePath,
+		HttpOnly: true,
+		Secure:   isSecureRequest(r, d.cfg),
+		SameSite: http.SameSiteStrictMode,
+		MaxAge:   int(ttl.Seconds()),
+	})
+	d.recordAudit(p, "login", "console", "authenticated session created")
+	writeJSON(w, p)
+}
+
+func (d *Dashboard) handleLogout(w http.ResponseWriter, r *http.Request) {
+	if c, err := r.Cookie(sessionCookieName); err == nil && c.Value != "" {
+		d.auth.DestroySession(c.Value)
+	}
+	cookiePath := "/"
+	if pfx := d.currentAdminPrefix(); pfx != "" {
+		cookiePath = pfx
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name: sessionCookieName, Value: "", Path: cookiePath, HttpOnly: true,
+		Secure: isSecureRequest(r, d.cfg), SameSite: http.SameSiteStrictMode, MaxAge: -1,
+	})
+	writeJSON(w, map[string]string{"status": "logged_out"})
+}
+
+func (d *Dashboard) handleSessionDetail(w http.ResponseWriter, r *http.Request, id string) {
+	store, _, _ := d.pick(r)
+	sess := store.ByID(id)
+	if sess == nil {
+		w.WriteHeader(http.StatusNotFound)
+		writeJSON(w, map[string]string{"error": "session_not_found"})
+		return
+	}
+	view := store.View(sess)
+	allEvents := store.Events(400)
+	var timeline []core.Event
+	for _, ev := range allEvents {
+		if ev.Session == id || (view.IP != "" && ev.IP == view.IP) {
+			timeline = append(timeline, ev)
+		}
+	}
+	writeJSON(w, map[string]any{
+		"session":  view,
+		"timeline": timeline,
+	})
+}
+
+func (d *Dashboard) handleSSE(w http.ResponseWriter, r *http.Request) {
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
+		return
+	}
+	store, _, _ := d.pick(r)
+	ch := store.Subscribe()
+	defer store.Unsubscribe(ch)
+
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+	fmt.Fprintf(w, "event: connected\ndata: {\"status\":\"live\"}\n\n")
+	flusher.Flush()
+
+	ping := time.NewTicker(15 * time.Second)
+	defer ping.Stop()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case ev := <-ch:
+			b, err := json.Marshal(ev)
+			if err == nil {
+				fmt.Fprintf(w, "event: telemetry\ndata: %s\n\n", b)
+				flusher.Flush()
+			}
+		case <-ping.C:
+			fmt.Fprintf(w, "event: ping\ndata: {\"ts\":%d}\n\n", time.Now().Unix())
+			flusher.Flush()
+		}
+	}
+}
+
+func (d *Dashboard) handleRelease(w http.ResponseWriter, r *http.Request, p Principal) {
+	if !p.CanWrite() {
+		w.WriteHeader(http.StatusForbidden)
+		writeJSON(w, map[string]string{"error": "forbidden_role"})
+		return
+	}
+	var req struct {
+		SessionID string `json:"session_id"`
+		IP        string `json:"ip"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&req); err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		writeJSON(w, map[string]string{"error": "invalid_json"})
+		return
+	}
+	store, _, _ := d.pick(r)
+	releasedIP := req.IP
+	if req.SessionID != "" {
+		if ip, ok := store.ReleaseSession(req.SessionID, p.Username); ok {
+			releasedIP = ip
+		}
+	}
+	if releasedIP != "" {
+		store.UnmarkIP(releasedIP)
+		if d.hub != nil {
+			d.hub.ReleaseGlobalIP(releasedIP, p.Username)
+		}
+	}
+	d.recordAudit(p, "release", firstNonEmpty(req.SessionID, releasedIP), "released ip="+releasedIP)
+	writeJSON(w, map[string]any{"status": "released", "ip": releasedIP})
+}
+
+func (d *Dashboard) handleForceDeceive(w http.ResponseWriter, r *http.Request, p Principal) {
+	if !p.CanWrite() {
+		w.WriteHeader(http.StatusForbidden)
+		writeJSON(w, map[string]string{"error": "forbidden_role"})
+		return
+	}
+	var req struct {
+		Target string `json:"target"` // session ID or IP
+		TTLMin int    `json:"ttl_min"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&req); err != nil || req.Target == "" {
+		w.WriteHeader(http.StatusBadRequest)
+		writeJSON(w, map[string]string{"error": "target_required"})
+		return
+	}
+	ttl := time.Duration(req.TTLMin) * time.Minute
+	if ttl <= 0 {
+		ttl = 24 * time.Hour
+	}
+	store, _, _ := d.pick(r)
+	ok := store.ForceDeceive(req.Target, p.Username, ttl)
+	if d.hub != nil {
+		d.hub.ForceDeceiveGlobalIP(req.Target, p.Username, ttl)
+	}
+	d.recordAudit(p, "force_deceive", req.Target, fmt.Sprintf("ttl=%s ok=%v", ttl, ok))
+	writeJSON(w, map[string]any{"status": "deceived", "target": req.Target, "applied": ok})
+}
+
+func (d *Dashboard) handleAllowlist(w http.ResponseWriter, r *http.Request, p Principal) {
+	store, _, cfg := d.pick(r)
+	switch r.Method {
+	case http.MethodGet:
+		writeJSON(w, map[string]any{
+			"static":  cfg.AllowCIDRs,
+			"dynamic": store.DynamicAllowlist(),
+		})
+	case http.MethodPost:
+		if !p.CanWrite() {
+			w.WriteHeader(http.StatusForbidden)
+			writeJSON(w, map[string]string{"error": "forbidden_role"})
+			return
+		}
+		var req struct {
+			CIDR   string `json:"cidr"`
+			TTLMin int    `json:"ttl_min"`
+			Reason string `json:"reason"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&req); err != nil || req.CIDR == "" {
+			w.WriteHeader(http.StatusBadRequest)
+			writeJSON(w, map[string]string{"error": "cidr_required"})
+			return
+		}
+		ttl := time.Duration(req.TTLMin) * time.Minute
+		if ttl <= 0 {
+			ttl = 24 * time.Hour
+		}
+		if err := store.AllowIPTTL(req.CIDR, ttl, req.Reason, p.Username); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			writeJSON(w, map[string]string{"error": err.Error()})
+			return
+		}
+		d.recordAudit(p, "allowlist_add", req.CIDR, fmt.Sprintf("ttl=%s reason=%s", ttl, req.Reason))
+		writeJSON(w, map[string]any{"status": "added", "cidr": req.CIDR})
+	case http.MethodDelete:
+		if !p.CanWrite() {
+			w.WriteHeader(http.StatusForbidden)
+			writeJSON(w, map[string]string{"error": "forbidden_role"})
+			return
+		}
+		cidr := r.URL.Query().Get("cidr")
+		removed := store.RemoveAllowIP(cidr)
+		d.recordAudit(p, "allowlist_remove", cidr, fmt.Sprintf("removed=%v", removed))
+		writeJSON(w, map[string]any{"status": "removed", "cidr": cidr, "removed": removed})
+	default:
+		w.WriteHeader(http.StatusMethodNotAllowed)
+	}
+}
+
+func (d *Dashboard) handlePolicyProfile(w http.ResponseWriter, r *http.Request, p Principal) {
+	if !p.CanAdmin() {
+		w.WriteHeader(http.StatusForbidden)
+		writeJSON(w, map[string]string{"error": "admin_role_required"})
+		return
+	}
+	var req struct {
+		Profile string `json:"profile"`
+		Enforce string `json:"enforce"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&req); err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		writeJSON(w, map[string]string{"error": "invalid_json"})
+		return
+	}
+	d.psMu.Lock()
+	store, _, cur := d.pick(r)
+	if cur == nil {
+		cur = d.cfg
+	}
+	next := cloneConfig(cur)
+	ov, _ := readPolicyOverrideFile(next.DataDir)
+	if req.Profile != "" {
+		if err := config.ApplyProfile(&next, req.Profile); err != nil {
+			d.psMu.Unlock()
+			w.WriteHeader(http.StatusBadRequest)
+			writeJSON(w, map[string]string{"error": err.Error()})
+			return
+		}
+		// Preserve non-default stack/upstream posture constraints (e.g. nextjs-spa HTML bait disable).
+		if next.StackProfile != "" && next.StackProfile != "generic" {
+			if info, ok := config.GetStackProfileInfo(next.StackProfile); ok {
+				if info.DisableHTMLBait {
+					next.Traps.InjectLinks = false
+					next.Traps.InjectComment = false
+				}
+				if info.DisableAssetCheck {
+					next.Detection.AssetBehavior = false
+				}
+			}
+		}
+		if next.UpstreamProfile != "" && next.UpstreamProfile != "direct" {
+			if info, ok := config.GetUpstreamProfileInfo(next.UpstreamProfile); ok && info.DisableAssetBehavior {
+				next.Detection.AssetBehavior = false
+			}
+		}
+		ov.Profile = next.Profile
+	}
+	if req.Enforce != "" {
+		switch req.Enforce {
+		case "full", "challenge_only", "log_only":
+			next.Scoring.Enforce = req.Enforce
+			ov.Enforce = req.Enforce
+		default:
+			d.psMu.Unlock()
+			w.WriteHeader(http.StatusBadRequest)
+			writeJSON(w, map[string]string{"error": "invalid_enforce"})
+			return
+		}
+	}
+	if err := savePolicyOverrideFile(next.DataDir, ov); err != nil {
+		d.psMu.Unlock()
+		w.WriteHeader(http.StatusInternalServerError)
+		writeJSON(w, map[string]string{"error": fmt.Errorf("%w: %v", errPolicyPersist, err).Error()})
+		return
+	}
+	if store != nil {
+		store.SetConfig(&next)
+	}
+	siteName := next.SiteName
+	d.psMu.Unlock()
+	d.notifyPolicyRefresh(siteName)
+	d.recordAudit(p, "policy_update", siteName, fmt.Sprintf("profile=%s enforce=%s", next.Profile, next.Scoring.Enforce))
+	writeJSON(w, map[string]any{"status": "updated", "profile": next.Profile, "enforce": next.Scoring.Enforce})
+}
+
+func (d *Dashboard) handleQuietMode(w http.ResponseWriter, r *http.Request, p Principal) {
+	if r.Method == http.MethodGet {
+		writeJSON(w, map[string]any{"quiet_mode": d.isQuietMode()})
+		return
+	}
+	if r.Method != http.MethodPost {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	if !p.CanWrite() {
+		w.WriteHeader(http.StatusForbidden)
+		writeJSON(w, map[string]string{"error": "forbidden_role"})
+		return
+	}
+	var req struct {
+		QuietMode bool   `json:"quiet_mode"`
+		Reason    string `json:"reason"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&req); err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		writeJSON(w, map[string]string{"error": "invalid_json"})
+		return
+	}
+	d.psMu.Lock()
+	if d.quietSet != nil {
+		d.quietSet(req.QuietMode)
+	}
+	updatedStores := map[*core.Store]bool{}
+	applyQuiet := func(st *core.Store) {
+		if st == nil || updatedStores[st] {
+			return
+		}
+		updatedStores[st] = true
+		if cur := st.Config(); cur != nil {
+			cp := cloneConfig(cur)
+			cp.Deception.Escalation.QuietMode = req.QuietMode
+			st.SetConfig(&cp)
+		}
+	}
+	applyQuiet(d.store)
+	if d.sites != nil {
+		for _, s := range d.sites() {
+			applyQuiet(s.Store)
+		}
+	}
+	d.psMu.Unlock()
+	d.recordAudit(p, "quiet_mode_toggle", "ring1_shield", fmt.Sprintf("quiet_mode=%v reason=%s", req.QuietMode, req.Reason))
+	writeJSON(w, map[string]any{"quiet_mode": d.isQuietMode()})
+}
+
+func (d *Dashboard) handleConnectorInstall(w http.ResponseWriter, r *http.Request) {
+	mode := r.URL.Query().Get("mode")
+	if mode == "" {
+		mode = "addon"
+	}
+	stack := r.URL.Query().Get("stack")
+	if stack == "" {
+		stack = "nginx"
+	}
+	profile := r.URL.Query().Get("profile")
+	if _, ok := config.Profiles[profile]; !ok {
+		profile = "monitor"
+	}
+	stackProfile := strings.TrimSpace(r.URL.Query().Get("stack_profile"))
+	if _, ok := config.GetStackProfileInfo(stackProfile); !ok || stackProfile == "" {
+		stackProfile = "generic"
+	}
+	upstreamProfile := strings.TrimSpace(r.URL.Query().Get("upstream_profile"))
+	if _, ok := config.GetUpstreamProfileInfo(upstreamProfile); !ok || upstreamProfile == "" {
+		upstreamProfile = "direct"
+	}
+
+	extraFlags := ""
+	if stackProfile != "generic" {
+		extraFlags += " -stack " + stackProfile
+	}
+	if upstreamProfile != "direct" {
+		extraFlags += " -upstream-profile " + upstreamProfile
+	}
+
+	var cmd, note string
+	if mode == "addon" {
+		switch stack {
+		case "iis":
+			cmd = fmt.Sprintf(`mazetrix init -mode sidecar -profile %s%s -out C:\ProgramData\Mazetrix\sidecar.json && .\connectors\iis\Install-MazetrixIIS.ps1 -SiteName "Default Web Site" -SidecarUrl http://127.0.0.1:9081 -TimeoutMs 10`, profile, extraFlags)
+			note = "Windows Server IIS (.NET 4.8+): Fail-Open <= 10ms, PassThrough custom errors, rollback via -Uninstall."
+		case "apache":
+			cmd = fmt.Sprintf(`sudo mazetrix init -mode sidecar -profile %s%s -out /etc/mazetrix/sidecar.json && sudo mazetrix attach -stack apache -target /etc/apache2/conf-available/mazetrix_addon.conf -sidecar 127.0.0.1:9081 -timeout-ms 10`, profile, extraFlags)
+			note = "Apache mod_lua thin bouncer: SetEnv token parity, Fail-Open <= 10ms, instant rollback via `mazetrix detach`."
+		case "envoy":
+			cmd = fmt.Sprintf(`mazetrix init -mode sidecar -profile %s%s -out /etc/mazetrix/sidecar.json && kubectl apply -f connectors/envoy/envoy_ext_authz.yaml`, profile, extraFlags)
+			note = "Envoy / Kubernetes ext_authz with failure_mode_allow: true, connector token on /__mt/ & WAF header forwarding."
+		case "cloudflare":
+			cmd = fmt.Sprintf(`mazetrix init -mode sidecar -profile %s%s -out /etc/mazetrix/sidecar.json && cd connectors/cloudflare && wrangler secret put MAZETRIX_SIDECAR_URL && wrangler secret put MAZETRIX_CONNECTOR_TOKEN && wrangler deploy`, profile, extraFlags)
+			note = "Cloudflare Worker forwarding verified CF JA4 with 200ms Fail-Open timeout & direct /__mt/ pass-through."
+		case "tomcat":
+			cmd = fmt.Sprintf(`mazetrix init -mode sidecar -profile %s%s -out /etc/mazetrix/sidecar.json && mazetrix attach -stack tomcat -sidecar 127.0.0.1:9081 -dry-run`, profile, extraFlags)
+			note = "Pure Java Servlet Filter (connectors/tomcat/MazetrixFilter.java) preserving ;jsessionid= with 15ms Fail-Open."
+		case "traefik":
+			cmd = fmt.Sprintf(`mazetrix init -mode sidecar -profile %s%s -out /etc/mazetrix/sidecar.json && mazetrix attach -stack traefik -sidecar 127.0.0.1:9081 -dry-run`, profile, extraFlags)
+			note = "Traefik v2/v3 forwardAuth middleware + /__mt/ bypass (connectors/traefik/mazetrix_forwardauth.yaml)."
+		default:
+			cmd = fmt.Sprintf(`sudo mazetrix init -mode sidecar -profile %s%s -out /etc/mazetrix/sidecar.json && sudo mazetrix attach -stack nginx -target /etc/nginx/snippets/mazetrix_addon.conf -sidecar unix:/run/mazetrix/sidecar.sock -timeout-ms 10`, profile, extraFlags)
+			note = "Nginx / OpenResty Unix Socket connector (0.36ms measured RTT, Fail-Open <= 10ms, rollback via `mazetrix detach`)."
+		}
+	} else {
+		cmd = fmt.Sprintf(`sudo mazetrix init -mode gateway -upstream http://10.0.0.5:8080 -profile %s%s -out /etc/mazetrix/gateway.json && sudo mazetrix doctor -config /etc/mazetrix/gateway.json && sudo mazetrix run -config /etc/mazetrix/gateway.json`, profile, extraFlags)
+		note = "Standalone Edge Gateway: Native TLS SNI + full ClientHello JA4 + Ring 2/3 decoys + mTLS Hub."
+	}
+	writeJSON(w, map[string]any{
+		"mode":             mode,
+		"stack":            stack,
+		"profile":          profile,
+		"stack_profile":    stackProfile,
+		"upstream_profile": upstreamProfile,
+		"command":          cmd,
+		"note":             note,
+	})
+}
+
+func firstNonEmpty(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}
+
+func writeJSON(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	json.NewEncoder(w).Encode(v)
+}

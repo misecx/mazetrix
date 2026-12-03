@@ -1,0 +1,127 @@
+// Copyright (c) 2026 PhuongNA (@misecx). All rights reserved.
+
+package core
+
+import (
+	"net/http"
+	"time"
+)
+
+const (
+	AuthKindNone   uint8 = 0
+	AuthKindCookie uint8 = 1
+	AuthKindHeader uint8 = 2
+)
+
+type enterpriseCoreState struct{}
+
+// ActorRecord represents linked attacker campaign state (Enterprise Edition).
+type ActorRecord struct {
+	ID         string    `json:"id"`
+	Tenant     string    `json:"tenant"`
+	HardLinked bool      `json:"hard_linked"`
+	Sessions   []string  `json:"sessions"`
+	IPs        []string  `json:"ips"`
+	UpdatedAt  time.Time `json:"updated_at"`
+}
+
+// HypothesisFinding represents a stack-allocated behavioral signal (Enterprise Edition).
+type HypothesisFinding struct {
+	Name   string
+	Points int
+	Once   bool
+	Detail string
+}
+
+// HypothesisResult holds behavioral findings (Enterprise Edition).
+type HypothesisResult struct {
+	Findings [4]HypothesisFinding
+	Count    int
+}
+
+// HypothesisInput supplies pre-extracted request primitives.
+type HypothesisInput struct {
+	NowNs          int64
+	Method         string
+	RouteHash      uint64
+	IDHash         uint64
+	IntID          int64
+	HasIntID       bool
+	IsAPI          bool
+	IsAsset        bool
+	IsSafeRoute    bool
+	SkipRateLimit  bool
+	IsSharedIP     bool
+	Assets         int
+	BodyHash       uint64
+	AuthHash       uint64
+	AuthKind       uint8
+	CookieAuthHash uint64
+	MzSIDHash      uint64
+	Net32Or64      uint64
+	Net24Or48      uint32
+	UAHash         uint64
+}
+
+// HypothesisEngine is an Enterprise Edition cross-IP correlator; in Community Edition it is a zero-cost no-op.
+type HypothesisEngine struct{}
+
+func NewHypothesisEngine(string) *HypothesisEngine { return nil }
+func (e *HypothesisEngine) ObserveRequest(HypothesisInput) HypothesisResult {
+	return HypothesisResult{}
+}
+func (e *HypothesisEngine) ObserveOutcome(HypothesisInput, int) HypothesisResult {
+	return HypothesisResult{}
+}
+
+func (s *Store) initEnterpriseCore(string)                 {}
+func (s *Store) Hypothesis() *HypothesisEngine             { return nil }
+func (s *Store) observeEnterpriseEnum(*Session, *ipAgg, string, time.Time) bool {
+	return false
+}
+func (s *Store) pruneEnterpriseStateLocked(time.Time) {}
+
+func (s *Store) LinkActorHard(string, string, *Session, *Session, string, string) ActorRecord {
+	return ActorRecord{}
+}
+func (s *Store) LinkActorSoft(string, string, *Session, *Session, string, string) ActorRecord {
+	return ActorRecord{}
+}
+func (s *Store) ActorOf(*Session) (ActorRecord, bool)       { return ActorRecord{}, false }
+func (s *Store) HardActorID(*Session) (string, bool)        { return "", false }
+func (s *Store) ObserveBehavior(*Session, string, string, string, bool, bool, bool) (bool, int) {
+	return false, 0
+}
+func (s *Store) observeBehaviorLocked(*Session, string, string, string, bool, bool, bool, bool, int, time.Time) (bool, int) {
+	return false, 0
+}
+func (s *Store) RecordReconProbe(*Session, string) {}
+
+func HashBody64(string) uint64 { return 0 }
+func HashUA64(string) uint64   { return 0 }
+func ExtractAuthAndNetKeysEx(*http.Request, string, string, uint64) (uint64, uint8, uint64, uint64, uint64, uint32) {
+	return 0, 0, 0, 0, 0, 0
+}
+func ExtractAuthAndNetKeys(*http.Request, string, string, uint64) (uint64, uint8, uint64, uint64, uint32) {
+	return 0, 0, 0, 0, 0
+}
+
+func mix64(x uint64) uint64 {
+	x ^= x >> 30
+	x *= 0xbf58476d1ce4e5b9
+	x ^= x >> 27
+	x *= 0x94d049bb133111eb
+	x ^= x >> 31
+	if x == 0 {
+		return 1
+	}
+	return x
+}
+
+func fnv64Str(h uint64, s string) uint64 {
+	for i := 0; i < len(s); i++ {
+		h ^= uint64(s[i])
+		h *= 1099511628211
+	}
+	return h
+}

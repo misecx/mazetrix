@@ -1,0 +1,27 @@
+{
+  "listen": ":8080",
+  "upstream": "http://upstream-app:8081",
+  "data_dir": "/data",
+  "storage": {
+    "retain_days": 90,
+    "anonymize_mode": "pseudonymize"
+  },
+  "steering": {
+    "mode": "engage",
+    "canary": true,
+    "organization": "Enterprise Organization"
+  },
+  "content": {
+    "generator": "algorithmic",
+    "locale": "vi",
+    "site_name": "C\u1ed5ng th\u00f4ng tin n\u1ed9i b\u1ed9"
+  },
+  "admin": {
+    "listen": ":9090"
+  },
+  "tcp_decoys": {
+    "ssh_tarpit": ":2222",
+    "fake_shell": ":2323",
+    "max_conns": 500
+  }
+}

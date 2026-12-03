@@ -1,0 +1,98 @@
+{
+  "listen": ":8080",
+  "upstream": "http://127.0.0.1:8081",
+  "secret": "",
+  "data_dir": "data",
+  "log_max_mb": 100,
+  "tls": {
+    "cert_file": "",
+    "key_file": ""
+  },
+  "trusted_proxies": [],
+  "allow_cidrs": [],
+  "bypass_prefixes": [
+    "/healthz"
+  ],
+  "anonymize_ip": false,
+  "scoring": {
+    "challenge_at": 30,
+    "deceive_at": 60,
+    "half_life_min": 30,
+    "deceive_ttl_min": 1440,
+    "ip_inherit_score": 40,
+    "rate_window_sec": 10,
+    "rate_limit": 60,
+    "not_found_burst": 8,
+    "login_burst": 5,
+    "ai_crawler_policy": "observe",
+    "good_bots": [
+      "Googlebot",
+      "bingbot",
+      "DuckDuckBot",
+      "Applebot",
+      "YandexBot",
+      "coccocbot"
+    ]
+  },
+  "traps": {
+    "prefixes": [
+      "/kb-archive",
+      "/internal-docs"
+    ],
+    "inject_links": true,
+    "inject_comment": true,
+    "robots_trap": true,
+    "hide_server_header": true,
+    "mutate_banner": true,
+    "human_escape": true,
+    "fake_login_min_tries": 3,
+    "fake_login_max_tries": 7
+  },
+  "tarpit": {
+    "enabled": true,
+    "first_byte_ms": 1500,
+    "chunk_bytes": 256,
+    "chunk_ms": 400,
+    "max_hold_sec": 20,
+    "max_concurrent": 2000,
+    "big_file_mb": 64
+  },
+  "pow": {
+    "enabled": true,
+    "base_bits": 14,
+    "max_bits": 20,
+    "escape_bits": 20,
+    "ttl_min": 60
+  },
+  "steering": {
+    "mode": "engage",
+    "canary": true,
+    "organization": "T\u00ean t\u1ed5 ch\u1ee9c c\u1ee7a b\u1ea1n"
+  },
+  "content": {
+    "generator": "algorithmic",
+    "locale": "vi",
+    "site_name": "Kho tri th\u1ee9c n\u1ed9i b\u1ed9",
+    "llm": {
+      "endpoint": "",
+      "model": "",
+      "api_key_env": "MAZETRIX_LLM_API_KEY",
+      "timeout_sec": 20,
+      "cache_size": 2000
+    }
+  },
+  "cost": {
+    "usd_per_mtok": 3,
+    "usd_per_agent_hour": 18,
+    "usd_per_cpu_hour": 0.05
+  },
+  "admin": {
+    "listen": "127.0.0.1:9090",
+    "token": ""
+  },
+  "tcp_decoys": {
+    "ssh_tarpit": "",
+    "fake_shell": "",
+    "max_conns": 500
+  }
+}

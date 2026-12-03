@@ -1,0 +1,149 @@
+# Copyright (c) 2026 PhuongNA (Misoft). All rights reserved.
+# Misoft Mazetrix 1.2.0 — Model 1 (Add-on) Envoy / Kubernetes Gateway Thin Connector
+#
+# Recommended Mazetrix config settings:
+#   - "upstream_profile": "envoy-haproxy"
+#   - "sidecar": { "backoff_mode": "async_backoff", "connector_token": "<matching-secret>" }
+#
+# Notes:
+#   1. /__mt/ PoW assets & verify endpoints MUST be routed directly to mazetrix_sidecar with
+#      x-mazetrix-connector-token attached (P1-8) so PoW works when connector auth is enabled.
+#   2. ext_authz timeout is set to 0.25s so inline decoy rendering does not fail-open on attacker
+#      responses. For ultra-low-latency fast-check (<15ms) + full 200 OK decoy fidelity, split
+#      fast inspection (15ms) from decoy serving via an Envoy Lua filter or dedicated decoy route.
+
+route_config:
+  name: local_route
+  virtual_hosts:
+    - name: protected_app
+      domains: ["*"]
+      routes:
+        # Direct route for Mazetrix PoW static assets & verification (bypass ext_authz).
+        # P1-8: Always inject x-mazetrix-connector-token so sidecar connector auth accepts /__mt/* requests.
+        - match:
+            prefix: "/__mt/"
+          route:
+            cluster: mazetrix_sidecar
+            prefix_rewrite: "/v1/decoy/__mt/"
+            timeout: 3s
+          request_headers_to_add:
+            - header:
+                key: x-mazetrix-connector-token
+                value: "${MAZETRIX_CONNECTOR_TOKEN}"
+              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+          response_headers_to_remove:
+            - x-mazetrix-cache-trap
+            - x-mazetrix-action
+            - x-mazetrix-decoy
+            - x-mazetrix-session
+          typed_per_filter_config:
+            envoy.filters.http.ext_authz:
+              "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthzPerRoute
+              disabled: true
+        # Default route to your protected upstream application.
+        - match:
+            prefix: "/"
+          route:
+            cluster: real_app_upstream
+
+http_filters:
+  - name: envoy.filters.http.ext_authz
+    typed_config:
+      "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthz
+      transport_api_version: V3
+      failure_mode_allow: true
+      clear_route_cache: false
+      with_request_body:
+        max_request_bytes: 65536
+        allow_partial_message: true
+        pack_as_bytes: true
+      http_service:
+        server_uri:
+          uri: http://127.0.0.1:9081
+          cluster: mazetrix_sidecar
+          # 0.25s decoy-capable timeout (covers inline decoy rendering while keeping fail-open bounded).
+          # If splitting fast-check (0.015s) from a separate decoy route, lower this back to 0.015s.
+          timeout: 0.25s
+        path_prefix: /v1/ext_authz
+        authorization_request:
+          headers_to_add:
+            # F01: set matching MAZETRIX_CONNECTOR_TOKEN when sidecar auth is enabled
+            - key: x-mazetrix-connector-token
+              value: "${MAZETRIX_CONNECTOR_TOKEN}"
+          allowed_headers:
+            patterns:
+              - exact: user-agent
+              - exact: accept
+              - exact: accept-language
+              - exact: accept-encoding
+              - exact: content-type
+              - exact: cookie
+              - exact: authorization
+              - exact: x-forwarded-for
+              - exact: x-forwarded-proto
+              - exact: x-forwarded-host
+              - exact: x-forwarded-prefix
+              - exact: x-forwarded-ssl
+              - exact: front-end-https
+              - exact: forwarded
+              - exact: incap-client-ip
+              - exact: cf-connecting-ip
+              - exact: true-client-ip
+              - exact: x-client-ip
+              - exact: x-real-ip
+              - exact: cloudfront-viewer-address
+              - exact: cloudfront-forwarded-proto
+              - exact: cf-visitor
+              - exact: x-ja4-fingerprint
+              - exact: sec-ch-ua
+              - exact: sec-ch-ua-mobile
+              - exact: sec-ch-ua-platform
+              - exact: sec-fetch-mode
+              - exact: sec-fetch-dest
+              - exact: sec-fetch-site
+              - exact: x-client-trace
+              - exact: x-request-trace-id
+              - exact: x-correlation-ref
+              - exact: x-edge-context
+              - exact: x-app-trace-ref
+              - exact: x-telemetry-ref
+              - exact: x-session-trace
+              - exact: x-api-version
+              - exact: x-api-key
+              - exact: x-amz-security-token
+              - exact: signature-input
+              - exact: signature
+              - exact: signature-agent
+        authorization_response:
+          allowed_upstream_headers:
+            patterns:
+              - exact: x-mazetrix-session
+          allowed_client_headers:
+            patterns:
+              - exact: retry-after
+              - exact: cache-control
+              - exact: cdn-cache-control
+              - exact: surrogate-control
+              - exact: set-cookie
+              - exact: location
+              - exact: x-robots-tag
+              - exact: content-security-policy
+              - exact: x-ai-policy
+              - exact: x-api-version
+              - exact: x-accel-buffering
+              - exact: www-authenticate
+              - exact: content-disposition
+
+clusters:
+  - name: mazetrix_sidecar
+    type: STATIC
+    connect_timeout: 0.015s
+    load_assignment:
+      cluster_name: mazetrix_sidecar
+      endpoints:
+        - lb_endpoints:
+            - endpoint:
+                address:
+                  socket_address:
+                    address: 127.0.0.1
+                    port_value: 9081

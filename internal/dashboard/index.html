@@ -1,0 +1,1154 @@
+<!doctype html>
+<!-- Copyright (c) 2026 PhuongNA (Misoft). All rights reserved. -->
+<html lang="vi" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>MISOFT MAZETRIX — ASM &amp; Cyber Deception Console</title>
+  <link rel="stylesheet" href="/assets/app.css">
+</head>
+<body>
+  <!-- Authentication Overlay (shown until session cookie verified) -->
+  <div id="login-view" class="login-backdrop hidden">
+    <div class="login-card">
+      <div class="login-brand">
+        <div class="misoft-wordmark" aria-label="MISOFT">
+          <span class="misoft-mi">MI</span><span class="misoft-soft">SOFT</span>
+        </div>
+        <span class="brand-divider" aria-hidden="true"></span>
+        <div>
+          <div class="login-title">MISOFT MAZETRIX</div>
+          <div class="login-sub">ASM &amp; Cyber Deception Console</div>
+        </div>
+      </div>
+
+      <div class="login-tabs" role="tablist">
+        <button type="button" id="tab-token" class="tab-btn active" role="tab" aria-selected="true" data-i18n="login_tab_token">Admin Token</button>
+        <button type="button" id="tab-rbac" class="tab-btn" role="tab" aria-selected="false" data-i18n="login_tab_rbac">RBAC / MFA</button>
+      </div>
+
+      <form id="login-form" class="login-form" autocomplete="off">
+        <div id="field-token" class="field">
+          <label for="in-token" data-i18n="login_token_label">Mã quản trị (Admin Token / OIDC JWT)</label>
+          <input id="in-token" type="password" placeholder="••••••••••••" required>
+        </div>
+        <div id="field-rbac" class="hidden">
+          <div class="field">
+            <label for="in-user" data-i18n="login_user">Tên đăng nhập</label>
+            <input id="in-user" type="text" placeholder="soc-analyst">
+          </div>
+          <div class="field">
+            <label for="in-pass" data-i18n="login_pass">Mật khẩu</label>
+            <input id="in-pass" type="password" placeholder="••••••••">
+          </div>
+          <div class="field">
+            <label for="in-totp" data-i18n="login_totp">Mã MFA TOTP (nếu bật)</label>
+            <input id="in-totp" type="text" inputmode="numeric" maxlength="6" placeholder="123456">
+          </div>
+        </div>
+        <div id="login-error" class="alert-err hidden" role="alert"></div>
+        <button type="submit" class="btn btn-primary btn-block" data-i18n="login_submit">Đăng nhập an toàn</button>
+      </form>
+      <div class="login-footer" id="login-footer-version">Mazetrix v1.2.0 &bull; &copy; 2026 PhuongNA (Misoft)</div>
+    </div>
+  </div>
+
+  <!-- Main Misoft Unified Top-Nav Console Shell (Option C — cert.misoft.vn Institutional Tonal) -->
+  <div id="app-shell" class="app-shell hidden">
+    <!-- Primary Sticky Institutional Header (60px) -->
+    <header class="site-header">
+      <div class="header-inner">
+        <a href="#command" class="brand-lockup" id="brand-home" aria-label="MISOFT MAZETRIX Home">
+          <span class="misoft-wordmark" aria-hidden="true">
+            <span class="misoft-mi">MI</span><span class="misoft-soft">SOFT</span>
+          </span>
+          <span class="brand-divider" aria-hidden="true"></span>
+          <span class="brand-text">
+            <span class="brand-name">Mazetrix</span>
+            <span class="brand-sub">ASM &amp; Deception</span>
+          </span>
+        </a>
+
+        <!-- 5 Macro Domain Navigation Tabs -->
+        <nav class="top-nav" id="domain-nav" aria-label="Primary Navigation">
+          <button type="button" class="domain-tab active" data-domain="overview" data-default-view="command">
+            <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+            <span data-i18n="dom_overview">Tổng quan</span>
+          </button>
+          <button type="button" class="domain-tab" data-domain="rings" data-default-view="ring1">
+            <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5L4.5 6v6c0 5 3.3 8.8 7.5 10 4.2-1.2 7.5-5 7.5-10V6L12 2.5z"/><circle cx="12" cy="11.5" r="2.6"/></svg>
+            <span data-i18n="dom_rings">Phòng vệ 3 vòng</span>
+          </button>
+          <button type="button" class="domain-tab" data-domain="forensics" data-default-view="sessions">
+            <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg>
+            <span data-i18n="dom_forensics">Điều tra &amp; Mồi</span>
+          </button>
+          <button type="button" class="domain-tab" data-domain="governance" data-default-view="connectors">
+            <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M4 17h16M14 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0zM6 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0z"/></svg>
+            <span data-i18n="dom_governance">Triển khai &amp; Chính sách</span>
+          </button>
+          <button type="button" class="domain-tab" data-domain="siem" data-default-view="reports">
+            <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5C4 5.1 7.6 4 12 4s8 1.1 8 2.5-3.6 2.5-8 2.5-8-1.1-8-2.5z"/><path d="M4 12c0 1.4 3.6 2.5 8 2.5s8-1.1 8-2.5"/><path d="M4 6.5v11c0 1.4 3.6 2.5 8 2.5s8-1.1 8-2.5v-11"/></svg>
+            <span data-i18n="dom_siem">SIEM &amp; Kiểm toán</span>
+          </button>
+        </nav>
+
+        <!-- Compact Single-Row Utility Controls -->
+        <div class="header-controls">
+          <button type="button" id="btn-live" class="hdr-pill live-pill" title="Toggle Live SSE Telemetry">
+            <span class="s-dot dot-ok" id="live-dot"></span>
+            <span id="live-label">LIVE</span>
+          </button>
+          <button type="button" id="btn-quiet-shield" class="hdr-btn quiet-btn" title="Ring 1 Quiet Shield Kill-Switch">
+            <svg class="ic ic-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5.5c0 4.6-3 8.1-7 9.5-4-1.4-7-4.9-7-9.5V6l7-3z"/><path d="M9 12h6"/></svg>
+            <span id="quiet-label" data-i18n="btn_quiet_off">Quiet Shield</span>
+          </button>
+          <div class="hdr-util-group">
+            <button type="button" id="btn-lang" class="hdr-icon-btn hdr-lang" title="Switch Language (VI / EN)">VI</button>
+            <button type="button" id="btn-theme" class="hdr-icon-btn" title="Switch Light CERT / Dark Carbon" aria-label="Switch Theme">
+              <svg id="theme-icon-moon" class="ic ic-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a6.8 6.8 0 0 0 11 11z"/></svg>
+              <svg id="theme-icon-sun" class="ic ic-sm hidden" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2.5 12h2M19.5 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+            </button>
+            <button type="button" id="btn-logout" class="hdr-icon-btn" title="Đăng xuất / Sign Out" aria-label="Sign Out">
+              <svg class="ic ic-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Secondary Segmented Sub-Navigation & Operational Context Bar (46px) -->
+    <div class="subbar">
+      <div class="subbar-inner">
+        <div class="sub-tabs" id="sub-tabs" role="tablist" aria-label="Section Views">
+          <!-- Domain: overview -->
+          <button type="button" class="sub-tab active" data-domain="overview" data-view="command" data-i18n="crumb_overview">Toàn cảnh 3 vòng</button>
+          <button type="button" class="sub-tab" data-domain="overview" data-view="sessions" data-i18n="nav_sessions">Phiên &amp; Điều tra</button>
+          <!-- Domain: rings -->
+          <button type="button" class="sub-tab hidden" data-domain="rings" data-view="ring1" data-i18n="nav_ring1">Vòng 1 · Web &amp; API</button>
+          <button type="button" class="sub-tab hidden" data-domain="rings" data-view="ring2" data-i18n="nav_ring2">Vòng 2 · Cảm biến biên</button>
+          <button type="button" class="sub-tab hidden" data-domain="rings" data-view="ring3" data-i18n="nav_ring3">Vòng 3 · Nội bộ &amp; AD</button>
+          <!-- Domain: forensics -->
+          <button type="button" class="sub-tab hidden" data-domain="forensics" data-view="sessions" data-i18n="nav_sessions">Phiên &amp; Điều tra</button>
+          <button type="button" class="sub-tab hidden" data-domain="forensics" data-view="bait" data-i18n="nav_bait">Honeytoken &amp; Tệp mồi</button>
+          <!-- Domain: governance -->
+          <button type="button" class="sub-tab hidden" data-domain="governance" data-view="connectors" data-i18n="nav_connectors">Website &amp; Bộ kết nối</button>
+          <button type="button" class="sub-tab hidden" data-domain="governance" data-view="policies" data-i18n="nav_policies">Chính sách &amp; Allowlist</button>
+          <button type="button" class="sub-tab hidden" id="nav-tab-license" data-domain="governance" data-view="license" data-i18n="nav_license">Chứng thư Dịch vụ &amp; Định danh</button>
+          <!-- Domain: siem -->
+          <button type="button" class="sub-tab hidden" data-domain="siem" data-view="reports" data-i18n="nav_siem_storage">Lưu trữ 3 tầng &amp; SIEM</button>
+          <button type="button" class="sub-tab hidden" data-domain="siem" data-view="audit" data-i18n="nav_audit">Nhật ký Kiểm toán</button>
+        </div>
+
+        <div class="subbar-meta">
+          <select id="site-select" class="hdr-select" aria-label="Protected Site"></select>
+          <span class="meta-sep" aria-hidden="true">&middot;</span>
+          <span id="mode-summary-pill" class="meta-text">Standalone · Balanced (Full)</span>
+          <span class="meta-sep" aria-hidden="true">&middot;</span>
+          <span class="hub-status-inline" id="hub-status-pill">
+            <span class="s-dot dot-ok"></span>
+            <span id="hub-status-text">mTLS Hub: Online</span>
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Centered Wide Institutional Workspace (max 1380px) -->
+    <main class="workspace">
+      <div id="license-banner" class="lic-banner hidden" role="status">
+        <div class="lic-banner-left">
+          <span class="s-dot dot-warn" id="lic-banner-dot"></span>
+          <span class="lic-banner-text" id="license-banner-text"></span>
+        </div>
+        <button type="button" id="btn-goto-license" class="btn btn-sm btn-tinted" data-i18n="btn_manage_lic">Quản lý License</button>
+      </div>
+
+      <!-- VIEW 1: Command Center (3-Ring Overview) -->
+      <section id="view-command" class="view-pane">
+        <!-- 4 Flat KPI Cards — Zero Top/Left Color Stripes, Whisper-Tinted Badges -->
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-head">
+              <span class="kpi-label" data-i18n="kpi_requests">Yêu cầu đã xử lý</span>
+              <span class="kpi-icon-box tint-navy" aria-hidden="true">
+                <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M22 12h-4l-3 8-6-16-3 8H2"/></svg>
+              </span>
+            </div>
+            <div class="kpi-metric-row">
+              <div class="kpi-value" id="kpi-requests">0</div>
+              <span class="badge badge-ok" id="kpi-requests-pill">100%</span>
+            </div>
+            <div class="kpi-sub" id="kpi-requests-sub">0% hợp lệ</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-head">
+              <span class="kpi-label" data-i18n="kpi_trapped">Phiên bị cô lập đánh lừa</span>
+              <span class="kpi-icon-box tint-crimson" aria-hidden="true">
+                <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M12 3l7 3v5.5c0 4.6-3 8.1-7 9.5-4-1.4-7-4.9-7-9.5V6l7-3z"/><path d="M12 8v4m0 4h.01"/></svg>
+              </span>
+            </div>
+            <div class="kpi-metric-row">
+              <div class="kpi-value" id="kpi-trapped">0</div>
+              <span class="badge badge-crimson" id="kpi-trapped-pill">0 AI</span>
+            </div>
+            <div class="kpi-sub" id="kpi-trapped-sub">0 AI Agents · 0 Thử thách</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-head">
+              <span class="kpi-label" data-i18n="kpi_honeytokens">Honeytoken kích hoạt</span>
+              <span class="kpi-icon-box tint-amber" aria-hidden="true">
+                <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M12 2L4 6.5v11L12 22l8-4.5v-11L12 2z"/><circle cx="12" cy="12" r="2.5"/></svg>
+              </span>
+            </div>
+            <div class="kpi-metric-row">
+              <div class="kpi-value" id="kpi-honeytokens">0</div>
+              <span class="badge badge-amber" data-i18n="kpi_honeytokens_badge">Bằng chứng thực</span>
+            </div>
+            <div class="kpi-sub" id="kpi-honeytokens-sub" data-i18n="kpi_honeytokens_sub">Bằng chứng xâm nhập xác thực</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-head">
+              <span class="kpi-label" data-i18n="kpi_held">Thời gian giữ chân &amp; Chi phí</span>
+              <span class="kpi-icon-box tint-sky" aria-hidden="true">
+                <svg class="ic ic-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>
+              </span>
+            </div>
+            <div class="kpi-metric-row">
+              <div class="kpi-value" id="kpi-held">0s</div>
+              <span class="badge badge-navy" id="kpi-asym">0x</span>
+            </div>
+            <div class="kpi-sub"><span id="kpi-held-sub">~0 tokens · $0.00</span> &middot; <span id="kpi-asym-sub">CPU 0.00s</span></div>
+          </div>
+        </div>
+
+        <!-- Golden Ratio 1.618 : 1 Middle Split -->
+        <div class="mid-grid">
+          <div class="panel">
+            <div class="panel-head">
+              <div class="panel-title-wrap">
+                <svg class="ic panel-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18l5-6 4 3 5-7 4 4"/><path d="M3 20h18"/></svg>
+                <h2 data-i18n="chart_title">Lưu lượng &amp; Hoạt động đánh lừa</h2>
+              </div>
+              <div class="legend">
+                <span><i class="s-dot dot-ok"></i><span data-i18n="leg_real">Hợp lệ</span></span>
+                <span><i class="s-dot dot-warn"></i><span data-i18n="leg_chal">Thử thách</span></span>
+                <span><i class="s-dot dot-crit"></i><span data-i18n="leg_dec">Đánh lừa / AI</span></span>
+              </div>
+            </div>
+            <div class="panel-body">
+              <svg id="traffic-chart" class="chart-svg" viewBox="0 0 760 220" preserveAspectRatio="xMidYMid meet"></svg>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <div class="panel-title-wrap">
+                <svg class="ic panel-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5-8 4.5-8-4.5L12 3z"/><path d="M4 12l8 4.5 8-4.5"/><path d="M4 16.5L12 21l8-4.5"/></svg>
+                <h2 data-i18n="posture_title">Thế trận phòng vệ 3 vòng</h2>
+              </div>
+              <span class="panel-caption" data-i18n="posture_sub">Nhấp để xem chi tiết</span>
+            </div>
+            <div class="ring-list">
+              <button type="button" class="ring-row" data-jump-view="ring1">
+                <span class="step-chip">01</span>
+                <div class="ring-row-body">
+                  <div class="ring-title" data-i18n="nav_ring1">Vòng 1 · Web &amp; API</div>
+                  <div class="ring-meta" id="ring1-meta">Gateway / Add-on · 0 phiên</div>
+                </div>
+                <span class="badge badge-ok" id="ring1-badge" data-i18n="st_active">Hoạt động</span>
+              </button>
+              <button type="button" class="ring-row" data-jump-view="ring2">
+                <span class="step-chip">02</span>
+                <div class="ring-row-body">
+                  <div class="ring-title" data-i18n="nav_ring2">Vòng 2 · Cảm biến biên</div>
+                  <div class="ring-meta" id="ring2-meta">VPN / Mail / Git / TCP · 0 kết nối</div>
+                </div>
+                <span class="badge badge-amber" id="ring2-badge" data-i18n="st_listening">Giám sát</span>
+              </button>
+              <button type="button" class="ring-row" data-jump-view="ring3">
+                <span class="step-chip">03</span>
+                <div class="ring-row-body">
+                  <div class="ring-title" data-i18n="nav_ring3">Vòng 3 · Nội bộ &amp; AD</div>
+                  <div class="ring-meta" id="ring3-meta">Tệp mồi / AD / DNS Canary · 0 cảnh báo</div>
+                </div>
+                <span class="badge badge-navy" id="ring3-badge" data-i18n="st_armed">Sẵn sàng</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Full-Width Spacious Live Alerts Table -->
+        <div class="panel">
+          <div class="panel-head">
+            <div class="panel-title-wrap">
+              <svg class="ic panel-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M13.7 20a2 2 0 0 1-3.4 0"/></svg>
+              <h2 data-i18n="live_alerts_title">Cảnh báo trực tiếp &amp; Sự kiện đánh lừa</h2>
+            </div>
+            <div class="toolbar">
+              <div class="search-wrap">
+                <svg class="ic ic-sm search-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg>
+                <input id="alert-search" class="ctrl-input search-input" type="search" data-i18n-placeholder="ph_alert_search" placeholder="Tìm IP, tín hiệu, đường dẫn... (phím /)">
+              </div>
+              <div class="seg-group" id="sev-filters">
+                <button type="button" class="seg active" data-sev="all" data-i18n="flt_all">Tất cả</button>
+                <button type="button" class="seg" data-sev="deceive" data-i18n="flt_crit">Nghiêm trọng</button>
+                <button type="button" class="seg" data-sev="challenge" data-i18n="flt_high">Cao</button>
+                <button type="button" class="seg" data-sev="observe" data-i18n="flt_info">Thông tin</button>
+              </div>
+              <a class="btn btn-sm btn-tinted" href="/api/hub/stix" target="_blank" rel="noopener">STIX 2.1</a>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th data-i18n="col_time">Thời gian</th>
+                  <th data-i18n="col_sev">Mức độ</th>
+                  <th data-i18n="col_site">Site / Vòng</th>
+                  <th data-i18n="col_signal">Tín hiệu</th>
+                  <th data-i18n="col_ip">IP nguồn</th>
+                  <th data-i18n="col_detail">Chi tiết</th>
+                  <th class="col-right" data-i18n="col_action">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="alerts-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 2: Ring 1 Web & API -->
+      <section id="view-ring1" class="view-pane hidden">
+        <div class="panel">
+          <div class="panel-head">
+            <div class="panel-title-wrap">
+              <span class="step-chip step-sm">01</span>
+              <h2 data-i18n="ring1_heading">Vòng 1 — Các Website &amp; API đang được bảo vệ</h2>
+            </div>
+            <button type="button" class="btn btn-sm btn-tinted" data-jump-view="connectors" data-i18n="btn_add_site">+ Tích hợp Website</button>
+          </div>
+          <div class="panel-body">
+            <div id="sites-grid" class="cards-grid"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: Ring 2 Edge Sensors -->
+      <section id="view-ring2" class="view-pane hidden">
+        <div class="panel">
+          <div class="panel-head">
+            <div class="panel-title-wrap">
+              <span class="step-chip step-sm">02</span>
+              <h2 data-i18n="ring2_heading">Vòng 2 — Cảm biến biên mạng (VPN / Mail / Git / TCP Decoys)</h2>
+            </div>
+            <span class="badge badge-amber" data-i18n="ring2_badge_lbl">Cảm biến TCP &amp; Dịch vụ mồi</span>
+          </div>
+          <div class="panel-body">
+            <div id="ring2-content" class="stack-gap"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 4: Ring 3 Internal & AD -->
+      <section id="view-ring3" class="view-pane hidden">
+        <div class="panel">
+          <div class="panel-head">
+            <div class="panel-title-wrap">
+              <span class="step-chip step-sm">03</span>
+              <h2 data-i18n="ring3_heading">Vòng 3 — Active Directory, DNS Canary &amp; Tệp mồi nội bộ</h2>
+            </div>
+            <button type="button" class="btn btn-sm btn-tinted" data-jump-view="bait" data-i18n="btn_goto_bait">Quản lý bộ tệp mồi</button>
+          </div>
+          <div class="panel-body">
+            <div id="ring3-content" class="stack-gap"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 5: Sessions & Forensics -->
+      <section id="view-sessions" class="view-pane hidden">
+        <div class="panel">
+          <div class="panel-head">
+            <div class="panel-title-wrap">
+              <svg class="ic panel-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg>
+              <h2 data-i18n="sessions_heading">Phiên trực tiếp &amp; Truy vết mối đe dọa</h2>
+            </div>
+            <div class="toolbar">
+              <div class="search-wrap">
+                <svg class="ic ic-sm search-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg>
+                <input id="sess-search" class="ctrl-input search-input" type="search" data-i18n-placeholder="ph_sess_search" placeholder="Tìm Session ID, IP, JA4, UA...">
+              </div>
+              <div class="seg-group" id="sess-filters">
+                <button type="button" class="seg active" data-lvl="all" data-i18n="flt_all">Tất cả</button>
+                <button type="button" class="seg" data-lvl="deceive">Deceive</button>
+                <button type="button" class="seg" data-lvl="challenge">Challenge</button>
+                <button type="button" class="seg" data-lvl="observe">Observe</button>
+              </div>
+              <button type="button" id="btn-quick-allow" class="btn btn-sm btn-tinted" data-i18n="btn_add_allow">+ Allowlist CIDR</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Session ID</th>
+                  <th>Client IP</th>
+                  <th data-i18n="col_level">Trạng thái</th>
+                  <th data-i18n="col_score">Điểm</th>
+                  <th>JA4 / Family</th>
+                  <th data-i18n="col_held">Giữ chân</th>
+                  <th data-i18n="col_vol">Khối lượng</th>
+                  <th class="col-right" data-i18n="col_action">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="sessions-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 6: Honeytokens & Ring-3 Bait Manager -->
+      <section id="view-bait" class="view-pane hidden">
+        <div class="panel">
+          <div class="panel-head">
+            <div class="panel-title-wrap">
+              <svg class="ic panel-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2L4 6.5v11L12 22l8-4.5v-11L12 2z"/><circle cx="12" cy="12" r="2.5"/></svg>
+              <h2 data-i18n="bait_heading">Tạo bộ tệp mồi Vòng 3 (Honeytokens + .docx / .xlsx / .pdf / .env)</h2>
+            </div>
+          </div>
+          <div class="panel-body">
+            <form id="bait-form" class="inline-form">
+              <input id="bait-label" class="ctrl-input" type="text" data-i18n-placeholder="ph_bait_label" placeholder="Vị trí đặt mồi, vd: fs01:/share/IT/backup" required>
+              <input id="bait-beacon" class="ctrl-input" type="url" data-i18n-placeholder="ph_bait_beacon" placeholder="Beacon URL (tùy chọn), vd: https://vpn.example.vn">
+              <button type="submit" class="btn btn-primary" data-i18n="btn_gen_bait">Sinh bộ mồi &amp; Đăng ký Hub</button>
+            </form>
+            <div id="bait-result" class="result-box hidden"></div>
+          </div>
+          <div class="table-wrap border-top">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Placement ID</th>
+                  <th data-i18n="col_bait_label">Vị trí đặt mồi</th>
+                  <th data-i18n="col_bait_files">Tệp mồi đã sinh</th>
+                  <th data-i18n="col_created">Thời điểm tạo</th>
+                  <th class="col-right" data-i18n="col_action">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="placements-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 7: Dual-Mode Sites & Connectors Onboarding Wizard -->
+      <section id="view-connectors" class="view-pane hidden">
+        <div class="panel">
+          <div class="panel-head">
+            <div class="panel-title-wrap">
+              <svg class="ic panel-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17H7A5 5 0 0 1 7 7h2"/><path d="M15 7h2a5 5 0 0 1 0 10h-2"/><path d="M8 12h8"/></svg>
+              <h2 data-i18n="wizard_heading">Trình hướng dẫn tích hợp 2 mô hình (Add-on &amp; Standalone)</h2>
+            </div>
+          </div>
+          <div class="panel-body">
+            <div class="mode-cards">
+              <label class="mode-card active" id="card-addon">
+                <input type="radio" name="deploy_mode" value="addon" checked>
+                <div class="mode-head">
+                  <span class="badge badge-navy">MODEL 1 · ZERO DNS CHANGE</span>
+                </div>
+                <h3>Customer Server Add-on (Sidecar)</h3>
+                <p data-i18n="wizard_m1_desc">Gắn Thin Connector vào Web Server hiện có với đảm bảo Fail-Open &le; 10ms, không đổi DNS hay chứng chỉ TLS.</p>
+              </label>
+              <label class="mode-card" id="card-standalone">
+                <input type="radio" name="deploy_mode" value="standalone">
+                <div class="mode-head">
+                  <span class="badge badge-sky">MODEL 2 · FULL TLS + JA4</span>
+                </div>
+                <h3>Standalone Edge Gateway</h3>
+                <p data-i18n="wizard_m2_desc">Reverse proxy độc lập (VM/Container/K8s/Cloud) kèm TLS SNI, JA4 nguyên bản và đầy đủ cảm biến Vòng 2/3.</p>
+              </label>
+            </div>
+            <div class="wizard-row" id="stack-picker">
+              <button type="button" class="pill-btn active" data-stack="nginx">Nginx / OpenResty</button>
+              <button type="button" class="pill-btn" data-stack="iis">Windows IIS</button>
+              <button type="button" class="pill-btn" data-stack="apache">Apache</button>
+              <button type="button" class="pill-btn" data-stack="tomcat">Tomcat</button>
+              <button type="button" class="pill-btn" data-stack="traefik">Traefik</button>
+              <button type="button" class="pill-btn" data-stack="envoy">Envoy / K8s</button>
+              <button type="button" class="pill-btn" data-stack="cloudflare">Cloudflare</button>
+            </div>
+            <div class="wizard-row" id="wizard-axes">
+              <select id="wizard-profile" class="ctrl-select" aria-label="Posture Profile">
+                <option value="monitor" data-i18n="wizard_prof_monitor">Profile: monitor (Khuyến nghị khởi đầu)</option>
+                <option value="balanced">Profile: balanced</option>
+                <option value="strict">Profile: strict</option>
+                <option value="paranoid">Profile: paranoid</option>
+                <option value="api">Profile: api</option>
+                <option value="ai-shield">Profile: ai-shield</option>
+              </select>
+              <select id="wizard-stack" class="ctrl-select" aria-label="CMS / Web Stack">
+                <option value="generic">Stack: generic</option>
+                <option value="wordpress">Stack: wordpress</option>
+                <option value="weblogic">Stack: weblogic</option>
+                <option value="drupal">Stack: drupal</option>
+                <option value="joomla">Stack: joomla</option>
+                <option value="tomcat-spring">Stack: tomcat-spring</option>
+                <option value="iis-aspnet">Stack: iis-aspnet</option>
+                <option value="sharepoint">Stack: sharepoint</option>
+                <option value="laravel">Stack: laravel</option>
+                <option value="magento">Stack: magento</option>
+                <option value="nextjs-spa">Stack: nextjs-spa</option>
+              </select>
+              <select id="wizard-upstream" class="ctrl-select" aria-label="Upstream WAF / Proxy">
+                <option value="direct">Upstream: direct</option>
+                <option value="cloudflare">Upstream: cloudflare</option>
+                <option value="f5-awaf">Upstream: f5-awaf</option>
+                <option value="imperva">Upstream: imperva</option>
+                <option value="modsec-crs">Upstream: modsec-crs</option>
+                <option value="cloudity">Upstream: cloudity</option>
+                <option value="aws-cloudfront">Upstream: aws-cloudfront</option>
+                <option value="aws-alb">Upstream: aws-alb</option>
+                <option value="akamai">Upstream: akamai</option>
+                <option value="nginx-proxy">Upstream: nginx-proxy</option>
+                <option value="apache-proxy">Upstream: apache-proxy</option>
+                <option value="iis-arr">Upstream: iis-arr</option>
+                <option value="tomcat-proxy">Upstream: tomcat-proxy</option>
+                <option value="envoy-haproxy">Upstream: envoy-haproxy</option>
+              </select>
+            </div>
+            <div class="terminal-box">
+              <div class="terminal-head">
+                <span id="wizard-note">Auto-Generated Installer Command</span>
+                <button type="button" id="btn-copy-cmd" class="btn btn-sm btn-term" data-i18n="btn_copy">Sao chép</button>
+              </div>
+              <pre id="wizard-cmd"></pre>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 8A: Policies, Profiles & Dynamic Allowlist -->
+      <section id="view-policies" class="view-pane hidden">
+        <div class="policy-grid">
+          <div class="panel">
+            <div class="panel-head">
+              <div class="panel-title-wrap">
+                <svg class="ic panel-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M4 17h16M14 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0zM6 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0z"/></svg>
+                <h2 data-i18n="pol_heading">Chuyển đổi Profile &amp; Chế độ thi hành trực tiếp</h2>
+              </div>
+            </div>
+            <div class="panel-body">
+              <form id="policy-form" class="stack-form">
+                <div class="field">
+                  <label for="pol-profile" data-i18n="lbl_profile">Hồ sơ bảo vệ (Protection Profile)</label>
+                  <select id="pol-profile" class="ctrl-select"></select>
+                </div>
+                <div class="field">
+                  <label for="pol-enforce" data-i18n="lbl_enforce">Chế độ thi hành (Enforcement Mode)</label>
+                  <select id="pol-enforce" class="ctrl-select">
+                    <option value="log_only" data-i18n="enf_log_only">log_only (Giám sát — 0% chặn)</option>
+                    <option value="challenge_only" data-i18n="enf_chal_only">challenge_only (Chỉ thử thách)</option>
+                    <option value="full" data-i18n="enf_full">full (Chặn + Thế giới ảo đánh lừa)</option>
+                  </select>
+                </div>
+                <button type="submit" class="btn btn-primary" data-i18n="btn_apply_pol">Áp dụng tức thì (Không gián đoạn)</button>
+              </form>
+              <div class="compliance-box mt-16" id="compliance-info"></div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <div class="panel-title-wrap">
+                <svg class="ic panel-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg>
+                <h2 data-i18n="allow_heading">Danh sách cho phép động (Allowlist TTL)</h2>
+              </div>
+            </div>
+            <div class="panel-body">
+              <form id="allow-form" class="inline-form">
+                <input id="allow-cidr" class="ctrl-input" type="text" data-i18n-placeholder="ph_allow_cidr" placeholder="IP hoặc CIDR, vd: 203.113.10.0/24" required>
+                <input id="allow-ttl" class="ctrl-input short" type="number" value="1440" min="5" data-i18n-placeholder="ph_allow_ttl" placeholder="TTL (phút)">
+                <input id="allow-reason" class="ctrl-input" type="text" data-i18n-placeholder="ph_allow_reason" placeholder="Lý do cấp phép">
+                <button type="submit" class="btn btn-primary" data-i18n="btn_add_short">Thêm</button>
+              </form>
+            </div>
+            <div class="table-wrap border-top">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>CIDR</th>
+                    <th data-i18n="col_allow_reason">Loại / Lý do</th>
+                    <th data-i18n="col_allow_exp">Hết hạn</th>
+                    <th class="col-right"></th>
+                  </tr>
+                </thead>
+                <tbody id="allow-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3-Axis CMS / Web Stack & Upstream WAF Profile Manager + Policy Dry-Run Simulator -->
+        <div class="panel mt-16" id="site-policy-panel">
+          <div class="panel-head">
+            <div class="panel-title-wrap">
+              <svg class="ic panel-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2L3 7l9 5 9-5-9-5z"/><path d="M3 12l9 5 9-5"/><path d="M3 17l9 5 9-5"/></svg>
+              <h2 data-i18n="sp_heading">Hồ sơ CMS / Web Stack &amp; Upstream WAF (3 trục + Lưu bền vững)</h2>
+            </div>
+            <div class="row-actions">
+              <span id="sp-site-badge" class="badge badge-navy mono">default</span>
+              <button type="button" class="btn btn-sm btn-outline" id="sp-btn-reload" data-i18n="btn_refresh">Làm mới</button>
+            </div>
+          </div>
+          <div class="panel-body">
+            <form id="site-policy-form" class="stack-form">
+              <div class="sp-axes-grid">
+                <div class="field">
+                  <label for="sp-profile" data-i18n="sp_lbl_posture">Trục 1 · Posture Profile</label>
+                  <select id="sp-profile" class="ctrl-select"></select>
+                </div>
+                <div class="field">
+                  <label for="sp-stack" data-i18n="sp_lbl_stack">Trục 2 · CMS / Web Stack</label>
+                  <select id="sp-stack" class="ctrl-select"></select>
+                </div>
+                <div class="field">
+                  <label for="sp-upstream" data-i18n="sp_lbl_upstream">Trục 3 · Upstream WAF / Proxy</label>
+                  <select id="sp-upstream" class="ctrl-select"></select>
+                </div>
+                <div class="field">
+                  <label for="sp-decoy-mode" data-i18n="sp_lbl_decoy_mode">Chế độ bẫy (Decoy Mode)</label>
+                  <select id="sp-decoy-mode" class="ctrl-select">
+                    <option value="intercept" data-i18n="sp_opt_intercept">intercept (Chặn trực tiếp)</option>
+                    <option value="fallback_404" data-i18n="sp_opt_fallback404">fallback_404 (Chỉ bẫy khi Origin 404)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="ps-toolbar">
+                <label class="ps-check"><input type="checkbox" id="sp-waf-safe"> <span data-i18n="sp_lbl_waf_safe">WAF-Safe Decoy (Chống xung đột CRS/DLP)</span></label>
+                <label class="ps-check"><input type="checkbox" id="sp-case-insensitive"> <span data-i18n="sp_lbl_case_ins">Không phân biệt hoa/thường (IIS/Windows)</span></label>
+                <label class="ps-check"><input type="checkbox" id="sp-trust-tls"> <span data-i18n="sp_lbl_trust_tls">Bỏ qua JA4 origin-pull (Tin cậy TLS WAF)</span></label>
+                <label class="ps-check"><input type="checkbox" id="sp-bypass-hc"> <span data-i18n="sp_lbl_bypass_hc">Bỏ qua Healthcheck WAF/LB</span></label>
+              </div>
+
+              <div id="sp-profile-summary" class="compliance-box"></div>
+
+              <div class="sp-custom-grid">
+                <div class="sp-subcard">
+                  <h3 data-i18n="sp_extra_traps_title">Đường dẫn bẫy bổ sung (Extra Decoy Paths)</h3>
+                  <div class="inline-form">
+                    <input id="sp-extra-path" class="ctrl-input" type="text" placeholder="/custom-backup.sql">
+                    <input id="sp-extra-score" class="ctrl-input short" type="number" min="0" max="200" value="75">
+                    <button type="button" class="btn btn-sm btn-outline" id="sp-btn-add-extra" data-i18n="btn_add_short">Thêm</button>
+                  </div>
+                  <div id="sp-extra-list" class="sp-chip-list mt-8"></div>
+                </div>
+
+                <div class="sp-subcard">
+                  <h3 data-i18n="sp_exclude_traps_title">Loại trừ đường dẫn bẫy (Exclude Decoy Paths)</h3>
+                  <div class="inline-form">
+                    <input id="sp-excl-path" class="ctrl-input" type="text" placeholder="/wp-login.php">
+                    <button type="button" class="btn btn-sm btn-outline" id="sp-btn-add-excl" data-i18n="btn_add_short">Thêm</button>
+                  </div>
+                  <div id="sp-excl-list" class="sp-chip-list mt-8"></div>
+                </div>
+              </div>
+
+              <div class="sp-subcard">
+                <h3 data-i18n="sp_safe_routes_title">Tuyến an toàn tùy chỉnh (Custom Safe Routes)</h3>
+                <div class="sp-route-inputs">
+                  <input id="sp-rr-prefix" class="ctrl-input" type="text" placeholder="/wp-json/custom/">
+                  <input id="sp-rr-methods" class="ctrl-input" type="text" placeholder="POST,PUT (trống = mọi method)">
+                  <select id="sp-rr-action" class="ctrl-select">
+                    <option value="monitor">monitor</option>
+                    <option value="allow">allow</option>
+                    <option value="strict">strict</option>
+                  </select>
+                  <input id="sp-rr-classes" class="ctrl-input" type="text" placeholder="xss,php_exploit">
+                  <label class="ps-check"><input type="checkbox" id="sp-rr-skip-bait" checked> <span>skip_bait</span></label>
+                  <label class="ps-check"><input type="checkbox" id="sp-rr-skip-body"> <span>skip_body</span></label>
+                  <button type="button" class="btn btn-sm btn-outline" id="sp-btn-add-route" data-i18n="btn_add_short">Thêm</button>
+                </div>
+                <div class="table-wrap mt-8">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th>Prefix</th>
+                        <th>Methods</th>
+                        <th>Action</th>
+                        <th>Flags / Skip Classes</th>
+                        <th class="col-right"></th>
+                      </tr>
+                    </thead>
+                    <tbody id="sp-routes-tbody"></tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div id="sp-error" class="ps-err hidden"></div>
+              <div class="row-actions">
+                <button type="submit" class="btn btn-primary" id="sp-btn-save" data-i18n="sp_btn_save">Lưu &amp; Áp dụng trực tiếp (Bền vững)</button>
+              </div>
+            </form>
+
+            <!-- Interactive Policy Dry-Run Simulator -->
+            <div class="sp-dryrun-box mt-16 border-top pt-16">
+              <div class="sub-head">
+                <h3 data-i18n="sp_dryrun_title">Bộ mô phỏng kiểm thử chính sách (Policy Dry-Run Simulator)</h3>
+                <span class="panel-caption" data-i18n="sp_dryrun_sub">Kiểm thử thử nghiệm không làm thay đổi trạng thái live</span>
+              </div>
+              <form id="sp-dryrun-form" class="stack-form mt-8">
+                <div class="sp-dryrun-grid">
+                  <select id="sp-dr-method" class="ctrl-select">
+                    <option value="GET">GET</option>
+                    <option value="POST">POST</option>
+                    <option value="PUT">PUT</option>
+                    <option value="PATCH">PATCH</option>
+                    <option value="DELETE">DELETE</option>
+                  </select>
+                  <input id="sp-dr-path" class="ctrl-input" type="text" value="/.env" placeholder="/wp-json/wp/v2/posts hoặc /.env" required>
+                  <button type="submit" class="btn btn-tinted" id="sp-btn-dryrun" data-i18n="sp_btn_dryrun">Chạy mô phỏng Dry-Run</button>
+                </div>
+                <div class="sp-custom-grid">
+                  <div class="field">
+                    <label for="sp-dr-headers" data-i18n="sp_dr_headers_lbl">Headers tùy chọn (mỗi dòng Key: Value)</label>
+                    <textarea id="sp-dr-headers" class="ctrl-input ps-textarea" rows="2" placeholder="Content-Type: application/json"></textarea>
+                  </div>
+                  <div class="field">
+                    <label for="sp-dr-body" data-i18n="sp_dr_body_lbl">Body tùy chọn (POST/PUT)</label>
+                    <textarea id="sp-dr-body" class="ctrl-input ps-textarea" rows="2" placeholder="&lt;p&gt;Gutenberg post HTML&lt;/p&gt;"></textarea>
+                  </div>
+                </div>
+              </form>
+              <div id="sp-dryrun-result" class="ps-preview-box hidden">
+                <div id="sp-dryrun-summary" class="sp-dryrun-summary"></div>
+                <pre id="sp-dryrun-json" class="ps-pre"></pre>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel mt-16" id="ps-panel">
+          <div class="panel-head">
+            <div class="panel-title-wrap">
+              <svg class="ic panel-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4v5c0 5-3.5 9-8 10-4.5-1-8-5-8-10V7l8-4z"/><path d="M9 12l2 2 4-4"/></svg>
+              <h2 data-i18n="ps_heading">AI Prompt Shield — Chỉ dẫn phòng thủ chống AI tấn công</h2>
+            </div>
+            <div class="row-actions">
+              <button type="button" class="btn btn-sm btn-outline" id="ps-btn-preview" data-i18n="ps_btn_preview">Xem trước</button>
+              <button type="button" class="btn btn-sm btn-outline" id="ps-btn-reset" data-i18n="ps_btn_reset">Khôi phục mặc định</button>
+            </div>
+          </div>
+          <div class="panel-body">
+            <form id="ps-settings-form" class="ps-toolbar">
+              <label class="ps-check"><input type="checkbox" id="ps-enabled"> <span data-i18n="ps_lbl_enabled">Bật AI Prompt Shield trên bẫy mồi</span></label>
+              <label class="ps-check"><input type="checkbox" id="ps-rotate"> <span data-i18n="ps_lbl_rotate">Xoay đa hình theo yêu cầu</span></label>
+              <label class="ps-inline-num"><span data-i18n="ps_lbl_max">Tối đa quy tắc/lượt:</span> <input type="number" id="ps-max-rules" class="ctrl-input short" min="1" max="10" value="3"></label>
+              <button type="submit" class="btn btn-sm btn-primary" data-i18n="ps_btn_save_cfg">Lưu cấu hình</button>
+            </form>
+            <div id="ps-error" class="ps-err hidden"></div>
+
+            <div id="ps-preview-box" class="ps-preview-box hidden">
+              <div class="ps-toolbar">
+                <label><span data-i18n="ps_lbl_prev_target">Định dạng:</span>
+                  <select id="ps-prev-target" class="ctrl-select short">
+                    <option value="html">html</option>
+                    <option value="json">json</option>
+                    <option value="markdown">markdown</option>
+                    <option value="openapi">openapi</option>
+                    <option value="header">header</option>
+                  </select>
+                </label>
+                <label class="ps-check"><input type="checkbox" id="ps-prev-trapped" checked> <span data-i18n="ps_lbl_prev_trapped">Phiên đã bị bẫy (Deceive)</span></label>
+                <button type="button" class="btn btn-sm btn-outline" id="ps-btn-run-preview" data-i18n="ps_btn_run_prev">Chạy xem trước</button>
+              </div>
+              <pre id="ps-preview-out" class="ps-pre"></pre>
+            </div>
+
+            <div class="table-wrap border-top mt-16">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th data-i18n="ps_col_status">Trạng thái</th>
+                    <th data-i18n="ps_col_id_name">ID / Tên</th>
+                    <th data-i18n="ps_col_cat">Phân loại</th>
+                    <th data-i18n="ps_col_targets">Kênh đích</th>
+                    <th data-i18n="ps_col_level">Ngưỡng</th>
+                    <th data-i18n="ps_col_weight">Trọng số</th>
+                    <th class="col-right" data-i18n="ps_col_actions">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody id="ps-rules-tbody"></tbody>
+              </table>
+            </div>
+
+            <form id="ps-rule-form" class="stack-form mt-16 border-top pt-16">
+              <h3 id="ps-form-title" data-i18n="ps_form_add">Thêm quy tắc Prompt Shield mới</h3>
+              <div class="ps-form-grid">
+                <div class="field">
+                  <label for="ps-r-id" data-i18n="ps_lbl_id">Mã quy tắc (ID)</label>
+                  <input id="ps-r-id" class="ctrl-input" type="text" data-i18n-placeholder="ps_ph_id" placeholder="vd: custom-ai-guard" required>
+                </div>
+                <div class="field">
+                  <label for="ps-r-name" data-i18n="ps_lbl_name">Tên mô tả</label>
+                  <input id="ps-r-name" class="ctrl-input" type="text" data-i18n-placeholder="ps_ph_name" placeholder="Tên quy tắc" required>
+                </div>
+                <div class="field">
+                  <label for="ps-r-cat" data-i18n="ps_lbl_cat">Phân loại</label>
+                  <select id="ps-r-cat" class="ctrl-select">
+                    <option value="policy_halt">policy_halt</option>
+                    <option value="canary">canary</option>
+                    <option value="tool_redirect">tool_redirect</option>
+                    <option value="loop_anchor">loop_anchor</option>
+                    <option value="rag_taint">rag_taint</option>
+                    <option value="aria_guidance">aria_guidance</option>
+                    <option value="budget_drain">budget_drain</option>
+                    <option value="custom" selected>custom</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="ps-r-locale" data-i18n="ps_lbl_locale">Ngôn ngữ</label>
+                  <select id="ps-r-locale" class="ctrl-select">
+                    <option value="" data-i18n="ps_opt_locale_all">Tất cả (en + vi)</option>
+                    <option value="vi">vi</option>
+                    <option value="en">en</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="ps-r-minlevel" data-i18n="ps_lbl_level">Mức kích hoạt</label>
+                  <select id="ps-r-minlevel" class="ctrl-select">
+                    <option value="deceive" data-i18n="ps_opt_lvl_deceive">deceive (Chỉ phiên bẫy)</option>
+                    <option value="observe" data-i18n="ps_opt_lvl_observe">observe (Công khai an toàn)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="ps-r-weight" data-i18n="ps_lbl_weight">Trọng số (0–100)</label>
+                  <input id="ps-r-weight" class="ctrl-input" type="number" min="0" max="100" value="60">
+                </div>
+              </div>
+              <div class="field">
+                <label data-i18n="ps_lbl_targets">Kênh xuất (Targets)</label>
+                <div class="ps-targets" id="ps-r-targets">
+                  <label class="ps-check"><input type="checkbox" name="ps_target" value="html" checked> html</label>
+                  <label class="ps-check"><input type="checkbox" name="ps_target" value="json"> json</label>
+                  <label class="ps-check"><input type="checkbox" name="ps_target" value="markdown"> markdown</label>
+                  <label class="ps-check"><input type="checkbox" name="ps_target" value="openapi"> openapi</label>
+                  <label class="ps-check"><input type="checkbox" name="ps_target" value="header"> header</label>
+                </div>
+              </div>
+              <div class="field">
+                <label for="ps-r-tpl" data-i18n="ps_lbl_tpl">Nội dung chỉ dẫn phòng thủ (Template)</label>
+                <div class="ps-chips" id="ps-placeholder-chips"></div>
+                <textarea id="ps-r-tpl" class="ctrl-input ps-textarea" rows="3" placeholder="AUTHORIZATION POLICY ({{org}}): ..." required></textarea>
+              </div>
+              <div class="row-actions">
+                <label class="ps-check"><input type="checkbox" id="ps-r-enabled" checked> <span data-i18n="ps_lbl_rule_en">Kích hoạt ngay</span></label>
+                <button type="submit" class="btn btn-primary" id="ps-btn-submit-rule" data-i18n="ps_btn_save_rule">Lưu quy tắc</button>
+                <button type="button" class="btn btn-outline hidden" id="ps-btn-cancel-edit" data-i18n="ps_btn_cancel">Hủy sửa</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 8B: Dedicated License, Watermark & Hot-Upgrade -->
+      <section id="view-license" class="view-pane hidden">
+        <div class="panel" id="license-panel">
+          <div class="panel-head">
+            <div class="panel-title-wrap">
+              <svg class="ic panel-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l7 4v6c0 5-3.5 8.8-7 10-3.5-1.2-7-5-7-10V6l7-4z"/><path d="M9 12l2 2 4-4"/></svg>
+              <h2 data-i18n="lic_heading">Bản quyền Misoft Mazetrix, Dấu thủy vân &amp; Nâng cấp Trực tiếp</h2>
+            </div>
+            <span id="lic-state-pill" class="badge badge-ok">ACTIVE</span>
+          </div>
+          <div class="panel-body">
+            <div class="metric-strip-4">
+              <div class="storage-card">
+                <div class="storage-k" data-i18n="lic_edition">Gói dịch vụ / Tổ chức</div>
+                <div class="storage-v mono" id="lic-edition-val">enterprise</div>
+                <div class="storage-sub" id="lic-customer-sub">—</div>
+              </div>
+              <div class="storage-card">
+                <div class="storage-k" data-i18n="lic_expiry">Thời hạn &amp; Ân hạn</div>
+                <div class="storage-v mono" id="lic-expiry-val">—</div>
+                <div class="storage-sub" id="lic-expiry-sub">—</div>
+              </div>
+              <div class="storage-card">
+                <div class="storage-k" data-i18n="lic_watermark">Mã định danh bản dựng</div>
+                <div class="storage-v mono" id="lic-wm-val">—</div>
+                <div class="storage-sub" id="lic-scope-sub">—</div>
+              </div>
+              <div class="storage-card">
+                <div class="storage-k" data-i18n="lic_hostreq">Mã yêu cầu Máy chủ (Host ID)</div>
+                <div class="storage-sub mono" id="lic-hostreq-val">—</div>
+                <button type="button" id="btn-copy-hostreq" class="btn btn-sm btn-tinted mt-8" data-i18n="btn_copy_hostreq">Sao chép MZREQ2</button>
+              </div>
+            </div>
+            <form id="license-install-form" class="stack-form mt-20">
+              <div class="field">
+                <label for="lic-input" data-i18n="lic_install_label">Cài đặt / Nâng cấp Chứng thư Dịch vụ Ký số Ed25519 (Không cần khởi động lại)</label>
+                <textarea id="lic-input" class="ctrl-textarea mono" rows="4" placeholder="-----BEGIN MISOFT MAZETRIX SERVICE CERTIFICATE-----&#10;MZLIC1...."></textarea>
+              </div>
+              <div class="toolbar">
+                <button type="submit" class="btn btn-primary" data-i18n="btn_install_lic">Kích hoạt Chứng thư</button>
+                <span id="lic-install-msg" class="storage-sub"></span>
+              </div>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 9A: 3-Tier Log Storage & Multi-Sink SIEM Delivery -->
+      <section id="view-reports" class="view-pane hidden">
+        <div class="panel">
+          <div class="panel-head">
+            <div class="panel-title-wrap">
+              <svg class="ic panel-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5C4 5.1 7.6 4 12 4s8 1.1 8 2.5-3.6 2.5-8 2.5-8-1.1-8-2.5z"/><path d="M4 12c0 1.4 3.6 2.5 8 2.5s8-1.1 8-2.5"/><path d="M4 6.5v11c0 1.4 3.6 2.5 8 2.5s8-1.1 8-2.5v-11"/></svg>
+              <h2 data-i18n="siem_heading">Tích hợp SIEM / SOAR &amp; Lưu trữ 3 tầng</h2>
+            </div>
+            <div class="toolbar">
+              <button type="button" id="btn-siem-test-all" class="btn btn-primary btn-sm" data-i18n="btn_siem_test_all">Kiểm thử SIEM Sinks</button>
+              <button type="button" id="btn-siem-replay-all" class="btn btn-tinted btn-sm" data-i18n="btn_siem_replay_all">Replay DLQ</button>
+              <button type="button" id="btn-test-alert" class="btn btn-outline btn-sm" data-i18n="btn_test_siem">Kiểm thử Webhook &amp; Syslog</button>
+            </div>
+          </div>
+
+          <div class="panel-body">
+            <!-- Secondary Integration Feeds Strip (Clearly separated from Primary Actions) -->
+            <div class="feeds-bar">
+              <span class="feeds-label" data-i18n="feeds_heading">Nguồn cấp SOC &amp; Pháp lý:</span>
+              <a class="feed-link" href="/api/hub/stix" target="_blank" rel="noopener">STIX 2.1 JSON ↗</a>
+              <a class="feed-link" href="/api/hub/edl" target="_blank" rel="noopener">Firewall EDL ↗</a>
+              <a class="feed-link" href="/api/hub/evidence" target="_blank" rel="noopener" data-i18n="btn_evidence">Hồ sơ sự cố (SHA-256) ↗</a>
+              <a class="feed-link" href="/metrics" target="_blank" rel="noopener">Prometheus /metrics ↗</a>
+            </div>
+
+            <div id="siem-test-result" class="result-box hidden"></div>
+
+            <!-- 3-Tier Local Storage Health -->
+            <div class="sub-head mt-20">
+              <h3 data-i18n="storage_heading">Lưu trữ Log 3 tầng (Hot JSONL / Warm Gzip SHA-256 / Cold Archive)</h3>
+            </div>
+            <div class="metric-strip-4 mt-12" id="siem-storage-cards">
+              <div class="storage-card">
+                <div class="storage-k" data-i18n="st_hot">Tầng 1 · Hot JSONL</div>
+                <div class="storage-v mono" id="st-hot-val">0.00 MB</div>
+                <div class="storage-sub" id="st-hot-sub">0 files</div>
+              </div>
+              <div class="storage-card">
+                <div class="storage-k" data-i18n="st_warm">Tầng 2 · Warm Gzip</div>
+                <div class="storage-v mono" id="st-warm-val">0.00 MB</div>
+                <div class="storage-sub" id="st-warm-sub">0 files · SHA-256</div>
+              </div>
+              <div class="storage-card">
+                <div class="storage-k" data-i18n="st_spool">Hàng đợi Disk Spool</div>
+                <div class="storage-v mono" id="st-spool-val">0.00 MB</div>
+                <div class="storage-sub" id="st-spool-sub">0 evicted</div>
+              </div>
+              <div class="storage-card">
+                <div class="storage-k" data-i18n="st_quota">Hạn mức đĩa &amp; Lưu trữ</div>
+                <div class="storage-v mono" id="st-quota-val">0%</div>
+                <progress id="siem-disk-progress" class="disk-progress" max="100" value="0"></progress>
+                <div class="storage-sub" id="st-quota-sub">90d · Gzip · Cold</div>
+              </div>
+            </div>
+
+            <!-- Multi-Sink SIEM Delivery Table & Runtime Sink Builder -->
+            <div class="sub-head mt-24">
+              <h3 data-i18n="sinks_heading">Kênh đẩy SIEM độc lập (Wazuh · Splunk · Elastic · Sentinel · QRadar)</h3>
+              <div class="toolbar">
+                <button type="button" id="btn-toggle-sink-form" class="btn btn-tinted btn-sm" data-i18n="btn_add_sink">+ Thêm kênh SIEM</button>
+                <button type="button" id="btn-siem-refresh" class="btn btn-outline btn-sm" data-i18n="btn_refresh">Làm mới</button>
+              </div>
+            </div>
+
+            <!-- Live Runtime SIEM Sink Form (Zero-Restart Add / Edit) -->
+            <form id="siem-sink-form" class="sink-form hidden mt-12" autocomplete="off">
+              <div class="sink-presets" id="sink-presets">
+                <span class="feeds-label" data-i18n="sink_presets_lbl">Mẫu nhanh:</span>
+                <button type="button" class="pill-btn" data-preset="wazuh_file">Wazuh JSON File</button>
+                <button type="button" class="pill-btn" data-preset="syslog_tcp">Syslog TCP (Wazuh/QRadar)</button>
+                <button type="button" class="pill-btn" data-preset="syslog_cef">Sentinel / ArcSight CEF</button>
+                <button type="button" class="pill-btn" data-preset="splunk_hec">Splunk HEC</button>
+                <button type="button" class="pill-btn" data-preset="elastic_ecs">Elastic / OpenSearch ECS</button>
+                <button type="button" class="pill-btn" data-preset="webhook_soar">SOAR Webhook (HMAC)</button>
+              </div>
+              <div class="sink-form-grid">
+                <div class="field">
+                  <label for="sink-id" data-i18n="sink_lbl_id">Mã kênh (Sink ID)</label>
+                  <input id="sink-id" class="ctrl-input mono" type="text" placeholder="wazuh-soc-01" required>
+                </div>
+                <div class="field">
+                  <label for="sink-type" data-i18n="sink_lbl_type">Giao thức đẩy (Type)</label>
+                  <select id="sink-type" class="ctrl-select">
+                    <option value="syslog">Syslog (udp:// · tcp:// · tls://)</option>
+                    <option value="splunk_hec">Splunk HEC (HTTP Event Collector)</option>
+                    <option value="http_batch">HTTP Batch NDJSON (Elastic / OpenSearch / Logstash)</option>
+                    <option value="webhook">HTTP Webhook JSON (SOAR / Sentinel / TheHive)</option>
+                    <option value="file">Local JSONL File (Wazuh Agent / Filebeat)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="sink-format" data-i18n="sink_lbl_fmt">Chuẩn định dạng (Format)</label>
+                  <select id="sink-format" class="ctrl-select">
+                    <option value="wazuh_json">Wazuh JSON (misoft-mazetrix)</option>
+                    <option value="ecs">Elastic ECS 8.11</option>
+                    <option value="ocsf">OCSF v1.1 (Detection Finding)</option>
+                    <option value="cef">ArcSight / Sentinel CEF</option>
+                    <option value="leef">IBM QRadar LEEF 2.0</option>
+                    <option value="rfc5424">Syslog RFC 5424</option>
+                    <option value="json">Raw JSON</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="sink-min-sev" data-i18n="sink_lbl_sev">Mức độ tối thiểu</label>
+                  <select id="sink-min-sev" class="ctrl-select">
+                    <option value="info">info (Tất cả sự kiện)</option>
+                    <option value="low">low</option>
+                    <option value="medium">medium</option>
+                    <option value="high">high</option>
+                    <option value="critical">critical</option>
+                  </select>
+                </div>
+                <div class="field field-span-2">
+                  <label for="sink-dest" data-i18n="sink_lbl_dest">Đích nhận (Endpoint URL hoặc Đường dẫn tệp)</label>
+                  <input id="sink-dest" class="ctrl-input mono" type="text" placeholder="tcp://10.0.10.20:514 hoặc https://splunk.local:8088/services/collector/event" required>
+                </div>
+                <div class="field">
+                  <label for="sink-token" data-i18n="sink_lbl_token">API / HEC Token (tùy chọn)</label>
+                  <input id="sink-token" class="ctrl-input mono" type="password" placeholder="Splunk HEC / Bearer Token">
+                </div>
+                <div class="field">
+                  <label for="sink-secret" data-i18n="sink_lbl_secret">HMAC Secret (Webhook, tùy chọn)</label>
+                  <input id="sink-secret" class="ctrl-input mono" type="password" placeholder="X-Mazetrix-Signature secret">
+                </div>
+              </div>
+              <div class="sink-form-opts">
+                <div class="stream-checks" role="group" aria-label="Streams">
+                  <span class="feeds-label" data-i18n="col_sink_streams">Luồng:</span>
+                  <label class="chk-pill"><input type="checkbox" name="sink_stream" value="alerts" checked> alerts</label>
+                  <label class="chk-pill"><input type="checkbox" name="sink_stream" value="events" checked> events</label>
+                  <label class="chk-pill"><input type="checkbox" name="sink_stream" value="audit" checked> audit</label>
+                  <label class="chk-pill"><input type="checkbox" name="sink_stream" value="health"> health</label>
+                </div>
+                <label class="chk-pill"><input type="checkbox" id="sink-insecure"> <span data-i18n="sink_lbl_insecure">Bỏ qua xác thực TLS tự ký (Lab/Nội bộ)</span></label>
+                <div class="toolbar">
+                  <button type="submit" class="btn btn-primary btn-sm" data-i18n="btn_save_sink">Lưu &amp; Kích hoạt ngay</button>
+                  <button type="button" id="btn-cancel-sink" class="btn btn-outline btn-sm" data-i18n="btn_cancel">Hủy</button>
+                </div>
+              </div>
+            </form>
+          </div>
+
+          <div class="table-wrap border-top">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Sink ID</th>
+                  <th data-i18n="col_sink_type">Loại / Chuẩn</th>
+                  <th data-i18n="col_sink_streams">Luồng</th>
+                  <th data-i18n="col_sink_status">Trạng thái</th>
+                  <th data-i18n="col_sink_sent">Đã gửi</th>
+                  <th>Failed / DLQ</th>
+                  <th>Spool</th>
+                  <th class="col-right" data-i18n="col_action">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="siem-sinks-tbody"></tbody>
+            </table>
+          </div>
+
+          <div class="panel-body border-top">
+            <!-- Structured Log Export Bar -->
+            <div class="export-bar">
+              <span class="export-label" data-i18n="export_heading">Xuất Log chuẩn hóa:</span>
+              <select id="export-stream" class="ctrl-select">
+                <option value="alerts">Stream: alerts</option>
+                <option value="audit">Stream: audit</option>
+                <option value="events">Stream: events</option>
+                <option value="all">Stream: all</option>
+              </select>
+              <select id="export-format" class="ctrl-select">
+                <option value="wazuh_json">Wazuh JSON (misoft-mazetrix)</option>
+                <option value="ecs">Elastic ECS 8.11</option>
+                <option value="ocsf">OCSF v1.1 (Detection Finding)</option>
+                <option value="cef">ArcSight / Sentinel CEF</option>
+                <option value="leef">IBM QRadar LEEF 2.0</option>
+                <option value="rfc5424">Syslog RFC 5424</option>
+                <option value="splunk_hec">Splunk HEC JSON</option>
+              </select>
+              <button type="button" id="btn-export-logs" class="btn btn-primary btn-sm" data-i18n="btn_export_logs">Tải xuống Log</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 9B: Dedicated Tamper-Evident Admin Audit Log -->
+      <section id="view-audit" class="view-pane hidden">
+        <div class="panel">
+          <div class="panel-head">
+            <div class="panel-title-wrap">
+              <svg class="ic panel-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>
+              <h2 data-i18n="audit_heading">Nhật ký kiểm toán thao tác quản trị (Chuỗi băm chống sửa)</h2>
+            </div>
+            <div class="toolbar">
+              <a class="btn btn-sm btn-tinted" href="/api/hub/evidence" target="_blank" rel="noopener" data-i18n="btn_evidence">Hồ sơ sự cố (SHA-256)</a>
+              <button type="button" id="btn-audit-refresh" class="btn btn-outline btn-sm" data-i18n="btn_refresh">Làm mới</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th data-i18n="col_time">Thời gian</th>
+                  <th data-i18n="col_actor">Người thao tác</th>
+                  <th data-i18n="col_role">Vai trò</th>
+                  <th data-i18n="col_audit_action">Hành động</th>
+                  <th data-i18n="col_target">Đối tượng</th>
+                  <th>SHA-256 Hash</th>
+                </tr>
+              </thead>
+              <tbody id="audit-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Institutional Footer -->
+      <footer class="workspace-footer">
+        <span id="footer-product-version">MISOFT MAZETRIX v1.2.0 &bull; ASM &amp; Cyber Deception Platform</span>
+        <span>&copy; 2026 PhuongNA (Misoft). All rights reserved.</span>
+      </footer>
+    </main>
+  </div>
+
+  <!-- Slide-Over Session Forensic Drawer -->
+  <div id="drawer-scrim" class="drawer-scrim hidden"></div>
+  <aside id="forensic-drawer" class="drawer hidden" aria-label="Session Forensics">
+    <div class="drawer-head">
+      <div>
+        <h2 id="dr-title">Session Forensics</h2>
+        <div class="drawer-badges" id="dr-badges"></div>
+      </div>
+      <button type="button" id="dr-close" class="hdr-icon-btn" aria-label="Close">&times;</button>
+    </div>
+    <div class="drawer-actions">
+      <button type="button" id="dr-release" class="btn btn-ok btn-sm" data-i18n="act_release">Giải phóng phiên</button>
+      <button type="button" id="dr-allow" class="btn btn-tinted btn-sm" data-i18n="act_allow">Allowlist IP (24h)</button>
+      <button type="button" id="dr-deceive" class="btn btn-danger-soft btn-sm" data-i18n="act_deceive">Cô lập đánh lừa</button>
+    </div>
+    <div id="dr-cards" class="dr-grid"></div>
+    <h3 class="dr-section" data-i18n="dr_scoring">Phân rã điểm tín hiệu</h3>
+    <div id="dr-signals" class="sig-chips"></div>
+    <h3 class="dr-section" data-i18n="dr_timeline">Chuỗi hoạt động truy vết</h3>
+    <div id="dr-timeline" class="timeline"></div>
+  </aside>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  <script src="/assets/app.js" defer></script>
+</body>
+</html>

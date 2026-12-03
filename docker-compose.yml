@@ -1,0 +1,22 @@
+# Copyright (c) 2026 PhuongNA (@misecx). Licensed under GNU AGPL-3.0.
+# 30-second Quickstart Stack: Mazetrix CE Gateway guarding bundled demo-site.
+services:
+  demosite:
+    build: .
+    command: ["demo-site", "-listen", ":8081"]
+
+  mazetrix:
+    build: .
+    depends_on: [demosite]
+    environment:
+      MAZETRIX_SECRET: ${MAZETRIX_SECRET:-change-this-32byte-hmac-secret-for-production}
+      MAZETRIX_ADMIN_TOKEN: ${MAZETRIX_ADMIN_TOKEN:-change-this-admin-console-token}
+      MAZETRIX_UPSTREAM: http://demosite:8081
+    ports:
+      - "8080:8080"
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - mazetrix_data:/data
+
+volumes:
+  mazetrix_data:

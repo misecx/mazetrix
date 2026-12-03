@@ -1,0 +1,42 @@
+{
+  "mode": "sidecar",
+  "profile": "monitor",
+  "ring": 1,
+  "sensor_name": "addon-web-01",
+  "data_dir": "/var/lib/mazetrix",
+  "allow_cidrs": [
+    "10.0.0.0/8",
+    "127.0.0.1/32"
+  ],
+  "bypass_prefixes": [
+    "/healthz",
+    "/metrics"
+  ],
+  "storage": {
+    "retain_days": 90,
+    "anonymize_mode": "pseudonymize",
+    "max_sessions": 200000,
+    "max_ips": 200000
+  },
+  "sidecar": {
+    "listen": "unix:///run/mazetrix/sidecar.sock",
+    "timeout_ms": 10,
+    "backoff_mode": "async_backoff",
+    "max_capped_hold_sec": 2,
+    "enable_local_ring3": false
+  },
+  "deception": {
+    "domain": "internal.local",
+    "service_account": "svc-ops",
+    "vertical_pack": "default",
+    "decoy_mode": "intercept"
+  },
+  "content": {
+    "generator": "algorithmic",
+    "locale": "vi",
+    "site_name": "C\u1ed5ng th\u00f4ng tin doanh nghi\u1ec7p"
+  },
+  "admin": {
+    "listen": "127.0.0.1:9090"
+  }
+}

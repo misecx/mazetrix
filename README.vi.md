@@ -1,0 +1,95 @@
+<div align="center">
+  <h1>MAZETRIX</h1>
+  <p>Proxy phòng thủ đánh lừa bằng Go không phụ thuộc ngoài, xác thực RFC 9421, mê cung AI và lá chắn PoW trên Web Worker (Sidecar <code>0.36 ms</code>, Fail-Open dưới 10 ms, một tệp thực thi tĩnh).</p>
+  <p><a href="https://mazetrix.pages.dev/vi/">Trang chủ</a> | <a href="./README.md">English</a> | <a href="https://mazetrix.pages.dev/vi/#quickstart">Chạy nhanh</a> | <a href="https://mazetrix.pages.dev/vi/#donate">Ủng hộ tác giả</a></p>
+</div>
+
+[![Go Version](https://img.shields.io/badge/Go-1.24%2B-00ADD8?style=flat-square&logo=go)](./go.mod) [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue?style=flat-square)](./LICENSE) [![Zero Dependencies](https://img.shields.io/badge/Dependencies-0%20external-success?style=flat-square)](./go.mod) [![RFC 9421](https://img.shields.io/badge/Web%20Bot%20Auth-RFC%209421-orange?style=flat-square)](#5-tru-cot-chong-ai) [![Sidecar RTT](https://img.shields.io/badge/Sidecar%20p50-0.36%20ms-informational?style=flat-square)](#hai-mo-hinh-trien-khai)
+
+Các trình thu thập AI và công cụ kiểm thử tự hành (`Artex`, `Strix`, `PentAGI`, `Shannon`) thường bỏ qua `robots.txt`, tự giải cổng JS sơ sài và đổi địa chỉ proxy liên tục. Nếu máy chủ chỉ trả mã `403`, trình cào sẽ đổi IP ngay lập tức hoặc hệ thống vô tình chặn nhầm máy tìm kiếm làm tụt thứ hạng SEO.
+
+Mazetrix cho người dùng thật và bot tìm kiếm hợp lệ đi thẳng tới ứng dụng gốc chỉ mất `0.36 ms`, đồng thời dẫn trình cào AI trái phép và công cụ quét lỗ hổng vào mê cung văn bản Markov, tarpit nhỏ giọt và chứng thực giả đa hình nhằm tiêu hao thời gian lẫn ngân sách token của bên tấn công.
+
+---
+
+## Chạy thử trong 30 giây
+
+### Cách 1: Docker Compose (Gateway + Ứng dụng mẫu)
+
+```bash
+git clone https://github.com/misecx/mazetrix.git
+cd mazetrix
+docker compose up -d
+```
+
+- Cổng ứng dụng được bảo vệ: `http://127.0.0.1:8080`
+- Giao diện Console cục bộ (`127.0.0.1`): `http://127.0.0.1:9090`
+- Kiểm thử bẫy tệp bí mật: `curl -i http://127.0.0.1:8080/.env`
+
+### Cách 2: Cài đặt trực tiếp bằng Go 1.24+
+
+```bash
+go install github.com/misecx/mazetrix/cmd/mazetrix@latest
+mazetrix init -mode gateway -upstream http://127.0.0.1:8081 -profile balanced -stack wordpress -out mazetrix.json
+set -a; . ./mazetrix.env; set +a
+mazetrix run -config mazetrix.json
+```
+
+Chạy bộ tự kiểm tra 28 hạng mục tàng hình bất kỳ lúc nào:
+
+```bash
+mazetrix selftest -tells
+```
+
+---
+
+## 5 Trụ cột Chống AI
+
+| Trụ cột | Vấn đề xử lý | Cơ chế trong bản Cộng đồng (CE) |
+| :--- | :--- | :--- |
+| 1. Xác thực Bot hợp lệ RFC 9421 & Bảo vệ SEO | Chặn nhầm Googlebot/Bingbot hoặc bot giả danh User-Agent | Xác thực chữ ký HTTP `Signature` / `Signature-Input` (Ed25519) kèm rDNS/ASN ngược cho công cụ tìm kiếm và Let's Encrypt ACME. |
+| 2. Mê cung AI & Nhả gói tin nhỏ giọt | Trình cào LLM bất tuân `robots.txt` | Gắn liên kết bẫy vô hình chuẩn CSP trong HTML; trình cào tự động đi vào mê cung văn bản Markov vô tận kèm cơ chế nhỏ giọt tiết kiệm RAM. |
+| 3. JA4 + Nhận diện Artex/Strix/PentAGI + 8 hồ sơ CMS | Tác nhân pentest tự hành và quét lỗ hổng diện rộng | Phát hiện lệch pha TLS `JA4` với `User-Agent`, phát hiện callback OAST, IMDS SSRF, JWT `alg:none`, GraphQL alias và tích hợp 8 hồ sơ ngăn xếp (`generic`, `wordpress`, `joomla`, `drupal`, `ghost`, `strapi`, `laravel`, `nextjs-spa`). |
+| 4. PoW trên Web Worker & Bí mật giả đa hình | Công cụ rà quét `/.env`, `/.git/config`, `/backup.sql` | Trình duyệt thật đi qua trực tiếp; phiên nghi vấn giải SHA-256 trong Web Worker; khóa giả sinh từ HMAC theo từng khóa bí mật sẽ báo động nếu bị đem đi gọi API. |
+| 5. SSH Slow-Banner Tarpit & Thước đo tiêu hao | Rà quét SSH cổng 22 | Giữ kết nối SSH bằng banner nhỏ giọt trên `internal/tcpdecoy` và thống kê số giờ giam giữ cùng lượng token tiêu hao trên Console `:9090`. |
+
+---
+
+## Hai Mô hình Triển khai
+
+1. Mô hình 1 (Sidecar gắn kèm, `mode: sidecar`): đứng cạnh Nginx, Apache, IIS, Envoy, HAProxy hoặc Traefik qua lệnh `mazetrix attach -stack nginx -target /etc/nginx/conf.d/app.conf`. Đường dẫn nội bộ sinh động từ `MAZETRIX_SECRET` và lưu trong `MAZETRIX_INTERNAL_PREFIX`, bảo đảm Fail-Open dưới `10 ms` nếu Sidecar khởi động lại.
+2. Mô hình 2 (Gateway độc lập, `mode: gateway`): hoạt động như reverse proxy TLS 1.2+/HTTP/2 ghi nhận trực tiếp vân tay TLS `JA4`, hỗ trợ `PROXY protocol v2` và nạp lại cấu hình không rớt kết nối qua `SIGHUP`.
+
+```bash
+mazetrix profiles list
+mazetrix doctor -config mazetrix.json
+```
+
+---
+
+## So sánh với các Công cụ Phổ biến
+
+| Tính năng | Mazetrix CE | Anubis | Endlessh | Fail2ban | CrowdSec |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Ngôn ngữ & Thư viện ngoài | Go 1.24 (0 ngoài) | Go | C | Python | Go + SQLite/Hub |
+| RFC 9421 + Kiểm tra ngược DNS | Sẵn có | Thủ công | Không | Không | Bouncer riêng |
+| Mê cung Markov + HTTP Tarpit | Sẵn có | Không | Chỉ SSH | Không | Không |
+| PoW thích ứng trên Web Worker | Sẵn có | Có | Không | Không | Bouncer riêng |
+| Phát hiện lệch vân tay JA4 | Sẵn có | Không | Không | Không | Một phần |
+| Phát hiện `Artex`/`Strix`/`PentAGI` | Sẵn có | Không | Không | Regex log | Theo mẫu |
+| Chế độ Sidecar Fail-Open dưới 10 ms | Sẵn có | Chỉ proxy | Cổng riêng | Đọc tệp log | Bouncer |
+| SSH Slow-Banner Tarpit | Sẵn có | Không | Có | Cấm IP | Cấm IP |
+
+---
+
+## Tác giả, Ủng hộ Tự nguyện & Dịch vụ Doanh nghiệp
+
+Mazetrix bản Cộng đồng được phát hành miễn phí theo giấy phép GNU AGPL-3.0 bởi PhuongNA (`@misecx`).
+
+Nếu Mazetrix giúp giảm tải cho máy chủ của bạn, tác giả trân trọng mọi khoản ủng hộ cá nhân hoàn toàn tự nguyện qua [GitHub Sponsors](https://github.com/sponsors/misecx) hoặc [mazetrix.pages.dev/vi/#donate](https://mazetrix.pages.dev/vi/#donate). Việc ủng hộ không kèm theo cam kết dịch vụ hay mở khóa tính năng.
+
+Các tổ chức cần dịch vụ giám sát vận hành tập trung, nguồn cấp tri thức mối đe dọa ký số `.mzpack`, theo dõi liên IP 64 phân đoạn, `HoneySQLi` / giả lập `MCP`, đồng bộ EDL với tường lửa/WAF, cụm điều khiển Hub mTLS hoặc chứng thư dịch vụ có SLA có thể tham khảo tại [mazetrixpro.pages.dev](https://mazetrixpro.pages.dev/vi/).
+
+## Đóng góp mã nguồn
+
+Xem quy trình kiểm thử và Thỏa thuận Đóng góp (CLA) tại [CONTRIBUTING.md](./CONTRIBUTING.md) và chính sách báo lỗi bảo mật tại [SECURITY.md](./SECURITY.md).

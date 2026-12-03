@@ -1,0 +1,20 @@
+# Copyright (c) 2026 PhuongNA (Misoft). All rights reserved.
+# Misoft Mazetrix 1.2.0 — Model 1 (Add-on) Cloudflare Worker Configuration
+#
+# Required Mazetrix sidecar/gateway config settings when using this Worker:
+#   - "upstream_profile": "cloudflare"
+#   - "detection": { "trust_connector_ja4": true }   # honors Cloudflare-computed request.cf.botManagement.ja4
+#   - "sidecar": { "connector_token": "<matching-secret>" }
+# See configs/edge/wordpress-cloudflare.json for a complete reference configuration.
+
+name = "mazetrix-edge-connector"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+# P1-8: WAN-realistic Fail-Open timeout (ms) for Cloudflare Edge -> Origin sidecar RTT.
+MAZETRIX_TIMEOUT_MS = "200"
+MAZETRIX_INTERNAL_PREFIX = "/__mt"
+# Set via `wrangler secret put`:
+# MAZETRIX_SIDECAR_URL = "https://sidecar.internal.example.com"
+# MAZETRIX_CONNECTOR_TOKEN = "<shared-connector-token>"

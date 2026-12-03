@@ -1,0 +1,34 @@
+# Copyright (c) 2026 PhuongNA (@misecx). Licensed under GNU AGPL-3.0.
+ARG GO_IMAGE=golang:1.24-alpine
+ARG RUNTIME_IMAGE=gcr.io/distroless/static-debian12:nonroot
+ARG VERSION=1.2.0
+
+FROM ${GO_IMAGE} AS build
+WORKDIR /src
+COPY go.mod ./
+COPY cmd/mazetrix ./cmd/mazetrix
+COPY internal ./internal
+COPY connectors ./connectors
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/mazetrix ./cmd/mazetrix \
+ && mkdir -p /out/data /out/run
+
+FROM ${RUNTIME_IMAGE}
+ARG VERSION=1.2.0
+LABEL org.opencontainers.image.title="Mazetrix Community Edition" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.authors="PhuongNA (@misecx)" \
+      org.opencontainers.image.source="https://github.com/misecx/mazetrix" \
+      org.opencontainers.image.licenses="AGPL-3.0-only" \
+      org.opencontainers.image.description="Zero-dependency Go cyber deception proxy, RFC 9421 Web Bot Auth, AI Labyrinth & Web-Worker PoW shield"
+
+COPY --from=build /out/mazetrix /usr/local/bin/mazetrix
+COPY --from=build --chown=65532:65532 /out/data /data
+COPY --from=build --chown=65532:65532 /out/run /run/mazetrix
+COPY configs/mazetrix.docker.json /etc/mazetrix/mazetrix.json
+USER 65532:65532
+VOLUME ["/data", "/run/mazetrix"]
+EXPOSE 8080 9081 9090 2222
+HEALTHCHECK --interval=15s --timeout=3s --start-period=5s --retries=3 \
+  CMD ["/usr/local/bin/mazetrix", "healthcheck"]
+ENTRYPOINT ["/usr/local/bin/mazetrix"]
+CMD ["run", "-config", "/etc/mazetrix/mazetrix.json"]

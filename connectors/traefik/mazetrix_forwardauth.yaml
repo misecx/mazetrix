@@ -1,0 +1,120 @@
+# Copyright (c) 2026 PhuongNA (Misoft). All rights reserved.
+# Misoft Mazetrix 1.2.0 — Traefik v2 / v3 Dynamic Configuration (File Provider)
+#
+# Recommended Mazetrix Sidecar config:
+#   - "mode": "sidecar"
+#   - "upstream_profile": "envoy-haproxy"
+#   - "trusted_proxies": ["127.0.0.1/32", "<TRAEFIK-POD-OR-HOST-CIDR>"]
+#   - "sidecar": { "listen": "127.0.0.1:9081", "backoff_mode": "async_backoff", "connector_token": "<matching-secret>" }
+#
+# Architecture notes:
+#   1. /__mt/* PoW assets, /__mt/pow verification, and Ring-3 beacons are routed with high priority
+#      directly to mazetrix-sidecar (bypassing forwardAuth) with X-Mazetrix-Connector-Token injected.
+#   2. All other routes pass through `mazetrix-auth` (ForwardAuth against /v1/ext_authz) which
+#      returns 200 OK to allow clean visitors through to real-app-upstream, or returns the PoW /
+#      decoy / backoff response directly when challenged or deceived.
+#   3. Replace "${MAZETRIX_CONNECTOR_TOKEN}" with your shared secret before loading into Traefik.
+
+http:
+  middlewares:
+    # Attach shared connector token on requests forwarded to Mazetrix sidecar
+    mazetrix-token:
+      headers:
+        customRequestHeaders:
+          X-Mazetrix-Connector-Token: "${MAZETRIX_CONNECTOR_TOKEN}"
+
+    # Rewrite /__mt/* -> /v1/decoy/__mt/* for direct sidecar PoW & beacon handling
+    mazetrix-internal-rewrite:
+      replacePathRegex:
+        regex: "^/__mt/(.*)"
+        replacement: "/v1/decoy/__mt/$1"
+
+    # ForwardAuth middleware inspecting requests against Mazetrix sidecar
+    # Note: Traefik forwards X-Forwarded-For, X-Forwarded-Proto, X-Forwarded-Host, X-Forwarded-Uri
+    # automatically when trustForwardHeader: true is enabled.
+    mazetrix-auth:
+      forwardAuth:
+        address: "http://127.0.0.1:9081/v1/ext_authz"
+        trustForwardHeader: true
+        authRequestHeaders:
+          - "User-Agent"
+          - "Accept"
+          - "Accept-Language"
+          - "Accept-Encoding"
+          - "Content-Type"
+          - "Cookie"
+          - "Authorization"
+          - "X-Forwarded-For"
+          - "X-Forwarded-Proto"
+          - "X-Forwarded-Host"
+          - "X-Forwarded-Prefix"
+          - "Forwarded"
+          - "Incap-Client-IP"
+          - "CF-Connecting-IP"
+          - "True-Client-IP"
+          - "X-Client-IP"
+          - "X-Real-IP"
+          - "CloudFront-Viewer-Address"
+          - "X-JA4-Fingerprint"
+          - "Sec-CH-UA"
+          - "Sec-CH-UA-Mobile"
+          - "Sec-CH-UA-Platform"
+          - "Sec-Fetch-Mode"
+          - "Sec-Fetch-Dest"
+          - "Sec-Fetch-Site"
+          - "X-Mazetrix-Connector-Token"
+        authResponseHeaders:
+          - "X-Mazetrix-Session"
+        addAuthCookiesToResponse:
+          - "mt_clr"
+
+    # OPSEC defense-in-depth: strip internal Mazetrix headers before returning to external clients
+    mazetrix-strip-internal:
+      headers:
+        customResponseHeaders:
+          X-Mazetrix-Cache-Trap: ""
+          X-Mazetrix-Action: ""
+          X-Mazetrix-Decoy: ""
+          X-Mazetrix-Session: ""
+
+  routers:
+    # High-priority direct route for Mazetrix PoW escape (/ __mt/pow, pow.js) & Ring-3 beacons
+    mazetrix-internal:
+      rule: "PathPrefix(`/__mt/`)"
+      priority: 100
+      entryPoints:
+        - websecure
+      middlewares:
+        - mazetrix-token
+        - mazetrix-internal-rewrite
+        - mazetrix-strip-internal
+      service: mazetrix-sidecar
+
+    # Protected application router (chain token -> forwardAuth -> strip-internal)
+    protected-app:
+      rule: "PathPrefix(`/`)"
+      priority: 10
+      entryPoints:
+        - websecure
+      middlewares:
+        - mazetrix-token
+        - mazetrix-auth
+        - mazetrix-strip-internal
+      service: real-app-upstream
+
+  services:
+    mazetrix-sidecar:
+      loadBalancer:
+        passHostHeader: true
+        servers:
+          - url: "http://127.0.0.1:9081"
+        healthCheck:
+          path: "/v1/health"
+          interval: "5s"
+          timeout: "1s"
+
+    real-app-upstream:
+      loadBalancer:
+        passHostHeader: true
+        servers:
+          - url: "http://127.0.0.1:8080"

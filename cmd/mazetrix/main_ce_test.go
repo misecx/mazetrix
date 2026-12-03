@@ -1,0 +1,79 @@
+// Copyright (c) 2026 PhuongNA (@misecx). Licensed under GNU AGPL-3.0.
+
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestInitSidecarAutoPrefixAndAttachSync(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "mazetrix.json")
+	if err := initConfig([]string{"-mode", "sidecar", "-profile", "monitor", "-out", cfgPath}); err != nil {
+		t.Fatalf("initConfig sidecar failed: %v", err)
+	}
+	rawCfg, err := os.ReadFile(cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Deception struct {
+			InternalPrefix string `json:"internal_prefix"`
+		} `json:"deception"`
+	}
+	if err := json.Unmarshal(rawCfg, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if doc.Deception.InternalPrefix != "auto" {
+		t.Fatalf("expected auto internal_prefix, got %q", doc.Deception.InternalPrefix)
+	}
+	rawEnv, err := os.ReadFile(filepath.Join(dir, "mazetrix.env"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	envStr := string(rawEnv)
+	var derivedPrefix string
+	for _, line := range strings.Split(envStr, "\n") {
+		if strings.HasPrefix(line, "MAZETRIX_INTERNAL_PREFIX=") {
+			derivedPrefix = strings.TrimPrefix(line, "MAZETRIX_INTERNAL_PREFIX=")
+			break
+		}
+	}
+	if !strings.HasPrefix(derivedPrefix, "/") || derivedPrefix == "/__mt" {
+		t.Fatalf("expected derived non-static MAZETRIX_INTERNAL_PREFIX in mazetrix.env, got %q", derivedPrefix)
+	}
+
+	ngConf := filepath.Join(dir, "site.conf")
+	sampleNginx := "server {\n    listen 80;\n    location / {\n        proxy_pass http://127.0.0.1:8080;\n    }\n}\n"
+	if err := os.WriteFile(ngConf, []byte(sampleNginx), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := attachCmd([]string{"-stack", "nginx", "-target", ngConf, "-env", filepath.Join(dir, "mazetrix.env")}); err != nil {
+		t.Fatalf("attachCmd failed: %v", err)
+	}
+	attached, err := os.ReadFile(ngConf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(attached), derivedPrefix) {
+		t.Fatalf("expected attached nginx snippet to reference %q:\n%s", derivedPrefix, string(attached))
+	}
+}
+
+func TestSelftestTellsAndProfilesList(t *testing.T) {
+	if err := selftestCmd([]string{"-tells"}); err != nil {
+		t.Fatalf("selftest -tells failed: %v", err)
+	}
+	var out bytes.Buffer
+	if err := profilesCmd([]string{"list"}, &out); err != nil {
+		t.Fatalf("profilesCmd list failed: %v", err)
+	}
+	if !strings.Contains(out.String(), "wordpress") || !strings.Contains(out.String(), "ghost") {
+		t.Fatalf("expected stack profiles in list output:\n%s", out.String())
+	}
+}

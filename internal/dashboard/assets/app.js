@@ -1,0 +1,2686 @@
+// Copyright (c) 2026 PhuongNA (Misoft). All rights reserved.
+// Misoft Mazetrix 1.2 — Institutional Tonal Command Console (Strict CSP, Zero Inline Scripts)
+
+(() => {
+  'use strict';
+
+  const I18N = {
+    vi: {
+      login_tab_token: 'Admin Token',
+      login_tab_rbac: 'RBAC / MFA',
+      login_token_label: 'Mã quản trị (Admin Token / OIDC JWT)',
+      login_user: 'Tên đăng nhập',
+      login_pass: 'Mật khẩu',
+      login_totp: 'Mã MFA TOTP (nếu bật)',
+      login_submit: 'Đăng nhập an toàn',
+
+      dom_overview: 'Tổng quan',
+      dom_rings: 'Phòng vệ 3 vòng',
+      dom_forensics: 'Điều tra & Mồi',
+      dom_governance: 'Triển khai & Chính sách',
+      dom_siem: 'SIEM & Kiểm toán',
+
+      crumb_overview: 'Toàn cảnh 3 vòng',
+      nav_ring1: 'Vòng 1 · Web & API',
+      nav_ring2: 'Vòng 2 · Cảm biến biên',
+      nav_ring3: 'Vòng 3 · Nội bộ & AD',
+      nav_sessions: 'Phiên & Điều tra',
+      nav_bait: 'Honeytoken & Tệp mồi',
+      nav_connectors: 'Website & Bộ kết nối',
+      nav_policies: 'Chính sách & Allowlist',
+      nav_license: 'Chứng thư Dịch vụ & Định danh',
+      nav_siem_storage: 'Lưu trữ 3 tầng & SIEM',
+      nav_audit: 'Nhật ký Kiểm toán',
+
+      logout: 'Đăng xuất',
+      kpi_requests: 'Yêu cầu đã xử lý',
+      kpi_trapped: 'Phiên bị cô lập đánh lừa',
+      kpi_honeytokens: 'Honeytoken kích hoạt',
+      kpi_honeytokens_badge: 'Bằng chứng thực',
+      kpi_honeytokens_sub: 'Bằng chứng xâm nhập xác thực',
+      kpi_held: 'Thời gian giữ chân & Chi phí',
+      chart_title: 'Lưu lượng & Hoạt động đánh lừa',
+      leg_real: 'Hợp lệ',
+      leg_chal: 'Thử thách',
+      leg_dec: 'Đánh lừa / AI',
+      posture_title: 'Thế trận phòng vệ 3 vòng',
+      posture_sub: 'Nhấp để xem chi tiết',
+      st_active: 'Hoạt động',
+      st_listening: 'Giám sát',
+      st_armed: 'Sẵn sàng',
+      st_alert: 'Cảnh báo',
+      live_alerts_title: 'Cảnh báo trực tiếp & Sự kiện đánh lừa',
+      flt_all: 'Tất cả',
+      flt_crit: 'Nghiêm trọng',
+      flt_high: 'Cao',
+      flt_info: 'Thông tin',
+
+      col_time: 'Thời gian',
+      col_sev: 'Mức độ',
+      col_site: 'Site / Vòng',
+      col_signal: 'Tín hiệu',
+      col_ip: 'IP nguồn',
+      col_detail: 'Chi tiết',
+      col_action: 'Thao tác',
+      col_level: 'Trạng thái',
+      col_score: 'Điểm',
+      col_held: 'Giữ chân',
+      col_vol: 'Khối lượng',
+      col_bait_label: 'Vị trí đặt mồi',
+      col_bait_files: 'Tệp mồi đã sinh',
+      col_created: 'Thời điểm tạo',
+      col_allow_reason: 'Loại / Lý do',
+      col_allow_exp: 'Hết hạn',
+
+      ring1_heading: 'Vòng 1 — Các Website & API đang được bảo vệ',
+      btn_add_site: '+ Tích hợp Website',
+      ring2_heading: 'Vòng 2 — Cảm biến biên mạng (VPN / Mail / Git / TCP Decoys)',
+      ring2_badge_lbl: 'Cảm biến TCP & Dịch vụ mồi',
+      ring3_heading: 'Vòng 3 — Active Directory, DNS Canary & Tệp mồi nội bộ',
+      btn_goto_bait: 'Quản lý bộ tệp mồi',
+
+      sessions_heading: 'Phiên trực tiếp & Truy vết mối đe dọa',
+      btn_add_allow: '+ Allowlist CIDR',
+      bait_heading: 'Tạo bộ tệp mồi Vòng 3 (Honeytokens + .docx / .xlsx / .pdf / .env)',
+      btn_gen_bait: 'Sinh bộ mồi & Đăng ký Hub',
+      ph_bait_label: 'Vị trí đặt mồi, vd: fs01:/share/IT/backup',
+      ph_bait_beacon: 'Beacon URL (tùy chọn), vd: https://vpn.example.vn',
+
+      wizard_heading: 'Trình hướng dẫn tích hợp 2 mô hình (Add-on & Standalone)',
+      wizard_m1_desc: 'Gắn Thin Connector vào Web Server hiện có với đảm bảo Fail-Open ≤ 10ms, không đổi DNS hay chứng chỉ TLS.',
+      wizard_m2_desc: 'Reverse proxy độc lập (VM/Container/K8s/Cloud) kèm TLS SNI, JA4 nguyên bản và đầy đủ cảm biến Vòng 2/3.',
+      wizard_prof_monitor: 'Profile: monitor (Khuyến nghị khởi đầu)',
+      btn_copy: 'Sao chép',
+
+      pol_heading: 'Chuyển đổi Profile & Chế độ thi hành trực tiếp',
+      lbl_profile: 'Hồ sơ bảo vệ (Protection Profile)',
+      lbl_enforce: 'Chế độ thi hành (Enforcement Mode)',
+      enf_log_only: 'log_only (Giám sát — 0% chặn)',
+      enf_chal_only: 'challenge_only (Chỉ thử thách)',
+      enf_full: 'full (Chặn + Thế giới ảo đánh lừa)',
+      btn_apply_pol: 'Áp dụng tức thì (Không gián đoạn)',
+      allow_heading: 'Danh sách cho phép động (Allowlist TTL)',
+      ph_allow_cidr: 'IP hoặc CIDR, vd: 203.113.10.0/24',
+      ph_allow_ttl: 'TTL (phút)',
+      ph_allow_reason: 'Lý do cấp phép',
+      btn_add_short: 'Thêm',
+      allow_static: 'Cấu hình tĩnh',
+      allow_permanent: 'Vĩnh viễn',
+      allow_empty: 'Chưa có dải IP/CIDR nào trong danh sách cho phép.',
+      ps_heading: 'AI Prompt Shield — Chỉ dẫn phòng thủ chống AI tấn công',
+      ps_btn_preview: 'Xem trước',
+      ps_btn_reset: 'Khôi phục mặc định',
+      ps_lbl_enabled: 'Bật AI Prompt Shield trên bẫy mồi',
+      ps_lbl_rotate: 'Xoay đa hình theo yêu cầu',
+      ps_lbl_max: 'Tối đa quy tắc/lượt:',
+      ps_btn_save_cfg: 'Lưu cấu hình',
+      ps_lbl_prev_target: 'Định dạng:',
+      ps_lbl_prev_trapped: 'Phiên đã bị bẫy (Deceive)',
+      ps_btn_run_prev: 'Chạy xem trước',
+      ps_col_status: 'Trạng thái',
+      ps_col_id_name: 'ID / Tên',
+      ps_col_cat: 'Phân loại',
+      ps_col_targets: 'Kênh đích',
+      ps_col_level: 'Ngưỡng',
+      ps_col_weight: 'Trọng số',
+      ps_col_actions: 'Thao tác',
+      ps_form_add: 'Thêm quy tắc Prompt Shield mới',
+      ps_form_edit: 'Chỉnh sửa quy tắc Prompt Shield',
+      ps_lbl_id: 'Mã quy tắc (ID)',
+      ps_ph_id: 'vd: custom-ai-guard',
+      ps_lbl_name: 'Tên mô tả',
+      ps_ph_name: 'Tên quy tắc',
+      ps_lbl_cat: 'Phân loại',
+      ps_lbl_locale: 'Ngôn ngữ',
+      ps_opt_locale_all: 'Tất cả (en + vi)',
+      ps_lbl_level: 'Mức kích hoạt',
+      ps_opt_lvl_deceive: 'deceive (Chỉ phiên bẫy)',
+      ps_opt_lvl_observe: 'observe (Công khai an toàn)',
+      ps_lbl_weight: 'Trọng số (0–100)',
+      ps_lbl_targets: 'Kênh xuất (Targets)',
+      ps_lbl_tpl: 'Nội dung chỉ dẫn phòng thủ (Template)',
+      ps_lbl_rule_en: 'Kích hoạt ngay',
+      ps_btn_save_rule: 'Lưu quy tắc',
+      ps_btn_cancel: 'Hủy sửa',
+      btn_edit: 'Sửa',
+
+      sp_heading: 'Hồ sơ CMS / Web Stack & Upstream WAF (3 trục + Lưu bền vững)',
+      sp_lbl_posture: 'Trục 1 · Posture Profile',
+      sp_lbl_stack: 'Trục 2 · CMS / Web Stack',
+      sp_lbl_upstream: 'Trục 3 · Upstream WAF / Proxy',
+      sp_lbl_decoy_mode: 'Chế độ bẫy (Decoy Mode)',
+      sp_opt_intercept: 'intercept (Chặn trực tiếp)',
+      sp_opt_fallback404: 'fallback_404 (Chỉ bẫy khi Origin 404)',
+      sp_lbl_waf_safe: 'WAF-Safe Decoy (Chống xung đột CRS/DLP)',
+      sp_lbl_case_ins: 'Không phân biệt hoa/thường (IIS/Windows)',
+      sp_lbl_trust_tls: 'Bỏ qua JA4 origin-pull (Tin cậy TLS WAF)',
+      sp_lbl_bypass_hc: 'Bỏ qua Healthcheck WAF/LB',
+      sp_extra_traps_title: 'Đường dẫn bẫy bổ sung (Extra Decoy Paths)',
+      sp_exclude_traps_title: 'Loại trừ đường dẫn bẫy (Exclude Decoy Paths)',
+      sp_safe_routes_title: 'Tuyến an toàn tùy chỉnh (Custom Safe Routes)',
+      sp_btn_save: 'Lưu & Áp dụng trực tiếp (Bền vững)',
+      sp_dryrun_title: 'Bộ mô phỏng kiểm thử chính sách (Policy Dry-Run Simulator)',
+      sp_dryrun_sub: 'Kiểm thử thử nghiệm không làm thay đổi trạng thái live',
+      sp_btn_dryrun: 'Chạy mô phỏng Dry-Run',
+      sp_dr_headers_lbl: 'Headers tùy chọn (mỗi dòng Key: Value)',
+      sp_dr_body_lbl: 'Body tùy chọn (POST/PUT)',
+      sp_routes_empty: 'Chưa có tuyến an toàn tùy chỉnh nào.',
+      sp_chips_empty: 'Trống',
+
+      siem_heading: 'Tích hợp SIEM / SOAR & Lưu trữ 3 tầng',
+      feeds_heading: 'Nguồn cấp SOC & Pháp lý:',
+      btn_test_siem: 'Kiểm thử Webhook & Syslog',
+      btn_siem_test_all: 'Kiểm thử SIEM Sinks',
+      btn_siem_replay_all: 'Replay DLQ',
+      storage_heading: 'Lưu trữ Log 3 tầng (Hot JSONL / Warm Gzip SHA-256 / Cold Archive)',
+      st_hot: 'Tầng 1 · Hot JSONL',
+      st_warm: 'Tầng 2 · Warm Gzip',
+      st_spool: 'Hàng đợi Disk Spool',
+      st_quota: 'Hạn mức đĩa & Lưu trữ',
+      sinks_heading: 'Kênh đẩy SIEM độc lập (Wazuh · Splunk · Elastic · Sentinel · QRadar)',
+      btn_add_sink: '+ Thêm kênh SIEM',
+      sink_presets_lbl: 'Mẫu nhanh:',
+      sink_lbl_id: 'Mã kênh (Sink ID)',
+      sink_lbl_type: 'Giao thức đẩy (Type)',
+      sink_lbl_fmt: 'Chuẩn định dạng (Format)',
+      sink_lbl_sev: 'Mức độ tối thiểu',
+      sink_lbl_dest: 'Đích nhận (Endpoint URL hoặc Đường dẫn tệp)',
+      sink_lbl_token: 'API / HEC Token (tùy chọn)',
+      sink_lbl_secret: 'HMAC Secret (Webhook, tùy chọn)',
+      sink_lbl_insecure: 'Bỏ qua xác thực TLS tự ký (Lab/Nội bộ)',
+      btn_save_sink: 'Lưu & Kích hoạt ngay',
+      btn_cancel: 'Hủy',
+      btn_enable: 'Bật',
+      btn_disable: 'Tắt',
+      btn_delete: 'Xóa',
+      btn_download_zip: 'Tải .zip',
+      r2_configured_lbl: 'Dịch vụ cảm biến TCP & Host mồi đã cấu hình:',
+      r3_accounts_lbl: 'Tài khoản mồi Active Directory & DNS Canary:',
+      btn_refresh: 'Làm mới',
+      col_sink_type: 'Loại / Chuẩn',
+      col_sink_streams: 'Luồng',
+      col_sink_status: 'Trạng thái',
+      col_sink_sent: 'Đã gửi',
+      export_heading: 'Xuất Log chuẩn hóa:',
+      btn_export_logs: 'Tải xuống Log',
+      sinks_empty: 'Chưa cấu hình kênh SIEM đẩy ra ngoài (lưu trữ 3 tầng cục bộ vẫn hoạt động đầy đủ).',
+      audit_heading: 'Nhật ký kiểm toán thao tác quản trị (Chuỗi băm chống sửa)',
+      audit_empty: 'Chưa có bản ghi kiểm toán thao tác quản trị.',
+
+      act_release: 'Giải phóng phiên',
+      act_allow: 'Allowlist IP (24h)',
+      act_deceive: 'Cô lập đánh lừa',
+      dr_scoring: 'Phân rã điểm tín hiệu',
+      dr_timeline: 'Chuỗi hoạt động truy vết',
+      investigate: 'Điều tra',
+      ph_alert_search: 'Tìm IP, tín hiệu, đường dẫn...',
+      ph_sess_search: 'Tìm Session ID, IP, JA4, UA...',
+      lbl_decoy_req: 'lượt đánh lừa',
+      lbl_sites_unit: 'website',
+      lbl_deceived_short: 'đánh lừa',
+      lbl_challenged_short: 'thử thách',
+      btn_evidence: 'Hồ sơ sự cố (SHA-256) ↗',
+      col_actor: 'Người thao tác',
+      col_role: 'Vai trò',
+      col_audit_action: 'Hành động',
+      col_target: 'Đối tượng',
+
+      btn_quiet_off: 'Quiet Shield',
+      btn_quiet_on: 'Quiet Shield: BẬT',
+      btn_manage_lic: 'Quản lý Chứng thư',
+      lic_heading: 'Chứng thư Dịch vụ Misoft Mazetrix & Kích hoạt Trực tuyến',
+      lic_edition: 'Gói dịch vụ / Tổ chức',
+      lic_expiry: 'Thời hạn & Ân hạn',
+      lic_watermark: 'Mã định danh bản dựng',
+      lic_hostreq: 'Mã yêu cầu Máy chủ (Host ID)',
+      btn_copy_hostreq: 'Sao chép MZREQ2',
+      lic_install_label: 'Cài đặt / Nâng cấp Chứng thư Dịch vụ Ký số Ed25519 (Không cần khởi động lại)',
+      btn_install_lic: 'Kích hoạt Chứng thư',
+      lic_perpetual: 'Vĩnh viễn / Nội bộ',
+      lic_active_desc: 'Bảo vệ đánh lừa đang hoạt động',
+      lic_days_left: 'ngày còn lại · ân hạn',
+
+      empty_alerts: 'Chưa ghi nhận cảnh báo phù hợp bộ lọc.',
+      empty_sessions: 'Chưa có phiên truy cập phù hợp bộ lọc.',
+      empty_placements: 'Chưa có bộ tệp mồi Vòng 3 nào được đăng ký.',
+      r2_tcp_conns: 'Kết nối TCP mồi',
+      r2_held_time: 'Thời gian giữ chân TCP',
+      r2_protocols: 'Dịch vụ cảm biến biên',
+      r2_protocols_val: '7 giao thức',
+      r2_protocols_sub: 'SSH Tarpit · Fake Console · FTP · MySQL 8 · Redis · SMTP · Sentinels',
+      r3_baits: 'Bộ tệp mồi đã triển khai',
+      r3_hits: 'Lượt kích hoạt Honeytoken',
+      r3_alerts: 'Cảnh báo xâm nhập Vòng 3',
+      r3_note: 'Cảm biến Vòng 3 giám sát truy cập tệp mồi (.docx / .xlsx / .pdf / .env), tài khoản bẫy Active Directory và DNS Canary trong mạng nội bộ.',
+      cost_ratio_lbl: 'bất cân xứng',
+      live_on: 'LIVE',
+      live_paused: 'TẠM DỪNG',
+      live_reconn: 'KẾT NỐI LẠI',
+    },
+    en: {
+      login_tab_token: 'Admin Token',
+      login_tab_rbac: 'RBAC / MFA',
+      login_token_label: 'Admin Token or OIDC JWT',
+      login_user: 'Username',
+      login_pass: 'Password',
+      login_totp: 'MFA TOTP Code (if enabled)',
+      login_submit: 'Sign In Securely',
+
+      dom_overview: 'Overview',
+      dom_rings: 'Defense Rings',
+      dom_forensics: 'Forensics & Bait',
+      dom_governance: 'Deploy & Policy',
+      dom_siem: 'SIEM & Audit',
+
+      crumb_overview: 'Three-Ring Overview',
+      nav_ring1: 'Ring 1 · Web & API',
+      nav_ring2: 'Ring 2 · Edge Sensors',
+      nav_ring3: 'Ring 3 · Internal & AD',
+      nav_sessions: 'Sessions & Forensics',
+      nav_bait: 'Honeytokens & Bait',
+      nav_connectors: 'Sites & Connectors',
+      nav_policies: 'Policies & Allowlist',
+      nav_license: 'Service Certificate & Identity',
+      nav_siem_storage: '3-Tier Storage & SIEM',
+      nav_audit: 'Admin Audit Log',
+
+      logout: 'Sign Out',
+      kpi_requests: 'Requests Handled',
+      kpi_trapped: 'Trapped in Deception',
+      kpi_honeytokens: 'Honeytoken Triggers',
+      kpi_honeytokens_badge: 'Verified Evidence',
+      kpi_honeytokens_sub: 'Confirmed intrusion evidence',
+      kpi_held: 'Attacker Time Held',
+      chart_title: 'Traffic & Deception Activity',
+      leg_real: 'Legitimate',
+      leg_chal: 'Challenged',
+      leg_dec: 'Deceived & AI',
+      posture_title: 'Three-Ring Defense Posture',
+      posture_sub: 'Click to inspect',
+      st_active: 'Active',
+      st_listening: 'Monitoring',
+      st_armed: 'Armed',
+      st_alert: 'Alert',
+      live_alerts_title: 'Live Alerts & Deception Events',
+      flt_all: 'All',
+      flt_crit: 'Critical',
+      flt_high: 'High',
+      flt_info: 'Info',
+
+      col_time: 'Time',
+      col_sev: 'Severity',
+      col_site: 'Site / Ring',
+      col_signal: 'Signal',
+      col_ip: 'Source IP',
+      col_detail: 'Detail',
+      col_action: 'Action',
+      col_level: 'Action',
+      col_score: 'Score',
+      col_held: 'Duration',
+      col_vol: 'Volume',
+      col_bait_label: 'Placement Label',
+      col_bait_files: 'Generated Files',
+      col_created: 'Created',
+      col_allow_reason: 'Type / Reason',
+      col_allow_exp: 'Expires',
+
+      ring1_heading: 'Ring 1 — Protected Websites & APIs',
+      btn_add_site: '+ Onboard Site',
+      ring2_heading: 'Ring 2 — Edge Decoy Sensors (VPN / Mail / Git / TCP)',
+      ring2_badge_lbl: 'TCP & Edge Service Decoys',
+      ring3_heading: 'Ring 3 — Active Directory Decoys, DNS Canary & Internal Bait',
+      btn_goto_bait: 'Manage Bait Bundles',
+
+      sessions_heading: 'Live Sessions & Threat Hunting',
+      btn_add_allow: '+ Allowlist CIDR',
+      bait_heading: 'Generate Ring 3 Bait Bundle (Honeytokens + .docx / .xlsx / .pdf / .env)',
+      btn_gen_bait: 'Generate & Register on Hub',
+      ph_bait_label: 'Placement target, e.g. fs01:/share/IT/backup',
+      ph_bait_beacon: 'Beacon URL (optional), e.g. https://vpn.example.vn',
+
+      wizard_heading: 'Dual-Mode Site & Connector Onboarding Wizard',
+      wizard_m1_desc: 'Attach a Thin Connector to your existing Web Server with guaranteed <=10ms Fail-Open, zero DNS or TLS changes.',
+      wizard_m2_desc: 'Standalone Edge Reverse Proxy (VM/Container/K8s/Cloud) with native TLS SNI, JA4 fingerprinting & full Ring 2/3 sensors.',
+      wizard_prof_monitor: 'Profile: monitor (Recommended rollout)',
+      btn_copy: 'Copy',
+
+      pol_heading: 'Live Profile & Enforcement Switcher',
+      lbl_profile: 'Protection Profile',
+      lbl_enforce: 'Enforcement Mode',
+      enf_log_only: 'log_only (Monitor — 0% block)',
+      enf_chal_only: 'challenge_only (Challenge only)',
+      enf_full: 'full (Block + Cyber Deception)',
+      btn_apply_pol: 'Apply Immediately (Zero Downtime)',
+      allow_heading: 'Dynamic TTL Allowlist',
+      ph_allow_cidr: 'IP or CIDR, e.g. 203.113.10.0/24',
+      ph_allow_ttl: 'TTL (min)',
+      ph_allow_reason: 'Reason',
+      btn_add_short: 'Add',
+      allow_static: 'Static Config',
+      allow_permanent: 'Permanent',
+      allow_empty: 'No allowlisted IPs or CIDRs configured.',
+      ps_heading: 'AI Prompt Shield — Defensive Counter-Steering Rules',
+      ps_btn_preview: 'Preview',
+      ps_btn_reset: 'Reset Defaults',
+      ps_lbl_enabled: 'Enable AI Prompt Shield on decoys',
+      ps_lbl_rotate: 'Polymorphic per-request rotation',
+      ps_lbl_max: 'Max rules/request:',
+      ps_btn_save_cfg: 'Save Settings',
+      ps_lbl_prev_target: 'Format:',
+      ps_lbl_prev_trapped: 'Trapped Session (Deceive)',
+      ps_btn_run_prev: 'Run Preview',
+      ps_col_status: 'Status',
+      ps_col_id_name: 'ID / Name',
+      ps_col_cat: 'Category',
+      ps_col_targets: 'Targets',
+      ps_col_level: 'Min Level',
+      ps_col_weight: 'Weight',
+      ps_col_actions: 'Actions',
+      ps_form_add: 'Add New Prompt Shield Rule',
+      ps_form_edit: 'Edit Prompt Shield Rule',
+      ps_lbl_id: 'Rule ID',
+      ps_ph_id: 'e.g. custom-ai-guard',
+      ps_lbl_name: 'Display Name',
+      ps_ph_name: 'Rule display name',
+      ps_lbl_cat: 'Category',
+      ps_lbl_locale: 'Locale',
+      ps_opt_locale_all: 'All (en + vi)',
+      ps_lbl_level: 'Min Level',
+      ps_opt_lvl_deceive: 'deceive (Trapped sessions only)',
+      ps_opt_lvl_observe: 'observe (Public safe)',
+      ps_lbl_weight: 'Weight (0–100)',
+      ps_lbl_targets: 'Delivery Targets',
+      ps_lbl_tpl: 'Defensive Instruction Template',
+      ps_lbl_rule_en: 'Enable rule immediately',
+      ps_btn_save_rule: 'Save Rule',
+      ps_btn_cancel: 'Cancel Edit',
+      btn_edit: 'Edit',
+
+      sp_heading: 'CMS / Web Stack & Upstream WAF Profile Manager (3-Axis Persistent)',
+      sp_lbl_posture: 'Axis 1 · Posture Profile',
+      sp_lbl_stack: 'Axis 2 · CMS / Web Stack',
+      sp_lbl_upstream: 'Axis 3 · Upstream WAF / Proxy',
+      sp_lbl_decoy_mode: 'Decoy Mode',
+      sp_opt_intercept: 'intercept (Direct trap interception)',
+      sp_opt_fallback404: 'fallback_404 (Decoy only on Origin 404)',
+      sp_lbl_waf_safe: 'WAF-Safe Decoy (Avoid CRS/DLP blocks)',
+      sp_lbl_case_ins: 'Case-Insensitive Paths (IIS/Windows)',
+      sp_lbl_trust_tls: 'Skip Origin-Pull JA4 (Trust WAF TLS)',
+      sp_lbl_bypass_hc: 'Bypass WAF/LB Healthchecks',
+      sp_extra_traps_title: 'Custom Extra Decoy Paths',
+      sp_exclude_traps_title: 'Excluded Decoy Paths',
+      sp_safe_routes_title: 'Custom Safe Routes',
+      sp_btn_save: 'Save & Apply Live (Persisted)',
+      sp_dryrun_title: 'Policy Dry-Run Simulator',
+      sp_dryrun_sub: 'Test request decisions without mutating live state',
+      sp_btn_dryrun: 'Run Dry-Run Simulation',
+      sp_dr_headers_lbl: 'Optional Headers (one Key: Value per line)',
+      sp_dr_body_lbl: 'Optional Body (POST/PUT)',
+      sp_routes_empty: 'No custom safe routes configured.',
+      sp_chips_empty: 'None',
+
+      siem_heading: 'SIEM / SOAR Integration & 3-Tier Log Storage',
+      feeds_heading: 'SOC & Legal Feeds:',
+      btn_test_siem: 'Test Webhook & Syslog',
+      btn_siem_test_all: 'Test SIEM Sinks',
+      btn_siem_replay_all: 'Replay DLQ',
+      storage_heading: '3-Tier Log Storage (Hot JSONL / Warm Gzip SHA-256 / Cold Archive)',
+      st_hot: 'Tier 1 · Hot JSONL',
+      st_warm: 'Tier 2 · Warm Gzip',
+      st_spool: 'Durable Disk Spool',
+      st_quota: 'Disk Quota & Retention',
+      sinks_heading: 'Isolated SIEM Delivery Sinks (Wazuh · Splunk · Elastic · Sentinel · QRadar)',
+      btn_add_sink: '+ Add SIEM Sink',
+      sink_presets_lbl: 'Quick Presets:',
+      sink_lbl_id: 'Sink ID',
+      sink_lbl_type: 'Transport Type',
+      sink_lbl_fmt: 'Wire Format',
+      sink_lbl_sev: 'Min Severity',
+      sink_lbl_dest: 'Destination (Endpoint URL or File Path)',
+      sink_lbl_token: 'API / HEC Token (optional)',
+      sink_lbl_secret: 'HMAC Secret (Webhook, optional)',
+      sink_lbl_insecure: 'Skip self-signed TLS verification (Lab/Internal)',
+      btn_save_sink: 'Save & Activate Now',
+      btn_cancel: 'Cancel',
+      btn_enable: 'Enable',
+      btn_disable: 'Pause',
+      btn_delete: 'Remove',
+      btn_download_zip: 'Download .zip',
+      r2_configured_lbl: 'Configured Ring-2 TCP Decoy Listeners & Decoy Hosts:',
+      r3_accounts_lbl: 'Configured Active Directory Decoy Accounts & DNS Canary:',
+      btn_refresh: 'Refresh',
+      col_sink_type: 'Type / Format',
+      col_sink_streams: 'Streams',
+      col_sink_status: 'Status',
+      col_sink_sent: 'Sent',
+      export_heading: 'Export Normalized Logs:',
+      btn_export_logs: 'Download Logs',
+      sinks_empty: 'No outbound SIEM sinks configured (local 3-tier JSONL/Gzip storage is active).',
+      audit_heading: 'Tamper-Evident Admin Audit Log',
+      audit_empty: 'No administrative audit records yet.',
+
+      act_release: 'Release Session',
+      act_allow: 'Allowlist IP (24h)',
+      act_deceive: 'Force Deceive',
+      dr_scoring: 'Scoring Breakdown',
+      dr_timeline: 'Cross-Ring Attack Timeline',
+      investigate: 'Investigate',
+      ph_alert_search: 'Search IP, signal, path...',
+      ph_sess_search: 'Search Session ID, IP, JA4, UA...',
+      lbl_decoy_req: 'decoy req',
+      lbl_sites_unit: 'site(s)',
+      lbl_deceived_short: 'deceived',
+      lbl_challenged_short: 'challenged',
+      btn_evidence: 'Evidence Bundle (SHA-256) ↗',
+      col_actor: 'Actor',
+      col_role: 'Role',
+      col_audit_action: 'Action',
+      col_target: 'Target',
+
+      btn_quiet_off: 'Quiet Shield',
+      btn_quiet_on: 'Quiet Shield: ON',
+      btn_manage_lic: 'Service Certificate',
+      lic_heading: 'Misoft Mazetrix Service Certificate, Watermark & Live Activation',
+      lic_edition: 'Service Tier / Organization',
+      lic_expiry: 'Expiration & Grace',
+      lic_watermark: 'Build & Certificate ID',
+      lic_hostreq: 'Host Binding Request (Host ID)',
+      btn_copy_hostreq: 'Copy MZREQ2',
+      lic_install_label: 'Activate / Renew Signed Ed25519 Service Certificate (Zero Downtime)',
+      btn_install_lic: 'Activate Certificate',
+      lic_perpetual: 'Perpetual / Local',
+      lic_active_desc: 'Deception protection active',
+      lic_days_left: 'd remaining · grace',
+
+      empty_alerts: 'No alerts match the current filter.',
+      empty_sessions: 'No active sessions match the current filter.',
+      empty_placements: 'No Ring 3 bait placements registered yet.',
+      r2_tcp_conns: 'TCP Decoy Connections',
+      r2_held_time: 'TCP Time Held',
+      r2_protocols: 'Active Edge Protocols',
+      r2_protocols_val: '7 protocols',
+      r2_protocols_sub: 'SSH Tarpit · Fake Console · FTP · MySQL 8 · Redis · SMTP · Sentinels',
+      r3_baits: 'Deployed Bait Bundles',
+      r3_hits: 'Honeytoken Triggers',
+      r3_alerts: 'Ring 3 Intrusion Alerts',
+      r3_note: 'Ring 3 sensors monitor internal bait documents (.docx / .xlsx / .pdf / .env), Active Directory honey accounts, and DNS Canary beacons.',
+      cost_ratio_lbl: 'cost ratio',
+      live_on: 'LIVE',
+      live_paused: 'PAUSED',
+      live_reconn: 'RECONNECTING',
+    },
+  };
+
+  // Canonical Domain ownership for every view
+  const VIEW_DOMAIN = {
+    command: 'overview',
+    ring1: 'rings',
+    ring2: 'rings',
+    ring3: 'rings',
+    sessions: 'forensics',
+    bait: 'forensics',
+    connectors: 'governance',
+    policies: 'governance',
+    license: 'governance',
+    reports: 'siem',
+    audit: 'siem',
+  };
+
+  const state = {
+    lang: localStorage.getItem('mz_lang') || 'vi',
+    // Default to Light Institutional (cert.misoft.vn); preserve explicit dark preference.
+    theme: localStorage.getItem('mz_theme_v2') || 'light',
+    domain: 'overview',
+    view: 'command',
+    site: '',
+    live: true,
+    csrf: '',
+    user: null,
+    meta: null,
+    summary: null,
+    sessions: [],
+    events: [],
+    sites: [],
+    hubOverview: null,
+    sevFilter: 'all',
+    sessFilter: 'all',
+    drawerSession: null,
+    wizardMode: 'addon',
+    wizardStack: 'nginx',
+    sse: null,
+    chartHistory: [],
+    quietMode: false,
+    license: null,
+    hostRequest: '',
+    profilesCatalog: null,
+    spExtra: {},
+    spExclude: [],
+    spRoutes: [],
+  };
+
+  const $ = (id) => document.getElementById(id);
+  let psEditingID = '';
+  let psState = null;
+
+  function t(key) {
+    return (I18N[state.lang] && I18N[state.lang][key]) || key;
+  }
+
+  function fmtNum(n) {
+    return Number(n || 0).toLocaleString(state.lang === 'vi' ? 'vi-VN' : 'en-US');
+  }
+
+  function fmtDur(sec) {
+    sec = Math.max(0, Math.round(sec || 0));
+    if (sec < 60) return sec + 's';
+    const m = Math.floor(sec / 60);
+    if (m < 60) return m + 'm ' + (sec % 60) + 's';
+    return Math.floor(m / 60) + 'h ' + (m % 60) + 'm';
+  }
+
+  function fmtBytes(bytes) {
+    const n = Number(bytes || 0);
+    if (n <= 0) return '0 B';
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+    if (n < 1024 * 1024 * 1024) return (n / (1024 * 1024)).toFixed(2) + ' MB';
+    return (n / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+  }
+
+  function toast(msg) {
+    const el = $('toast');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.remove('hidden');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => el.classList.add('hidden'), 3200);
+  }
+
+  function applyTheme() {
+    document.documentElement.setAttribute('data-theme', state.theme);
+    localStorage.setItem('mz_theme_v2', state.theme);
+    const isDark = state.theme === 'dark';
+    if ($('theme-icon-moon')) $('theme-icon-moon').classList.toggle('hidden', isDark);
+    if ($('theme-icon-sun')) $('theme-icon-sun').classList.toggle('hidden', !isDark);
+    if (state.chartHistory.length) renderChart();
+  }
+
+  function applyI18n() {
+    document.documentElement.lang = state.lang;
+    localStorage.setItem('mz_lang', state.lang);
+    document.querySelectorAll('[data-i18n]').forEach((el) => {
+      el.textContent = t(el.dataset.i18n);
+    });
+    if (psEditingID && $('ps-form-title')) {
+      $('ps-form-title').textContent = t('ps_form_edit') + ': ' + psEditingID;
+    }
+    document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
+      el.placeholder = t(el.dataset.i18nPlaceholder);
+    });
+    if ($('btn-lang')) $('btn-lang').textContent = state.lang.toUpperCase();
+    if ($('live-label')) $('live-label').textContent = state.live ? t('live_on') : t('live_paused');
+    renderQuietButton();
+  }
+
+  const BASE_PREFIX = (() => {
+    const metaEl = document.querySelector('meta[name="mz-base-prefix"]');
+    const raw = (metaEl && metaEl.getAttribute('content')) || '';
+    return raw.replace(/\/+$/, '');
+  })();
+
+  function withBase(u) {
+    if (!BASE_PREFIX || typeof u !== 'string' || !u.startsWith('/')) return u;
+    if (u === BASE_PREFIX || u.startsWith(BASE_PREFIX + '/')) return u;
+    return BASE_PREFIX + u;
+  }
+
+  async function api(url, opts = {}) {
+    const headers = Object.assign({ 'Accept': 'application/json' }, opts.headers || {});
+    if (opts.body && typeof opts.body !== 'string') {
+      headers['Content-Type'] = 'application/json';
+      opts.body = JSON.stringify(opts.body);
+    }
+    if (state.csrf && opts.method && opts.method !== 'GET') {
+      headers['X-CSRF-Token'] = state.csrf;
+    }
+    const res = await fetch(withBase(url), Object.assign({}, opts, { headers, credentials: 'same-origin' }));
+    if (res.status === 401) {
+      showLogin();
+      throw new Error('unauthorized');
+    }
+    const txt = await res.text();
+    let data = null;
+    try { data = txt ? JSON.parse(txt) : null; } catch (_) { data = txt; }
+    if (!res.ok) {
+      throw new Error((data && (data.message || data.error)) || ('HTTP ' + res.status));
+    }
+    return data;
+  }
+
+  function showLogin() {
+    if (state.sse) { state.sse.close(); state.sse = null; }
+    $('app-shell').classList.add('hidden');
+    $('login-view').classList.remove('hidden');
+  }
+
+  function showApp() {
+    $('login-view').classList.add('hidden');
+    $('app-shell').classList.remove('hidden');
+  }
+
+  function siteQuery() {
+    return state.site ? '?site=' + encodeURIComponent(state.site) : '';
+  }
+
+  function switchView(v, forcedDomain) {
+    const dom = forcedDomain || VIEW_DOMAIN[v] || 'overview';
+    state.domain = dom;
+    state.view = v;
+
+    document.querySelectorAll('#domain-nav .domain-tab').forEach((b) => {
+      b.classList.toggle('active', b.dataset.domain === dom);
+    });
+    document.querySelectorAll('#sub-tabs .sub-tab').forEach((b) => {
+      const sameDomain = b.dataset.domain === dom;
+      b.classList.toggle('hidden', !sameDomain);
+      b.classList.toggle('active', sameDomain && b.dataset.view === v);
+    });
+    document.querySelectorAll('.view-pane').forEach((p) => {
+      p.classList.toggle('hidden', p.id !== 'view-' + v);
+    });
+
+    if (v === 'connectors') loadWizardCmd();
+    if (v === 'policies') { syncPolicyForm(); loadSitePolicy(); loadAllowlist(); loadPromptShield(); }
+    if (v === 'license') loadLicense();
+    if (v === 'reports') loadSIEMStatus();
+    if (v === 'audit') loadAudit();
+    if (v === 'bait' || v === 'ring3') loadPlacements();
+  }
+
+  function renderKPIs() {
+    if (!state.summary) return;
+    const s = state.summary.summary || {};
+    const totalReq = s.requests || 0;
+    const realPct = totalReq > 0 ? (((s.proxied || 0) / totalReq) * 100).toFixed(1) : '100.0';
+    $('kpi-requests').textContent = fmtNum(totalReq);
+    if ($('kpi-requests-pill')) $('kpi-requests-pill').textContent = realPct + '% ' + t('leg_real');
+    $('kpi-requests-sub').textContent = (state.summary.profile || 'balanced') + ' · ' + (state.summary.enforce || 'full');
+
+    const decCount = (s.levels && s.levels.deceive) || 0;
+    const chalCount = (s.levels && s.levels.challenge) || 0;
+    $('kpi-trapped').textContent = fmtNum(decCount);
+    if ($('kpi-trapped-pill')) $('kpi-trapped-pill').textContent = fmtNum(s.ai_agents || 0) + ' AI Agents';
+    $('kpi-trapped-sub').textContent = fmtNum(chalCount) + ' ' + t('leg_chal') + ' · ' + fmtNum(s.decoy_requests || 0) + ' ' + t('lbl_decoy_req');
+
+    $('kpi-honeytokens').textContent = fmtNum(s.honeytoken_uses || 0);
+
+    const held = (s.held_sec || 0) + (s.tcp_held_sec || 0);
+    $('kpi-held').textContent = fmtDur(held);
+    const cost = (s.est_token_usd || 0) + (s.est_time_usd || 0);
+    $('kpi-held-sub').textContent = '~' + fmtNum(s.est_tokens || 0) + ' tokens · $' + cost.toFixed(2);
+
+    const asym = Math.round(s.time_asymmetry || 0);
+    $('kpi-asym').textContent = fmtNum(asym) + 'x ' + t('cost_ratio_lbl');
+    $('kpi-asym-sub').textContent = 'CPU ' + (s.defender_cpu_sec || 0).toFixed(2) + 's';
+
+    const modeName = (state.summary.mode || 'gateway');
+    $('mode-summary-pill').textContent =
+      modeName.charAt(0).toUpperCase() + modeName.slice(1) +
+      ' · ' + (state.summary.profile || 'balanced') +
+      ' (' + (state.summary.enforce || 'full') + ')';
+
+    $('ring1-meta').textContent = (state.sites.length || 1) + ' ' + t('lbl_sites_unit') + ' · ' + fmtNum(decCount) + ' ' + t('lbl_deceived_short') + ' · ' + fmtNum(chalCount) + ' ' + t('lbl_challenged_short');
+    $('ring2-meta').textContent = 'VPN / Mail / Git / TCP · ' + fmtNum(s.tcp_conns || 0) + ' TCP · ' + fmtDur(s.tcp_held_sec || 0);
+
+    const hub = state.hubOverview;
+    if (hub) {
+      const r3Alerts = (hub.alerts || []).filter((a) => a.ring === 3).length;
+      const baitCount = hub.placements != null ? hub.placements : (hub.placements_count || 0);
+      $('ring3-meta').textContent = baitCount + ' bait · ' + r3Alerts + ' ' + t('st_alert').toLowerCase();
+      if ($('ring3-badge')) {
+        $('ring3-badge').textContent = r3Alerts > 0 ? (r3Alerts + ' ' + t('st_alert')) : t('st_armed');
+        $('ring3-badge').className = r3Alerts > 0 ? 'badge badge-crimson' : 'badge badge-navy';
+      }
+      $('hub-status-text').textContent = 'mTLS Hub: Online · ' + (hub.sensors ? hub.sensors.length : 1) + ' Node';
+    } else {
+      const ht = s.honeytoken_uses || 0;
+      $('ring3-meta').textContent = 'Local node · ' + fmtNum(ht) + ' honeytoken';
+      if ($('ring3-badge')) {
+        $('ring3-badge').textContent = ht > 0 ? (fmtNum(ht) + ' ' + t('st_alert')) : t('st_armed');
+        $('ring3-badge').className = ht > 0 ? 'badge badge-crimson' : 'badge badge-navy';
+      }
+      $('hub-status-text').textContent = (state.meta && state.meta.mode ? state.meta.mode.toUpperCase() : 'NODE') + ': Online';
+    }
+
+    // Push sample to rolling chart history
+    const nowLabel = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+    state.chartHistory.push({
+      label: nowLabel,
+      real: s.proxied || 0,
+      chal: s.challenged || 0,
+      dec: s.decoy_requests || 0,
+    });
+    if (state.chartHistory.length > 24) state.chartHistory.shift();
+    renderChart();
+  }
+
+  // Smooth Catmull-Rom -> Cubic Bezier SVG curve builder (zero external chart library)
+  function smoothPath(coords) {
+    if (!coords.length) return '';
+    if (coords.length === 1) return 'M' + coords[0][0] + ',' + coords[0][1];
+    let d = 'M' + coords[0][0].toFixed(1) + ',' + coords[0][1].toFixed(1);
+    for (let i = 0; i < coords.length - 1; i++) {
+      const p0 = coords[i === 0 ? i : i - 1];
+      const p1 = coords[i];
+      const p2 = coords[i + 1];
+      const p3 = coords[i + 2 < coords.length ? i + 2 : i + 1];
+      const cp1x = p1[0] + (p2[0] - p0[0]) / 6;
+      const cp1y = p1[1] + (p2[1] - p0[1]) / 6;
+      const cp2x = p2[0] - (p3[0] - p1[0]) / 6;
+      const cp2y = p2[1] - (p3[1] - p1[1]) / 6;
+      d += ' C' + cp1x.toFixed(1) + ',' + cp1y.toFixed(1) +
+           ' ' + cp2x.toFixed(1) + ',' + cp2y.toFixed(1) +
+           ' ' + p2[0].toFixed(1) + ',' + p2[1].toFixed(1);
+    }
+    return d;
+  }
+
+  function renderChart() {
+    const svg = $('traffic-chart');
+    if (!svg) return;
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+
+    const cs = getComputedStyle(document.documentElement);
+    const gridCol = cs.getPropertyValue('--chart-grid').trim() || '#EDF1F7';
+    const axisCol = cs.getPropertyValue('--chart-axis').trim() || '#64748B';
+    const okCol = cs.getPropertyValue('--chart-ok').trim() || '#0D9488';
+    const okFill = cs.getPropertyValue('--chart-ok-fill').trim() || 'rgba(13,148,136,0.10)';
+    const warnCol = cs.getPropertyValue('--chart-warn').trim() || '#D97706';
+    const warnFill = cs.getPropertyValue('--chart-warn-fill').trim() || 'rgba(217,119,6,0.08)';
+    const critCol = cs.getPropertyValue('--chart-crit').trim() || '#DC2626';
+    const critFill = cs.getPropertyValue('--chart-crit-fill').trim() || 'rgba(220,38,38,0.09)';
+
+    const pts = state.chartHistory.length >= 2 ? state.chartHistory : [
+      { label: '', real: 0, chal: 0, dec: 0 },
+      { label: '', real: 0, chal: 0, dec: 0 },
+    ];
+    const rawMax = Math.max(4, ...pts.map((p) => Math.max(p.real, p.chal, p.dec)));
+    const step = Math.ceil(rawMax / 4);
+    const maxV = step * 4;
+
+    const W = 760, H = 220;
+    const padL = 48, padR = 14, padT = 14, padB = 26;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+
+    const mkNS = (tag, attrs, text) => {
+      const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+      Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, String(v)));
+      if (text !== undefined) el.textContent = String(text);
+      return el;
+    };
+
+    // Horizontal hairline gridlines + Y-axis labels
+    for (let i = 0; i <= 4; i++) {
+      const y = padT + plotH * (i / 4);
+      const val = Math.round(maxV * (1 - i / 4));
+      svg.appendChild(mkNS('line', {
+        x1: padL, y1: y.toFixed(1), x2: W - padR, y2: y.toFixed(1),
+        stroke: gridCol, 'stroke-width': 1,
+      }));
+      svg.appendChild(mkNS('text', {
+        x: padL - 8, y: (y + 3.5).toFixed(1),
+        'text-anchor': 'end', fill: axisCol, 'font-size': 11, 'font-family': 'var(--font-mono)',
+      }, fmtNum(val)));
+    }
+
+    // Sparse X-axis time ticks
+    const tickIdxs = pts.length <= 4
+      ? pts.map((_, i) => i)
+      : [0, Math.floor((pts.length - 1) / 3), Math.floor(((pts.length - 1) * 2) / 3), pts.length - 1];
+    tickIdxs.forEach((idx) => {
+      const lbl = pts[idx] && pts[idx].label;
+      if (!lbl) return;
+      const x = padL + (idx / (pts.length - 1)) * plotW;
+      svg.appendChild(mkNS('text', {
+        x: x.toFixed(1), y: H - 6,
+        'text-anchor': idx === 0 ? 'start' : (idx === pts.length - 1 ? 'end' : 'middle'),
+        fill: axisCol, 'font-size': 10.5, 'font-family': 'var(--font-mono)',
+      }, lbl));
+    });
+
+    const baselineY = padT + plotH;
+    const drawSeries = (key, color, fill) => {
+      const coords = pts.map((p, i) => {
+        const x = padL + (i / (pts.length - 1)) * plotW;
+        const clamped = Math.max(0, Math.min(maxV, p[key] || 0));
+        const y = baselineY - (clamped / maxV) * plotH;
+        return [x, y];
+      });
+      const dLine = smoothPath(coords);
+      const dArea = dLine + ' L' + (padL + plotW).toFixed(1) + ',' + baselineY.toFixed(1) +
+        ' L' + padL.toFixed(1) + ',' + baselineY.toFixed(1) + ' Z';
+      svg.appendChild(mkNS('path', { d: dArea, fill: fill }));
+      svg.appendChild(mkNS('path', { d: dLine, fill: 'none', stroke: color, 'stroke-width': 2, 'stroke-linecap': 'round' }));
+    };
+
+    drawSeries('real', okCol, okFill);
+    drawSeries('chal', warnCol, warnFill);
+    drawSeries('dec', critCol, critFill);
+  }
+
+  function mkCell(text, cls) {
+    const td = document.createElement('td');
+    if (cls) td.className = cls;
+    td.textContent = text;
+    return td;
+  }
+
+  function mkPill(label, cls) {
+    const span = document.createElement('span');
+    span.className = 'pill ' + cls;
+    span.textContent = label;
+    return span;
+  }
+
+  function levelLabel(lvl) {
+    switch (lvl) {
+      case 'deceive': return 'Deceive';
+      case 'challenge': return 'Challenge';
+      case 'observe': return 'Observe';
+      default: return lvl || 'Observe';
+    }
+  }
+
+  function renderAlerts() {
+    const tbody = $('alerts-tbody');
+    while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
+    const q = ($('alert-search').value || '').toLowerCase();
+    const list = (state.events || []).filter((ev) => {
+      if (state.sevFilter !== 'all' && ev.level !== state.sevFilter) return false;
+      if (!q) return true;
+      return (ev.ip + ' ' + (ev.signal || ev.type) + ' ' + (ev.path || '') + ' ' + (ev.detail || '')).toLowerCase().includes(q);
+    }).slice(0, 60);
+
+    if (list.length === 0) {
+      const tr = document.createElement('tr');
+      const td = mkCell(t('empty_alerts'), 'empty-cell');
+      td.colSpan = 7;
+      tr.appendChild(td);
+      tbody.appendChild(tr);
+      return;
+    }
+
+    list.forEach((ev) => {
+      const tr = document.createElement('tr');
+      const ts = ev.time ? new Date(ev.time).toLocaleTimeString() : '-';
+      tr.appendChild(mkCell(ts, 'mono'));
+      const tdSev = document.createElement('td');
+      const lvl = ev.level || 'observe';
+      tdSev.appendChild(mkPill(levelLabel(lvl), 'pill-' + lvl));
+      tr.appendChild(tdSev);
+      tr.appendChild(mkCell(ev.site || 'default'));
+      tr.appendChild(mkCell(ev.signal || ev.type || '-', 'mono'));
+      tr.appendChild(mkCell(ev.ip || '-', 'mono'));
+      tr.appendChild(mkCell((ev.path ? ev.path + ' · ' : '') + (ev.detail || '')));
+
+      const tdAct = document.createElement('td');
+      tdAct.className = 'col-right';
+      if (ev.session) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn btn-sm btn-outline';
+        btn.textContent = t('investigate');
+        btn.addEventListener('click', () => openDrawer(ev.session));
+        tdAct.appendChild(btn);
+      }
+      tr.appendChild(tdAct);
+      tbody.appendChild(tr);
+    });
+  }
+
+  function renderSessions() {
+    const tbody = $('sessions-tbody');
+    while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
+    const q = ($('sess-search').value || '').toLowerCase();
+    const list = (state.sessions || []).filter((s) => {
+      if (state.sessFilter !== 'all' && s.level !== state.sessFilter) return false;
+      if (!q) return true;
+      return (s.id + ' ' + s.ip + ' ' + (s.fp || '') + ' ' + (s.ua || '')).toLowerCase().includes(q);
+    });
+
+    if (list.length === 0) {
+      const tr = document.createElement('tr');
+      const td = mkCell(t('empty_sessions'), 'empty-cell');
+      td.colSpan = 8;
+      tr.appendChild(td);
+      tbody.appendChild(tr);
+      return;
+    }
+
+    list.forEach((s) => {
+      const tr = document.createElement('tr');
+      tr.appendChild(mkCell(s.id, 'mono'));
+      tr.appendChild(mkCell(s.ip, 'mono'));
+      const tdLvl = document.createElement('td');
+      tdLvl.appendChild(mkPill(levelLabel(s.level), 'pill-' + s.level));
+      tr.appendChild(tdLvl);
+      tr.appendChild(mkCell(String(s.score), 'mono'));
+      tr.appendChild(mkCell((s.fp_family || '-') + (s.fp ? ' · ' + s.fp.slice(0, 14) : ''), 'mono'));
+      tr.appendChild(mkCell(fmtDur(s.held_sec), 'mono'));
+      tr.appendChild(mkCell(fmtNum(s.est_tokens) + ' tok', 'mono'));
+
+      const tdAct = document.createElement('td');
+      tdAct.className = 'col-right';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn btn-sm btn-outline';
+      btn.textContent = t('investigate');
+      btn.addEventListener('click', () => openDrawer(s.id));
+      tdAct.appendChild(btn);
+      tr.appendChild(tdAct);
+      tbody.appendChild(tr);
+    });
+  }
+
+  function renderSites() {
+    const sel = $('site-select');
+    const prev = sel.value;
+    while (sel.firstChild) sel.removeChild(sel.firstChild);
+    const sites = state.sites.length ? state.sites : [{ name: 'default', profile: 'balanced', mode: 'gateway', upstream: '-' }];
+    sites.forEach((s) => {
+      const opt = document.createElement('option');
+      const sname = s.name || s.mode || 'default';
+      opt.value = s.name || '';
+      opt.textContent = sname + ' (' + s.profile + ')';
+      sel.appendChild(opt);
+    });
+    if (prev) sel.value = prev;
+
+    const grid = $('sites-grid');
+    while (grid.firstChild) grid.removeChild(grid.firstChild);
+    sites.forEach((s) => {
+      const card = document.createElement('div');
+      card.className = 'site-card';
+
+      const head = document.createElement('div');
+      head.className = 'site-card-head';
+      const h3 = document.createElement('h3');
+      h3.textContent = s.name || s.mode || 'default';
+      const badge = document.createElement('span');
+      badge.className = 'badge badge-ok';
+      badge.textContent = (s.profile || 'balanced') + ' · ' + (s.enforce || 'full');
+      head.append(h3, badge);
+
+      const p1 = document.createElement('div');
+      p1.className = 'kpi-sub mono';
+      p1.textContent = 'Upstream: ' + (s.upstream || 'Local Add-on');
+
+      const p2 = document.createElement('div');
+      p2.className = 'kpi-sub mono';
+      p2.textContent = 'Mode: ' + (s.mode || 'gateway') + ' · Stack: ' + (s.stack_profile || 'generic') + ' · WAF: ' + (s.upstream_profile || 'direct');
+
+      const metrics = document.createElement('div');
+      metrics.className = 'site-metrics';
+      const m1 = document.createElement('span');
+      m1.textContent = t('kpi_requests') + ': ' + fmtNum(s.requests || 0);
+      const m2 = document.createElement('span');
+      m2.textContent = t('kpi_trapped') + ': ' + fmtNum(s.trapped || 0);
+      metrics.append(m1, m2);
+
+      card.append(head, p1, p2, metrics);
+      grid.appendChild(card);
+    });
+  }
+
+  function mkMetricCard(k, v, sub) {
+    const card = document.createElement('div');
+    card.className = 'storage-card';
+    const dk = document.createElement('div');
+    dk.className = 'storage-k';
+    dk.textContent = k;
+    const dv = document.createElement('div');
+    dv.className = 'storage-v mono';
+    dv.textContent = v;
+    const ds = document.createElement('div');
+    ds.className = 'storage-sub';
+    ds.textContent = sub;
+    card.append(dk, dv, ds);
+    return card;
+  }
+
+  function renderRing2And3() {
+    const r2 = $('ring2-content');
+    const r3 = $('ring3-content');
+    while (r2.firstChild) r2.removeChild(r2.firstChild);
+    while (r3.firstChild) r3.removeChild(r3.firstChild);
+
+    const sum = (state.summary && state.summary.summary) || {};
+    const meta = state.meta || {};
+    const services = Array.isArray(meta.services) ? meta.services : [];
+    const decoyHosts = meta.decoy_hosts || {};
+    const tcpEvents = (state.events || []).filter((e) => e.type === 'tcp' || e.signal === 'tcp_decoy' || e.signal === 'decoy_host');
+
+    const g2 = document.createElement('div');
+    g2.className = 'sensor-grid';
+    g2.append(
+      mkMetricCard(t('r2_tcp_conns'), fmtNum(sum.tcp_conns || 0), fmtNum(tcpEvents.length) + ' live events'),
+      mkMetricCard(t('r2_held_time'), fmtDur(sum.tcp_held_sec || 0), 'Tarpit & banner slow-drip'),
+      mkMetricCard(t('r2_protocols'), fmtNum(services.length) + ' / ' + Object.keys(decoyHosts).length, t('r2_protocols_sub'))
+    );
+    r2.appendChild(g2);
+
+    if (services.length > 0 || Object.keys(decoyHosts).length > 0) {
+      const box2 = document.createElement('div');
+      box2.className = 'compliance-box';
+      const lbl = document.createElement('div');
+      lbl.className = 'storage-k';
+      lbl.textContent = t('r2_configured_lbl');
+      const tags = document.createElement('div');
+      tags.className = 'tag-list mt-8';
+      services.forEach((sv) => {
+        const b = document.createElement('span');
+        b.className = 'badge badge-amber mono';
+        b.textContent = sv.type + (sv.label ? ':' + sv.label : '') + ' @ ' + sv.listen;
+        tags.appendChild(b);
+      });
+      Object.entries(decoyHosts).forEach(([host, persona]) => {
+        const b = document.createElement('span');
+        b.className = 'badge badge-sky mono';
+        b.textContent = host + ' (' + persona + ')';
+        tags.appendChild(b);
+      });
+      box2.append(lbl, tags);
+      r2.appendChild(box2);
+    }
+
+    const hub = state.hubOverview || {};
+    const r3AlertsList = (hub.alerts || []).filter((a) => a.ring === 3 || a.kind === 'bait_opened' || a.kind === 'honeytoken_used' || a.kind === 'dns_canary' || a.kind === 'decoy_account');
+    const baitCount = hub.placements != null ? hub.placements : (hub.placements_count || 0);
+    const htCount = sum.honeytoken_uses || 0;
+    const internal = meta.internal || {};
+    const accounts = Array.isArray(internal.decoy_accounts) ? internal.decoy_accounts : [];
+
+    const g3 = document.createElement('div');
+    g3.className = 'sensor-grid';
+    g3.append(
+      mkMetricCard(t('r3_baits'), fmtNum(baitCount), '.docx / .xlsx / .pdf / .env'),
+      mkMetricCard(t('r3_hits'), fmtNum(htCount), t('kpi_honeytokens_sub')),
+      mkMetricCard(t('r3_alerts'), fmtNum(r3AlertsList.length), internal.dns_canary_listen ? ('DNS Canary ' + internal.dns_canary_listen) : 'AD / DNS Canary / SMB')
+    );
+    r3.appendChild(g3);
+
+    const box3 = document.createElement('div');
+    box3.className = 'compliance-box';
+    const note = document.createElement('div');
+    note.textContent = t('r3_note');
+    box3.appendChild(note);
+    if (accounts.length > 0 || internal.dns_canary_domain) {
+      const lbl3 = document.createElement('div');
+      lbl3.className = 'storage-k mt-12';
+      lbl3.textContent = t('r3_accounts_lbl');
+      const tags3 = document.createElement('div');
+      tags3.className = 'tag-list mt-8';
+      accounts.forEach((acc) => {
+        const b = document.createElement('span');
+        b.className = 'badge badge-navy mono';
+        b.textContent = 'AD: ' + acc;
+        tags3.appendChild(b);
+      });
+      if (internal.dns_canary_domain) {
+        const b = document.createElement('span');
+        b.className = 'badge badge-ok mono';
+        b.textContent = 'DNS: *.' + internal.dns_canary_domain + ' @ ' + (internal.dns_canary_listen || 'off');
+        tags3.appendChild(b);
+      }
+      box3.append(lbl3, tags3);
+    }
+    r3.appendChild(box3);
+  }
+
+  function openDrawerUI() {
+    $('drawer-scrim').classList.remove('hidden');
+    $('forensic-drawer').classList.remove('hidden');
+  }
+
+  function closeDrawerUI() {
+    $('drawer-scrim').classList.add('hidden');
+    $('forensic-drawer').classList.add('hidden');
+  }
+
+  async function openDrawer(sessionID) {
+    try {
+      const data = await api('/api/v1/sessions/' + encodeURIComponent(sessionID) + siteQuery());
+      const s = data.session;
+      state.drawerSession = s;
+      $('dr-title').textContent = 'Session Forensics: ' + s.id;
+
+      const badges = $('dr-badges');
+      while (badges.firstChild) badges.removeChild(badges.firstChild);
+      badges.appendChild(mkPill(levelLabel(s.level), 'pill-' + s.level));
+      (s.tags || []).forEach((tag) => badges.appendChild(mkPill(tag, 'badge-sky')));
+      if (s.fake_admin) badges.appendChild(mkPill('Fake Admin', 'pill-critical'));
+      if (s.escaped) badges.appendChild(mkPill('Escaped', 'pill-observe'));
+
+      const cards = $('dr-cards');
+      while (cards.firstChild) cards.removeChild(cards.firstChild);
+      const kv = [
+        ['Client IP', s.ip],
+        ['TLS JA4', s.fp || 'n/a'],
+        ['Client Family', s.fp_family || 'unknown'],
+        ['Score / Requests', s.score + ' pts · ' + fmtNum(s.requests) + ' req'],
+        ['Pages / Assets', (s.pages || 0) + ' pages · ' + (s.assets || 0) + ' assets'],
+        ['Bot / Signed Agent', (s.bot_status || '-') + ' / ' + (s.signed_agent || '-')],
+        ['Cost Impact', '$' + ((s.est_token_usd || 0) + (s.est_time_usd || 0)).toFixed(3) + ' · ' + fmtNum(s.est_tokens) + ' tok'],
+        ['Login Tries / Held', (s.login_tries || 0) + ' tries · ' + fmtDur(s.held_sec)],
+      ];
+      kv.forEach(([k, v]) => {
+        const c = document.createElement('div');
+        c.className = 'dr-card';
+        const ck = document.createElement('div'); ck.className = 'dr-card-k'; ck.textContent = k;
+        const cv = document.createElement('div'); cv.className = 'dr-card-v mono'; cv.textContent = v;
+        c.append(ck, cv);
+        cards.appendChild(c);
+      });
+
+      const sigs = $('dr-signals');
+      while (sigs.firstChild) sigs.removeChild(sigs.firstChild);
+      const sp = s.signal_points || {};
+      Object.entries(s.signals || {}).forEach(([name, count]) => {
+        const chip = document.createElement('span');
+        chip.className = 'sig-chip';
+        const pts = sp[name] !== undefined ? ' (' + (sp[name] >= 0 ? '+' : '') + sp[name] + ')' : '';
+        chip.textContent = name + ' ×' + count + pts;
+        sigs.appendChild(chip);
+      });
+
+      const tl = $('dr-timeline');
+      while (tl.firstChild) tl.removeChild(tl.firstChild);
+      (data.timeline || []).slice(0, 25).forEach((ev) => {
+        const item = document.createElement('div');
+        item.className = 'tl-item';
+        const tm = document.createElement('span');
+        tm.className = 'tl-time';
+        tm.textContent = new Date(ev.time).toLocaleTimeString() + ' ';
+        const tx = document.createElement('span');
+        tx.textContent = (ev.signal || ev.type) + (ev.path ? ' · ' + ev.path : '') + (ev.detail ? ' — ' + ev.detail : '');
+        item.append(tm, tx);
+        tl.appendChild(item);
+      });
+
+      openDrawerUI();
+    } catch (e) {
+      toast('Error: ' + e.message);
+    }
+  }
+
+  async function refreshAll() {
+    try {
+      const sq = siteQuery();
+      const [sum, sess, evs, sites] = await Promise.all([
+        api('/api/summary' + sq),
+        api('/api/sessions' + sq),
+        api('/api/events' + sq),
+        api('/api/sites'),
+      ]);
+      state.summary = sum;
+      state.sessions = sess || [];
+      state.events = evs || [];
+      state.sites = sites || [];
+
+      if (state.meta && state.meta.hub_enabled) {
+        try { state.hubOverview = await api('/api/hub/overview'); } catch (_) {}
+      }
+
+      renderSites();
+      renderKPIs();
+      renderAlerts();
+      renderSessions();
+      renderRing2And3();
+    } catch (e) {
+      if (e.message !== 'unauthorized') console.warn(e);
+    }
+  }
+
+  function startSSE() {
+    if (state.sse) state.sse.close();
+    if (!state.live) return;
+    const es = new EventSource(withBase('/api/v1/stream' + siteQuery()));
+    es.addEventListener('telemetry', (msg) => {
+      try {
+        const ev = JSON.parse(msg.data);
+        state.events.unshift(ev);
+        if (state.events.length > 250) state.events.pop();
+        renderAlerts();
+      } catch (_) {}
+    });
+    es.onerror = () => {
+      if ($('live-label')) $('live-label').textContent = t('live_reconn');
+    };
+    es.onopen = () => {
+      if ($('live-label')) $('live-label').textContent = t('live_on');
+    };
+    state.sse = es;
+  }
+
+  async function loadWizardCmd() {
+    const prof = $('wizard-profile') ? $('wizard-profile').value : 'monitor';
+    const stackProf = $('wizard-stack') ? $('wizard-stack').value : 'generic';
+    const upProf = $('wizard-upstream') ? $('wizard-upstream').value : 'direct';
+    try {
+      const res = await api('/api/v1/connectors/install?mode=' + encodeURIComponent(state.wizardMode) +
+        '&stack=' + encodeURIComponent(state.wizardStack) +
+        '&profile=' + encodeURIComponent(prof) +
+        '&stack_profile=' + encodeURIComponent(stackProf) +
+        '&upstream_profile=' + encodeURIComponent(upProf));
+      $('wizard-cmd').textContent = res.command;
+      $('wizard-note').textContent = res.note;
+    } catch (e) {
+      toast(e.message);
+    }
+  }
+
+  async function loadAllowlist() {
+    try {
+      const data = await api('/api/v1/allowlist' + siteQuery());
+      const tbody = $('allow-tbody');
+      while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
+      const statics = data.static || [];
+      const dynamics = data.dynamic || [];
+      if (statics.length === 0 && dynamics.length === 0) {
+        const tr = document.createElement('tr');
+        const td = mkCell(t('allow_empty'), 'empty-cell');
+        td.colSpan = 4;
+        tr.appendChild(td);
+        tbody.appendChild(tr);
+        return;
+      }
+      statics.forEach((cidr) => {
+        const tr = document.createElement('tr');
+        tr.append(mkCell(cidr, 'mono'), mkCell(t('allow_static')), mkCell(t('allow_permanent')), mkCell('', 'col-right'));
+        tbody.appendChild(tr);
+      });
+      dynamics.forEach((e) => {
+        const tr = document.createElement('tr');
+        tr.append(mkCell(e.cidr, 'mono'), mkCell(e.reason || 'SOC Allowlist'), mkCell(new Date(e.until).toLocaleString(), 'mono'));
+        const td = document.createElement('td');
+        td.className = 'col-right';
+        const btn = document.createElement('button');
+        btn.type = 'button'; btn.className = 'btn btn-sm btn-outline'; btn.textContent = '×';
+        btn.addEventListener('click', async () => {
+          try {
+            const siteParam = state.site ? '&site=' + encodeURIComponent(state.site) : '';
+            await api('/api/v1/allowlist?cidr=' + encodeURIComponent(e.cidr) + siteParam, { method: 'DELETE' });
+            toast('Removed ' + e.cidr);
+            loadAllowlist();
+          } catch (err) {
+            toast('Allowlist error: ' + err.message);
+          }
+        });
+        td.appendChild(btn);
+        tr.appendChild(td);
+        tbody.appendChild(tr);
+      });
+    } catch (_) {}
+  }
+
+  function syncPolicyForm() {
+    if (!state.summary) return;
+    const psel = $('pol-profile');
+    if (psel && state.summary.profile && Array.from(psel.options).some((o) => o.value === state.summary.profile)) {
+      psel.value = state.summary.profile;
+    }
+    const esel = $('pol-enforce');
+    if (esel && state.summary.enforce && Array.from(esel.options).some((o) => o.value === state.summary.enforce)) {
+      esel.value = state.summary.enforce;
+    }
+  }
+
+  // ==================== 3-AXIS SITE POLICY MANAGER & DRY-RUN SIMULATOR ====================
+  function setSPError(msg) {
+    const box = $('sp-error');
+    if (!box) return;
+    if (!msg) { box.textContent = ''; box.classList.add('hidden'); return; }
+    box.textContent = msg;
+    box.classList.remove('hidden');
+  }
+
+  function populateProfilesCatalogSelects() {
+    const cat = state.profilesCatalog;
+    if (!cat) return;
+    const fill = (selId, items, fmt) => {
+      const sel = $(selId);
+      if (!sel) return;
+      const prev = sel.value;
+      while (sel.firstChild) sel.removeChild(sel.firstChild);
+      (items || []).forEach((it) => {
+        const opt = document.createElement('option');
+        opt.value = it.name;
+        opt.textContent = fmt(it);
+        sel.appendChild(opt);
+      });
+      if (prev && Array.from(sel.options).some((o) => o.value === prev)) sel.value = prev;
+    };
+    fill('sp-profile', cat.posture, (it) => it.name);
+    fill('sp-stack', cat.stack, (it) => it.name + (it.title ? ' — ' + it.title : ''));
+    fill('sp-upstream', cat.upstream, (it) => it.name + (it.title ? ' — ' + it.title : ''));
+  }
+
+  function renderSitePolicySummary() {
+    const box = $('sp-profile-summary');
+    if (!box || !state.profilesCatalog) return;
+    const stackName = $('sp-stack') ? $('sp-stack').value : 'generic';
+    const upName = $('sp-upstream') ? $('sp-upstream').value : 'direct';
+    const sp = (state.profilesCatalog.stack || []).find((x) => x.name === stackName);
+    const up = (state.profilesCatalog.upstream || []).find((x) => x.name === upName);
+    const parts = [];
+    if (sp) parts.push('Stack [' + sp.name + ']: ' + (sp.description || ''));
+    if (up) parts.push('Upstream [' + up.name + ']: ' + (up.description || ''));
+    box.textContent = parts.join(' | ');
+  }
+
+  function renderSPExtraChips() {
+    const wrap = $('sp-extra-list');
+    if (!wrap) return;
+    while (wrap.firstChild) wrap.removeChild(wrap.firstChild);
+    const entries = Object.entries(state.spExtra || {});
+    if (entries.length === 0) {
+      const span = document.createElement('span');
+      span.className = 'panel-caption';
+      span.textContent = t('sp_chips_empty');
+      wrap.appendChild(span);
+      return;
+    }
+    entries.sort((a, b) => a[0].localeCompare(b[0])).forEach(([p, sc]) => {
+      const chip = document.createElement('span');
+      chip.className = 'sp-chip';
+      const lbl = document.createElement('span');
+      lbl.textContent = p + ' (+' + sc + ')';
+      const rm = document.createElement('button');
+      rm.type = 'button'; rm.className = 'sp-chip-rm'; rm.textContent = '×';
+      rm.addEventListener('click', () => {
+        delete state.spExtra[p];
+        renderSPExtraChips();
+      });
+      chip.append(lbl, rm);
+      wrap.appendChild(chip);
+    });
+  }
+
+  function renderSPExcludeChips() {
+    const wrap = $('sp-excl-list');
+    if (!wrap) return;
+    while (wrap.firstChild) wrap.removeChild(wrap.firstChild);
+    const list = state.spExclude || [];
+    if (list.length === 0) {
+      const span = document.createElement('span');
+      span.className = 'panel-caption';
+      span.textContent = t('sp_chips_empty');
+      wrap.appendChild(span);
+      return;
+    }
+    list.forEach((p, idx) => {
+      const chip = document.createElement('span');
+      chip.className = 'sp-chip';
+      const lbl = document.createElement('span');
+      lbl.textContent = p;
+      const rm = document.createElement('button');
+      rm.type = 'button'; rm.className = 'sp-chip-rm'; rm.textContent = '×';
+      rm.addEventListener('click', () => {
+        state.spExclude.splice(idx, 1);
+        renderSPExcludeChips();
+      });
+      chip.append(lbl, rm);
+      wrap.appendChild(chip);
+    });
+  }
+
+  function renderSPRoutesTable() {
+    const tbody = $('sp-routes-tbody');
+    if (!tbody) return;
+    while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
+    const list = state.spRoutes || [];
+    if (list.length === 0) {
+      const tr = document.createElement('tr');
+      const td = mkCell(t('sp_routes_empty'), 'empty-cell');
+      td.colSpan = 5;
+      tr.appendChild(td);
+      tbody.appendChild(tr);
+      return;
+    }
+    list.forEach((rr, idx) => {
+      const tr = document.createElement('tr');
+      const flags = [];
+      if (rr.skip_detect) flags.push('skip_detect');
+      if (rr.skip_bait) flags.push('skip_bait');
+      if (rr.skip_body_inspect) flags.push('skip_body');
+      if (rr.skip_rate_limit) flags.push('skip_ratelimit');
+      if (rr.skip_payload_classes && rr.skip_payload_classes.length) {
+        flags.push('skip:' + rr.skip_payload_classes.join(','));
+      }
+      const actTd = document.createElement('td');
+      actTd.className = 'col-right';
+      const rm = document.createElement('button');
+      rm.type = 'button'; rm.className = 'btn btn-sm btn-outline'; rm.textContent = '×';
+      rm.addEventListener('click', () => {
+        state.spRoutes.splice(idx, 1);
+        renderSPRoutesTable();
+      });
+      actTd.appendChild(rm);
+      tr.append(
+        mkCell(rr.prefix || '', 'mono'),
+        mkCell((rr.methods && rr.methods.length) ? rr.methods.join(', ') : '*', 'mono'),
+        mkCell(rr.action || 'monitor', 'mono'),
+        mkCell(flags.join(' · ') || '-', 'mono'),
+        actTd
+      );
+      tbody.appendChild(tr);
+    });
+  }
+
+  function buildSitePolicyPayload() {
+    return {
+      profile: $('sp-profile') ? $('sp-profile').value : 'balanced',
+      stack_profile: $('sp-stack') ? $('sp-stack').value : 'generic',
+      upstream_profile: $('sp-upstream') ? $('sp-upstream').value : 'direct',
+      decoy_mode: $('sp-decoy-mode') ? $('sp-decoy-mode').value : 'intercept',
+      waf_safe_decoy: $('sp-waf-safe') ? $('sp-waf-safe').checked : false,
+      case_insensitive_path: $('sp-case-insensitive') ? $('sp-case-insensitive').checked : false,
+      trust_origin_pull_tls: $('sp-trust-tls') ? $('sp-trust-tls').checked : false,
+      bypass_healthchecks: $('sp-bypass-hc') ? $('sp-bypass-hc').checked : false,
+      extra_decoy_paths: Object.assign({}, state.spExtra || {}),
+      exclude_decoy_paths: (state.spExclude || []).slice(),
+      safe_routes: (state.spRoutes || []).map((r) => Object.assign({}, r)),
+    };
+  }
+
+  async function loadProfilesCatalog() {
+    try {
+      state.profilesCatalog = await api('/api/v1/profiles');
+      populateProfilesCatalogSelects();
+      renderSitePolicySummary();
+    } catch (_) {}
+  }
+
+  async function loadSitePolicy() {
+    if (!$('site-policy-panel')) return;
+    if (!state.profilesCatalog) await loadProfilesCatalog();
+    try {
+      const data = await api('/api/v1/policy/site' + siteQuery());
+      if ($('sp-site-badge')) $('sp-site-badge').textContent = data.site || state.site || 'default';
+      if ($('sp-profile') && data.profile) $('sp-profile').value = data.profile;
+      if ($('sp-stack')) $('sp-stack').value = data.stack_profile || 'generic';
+      if ($('sp-upstream')) $('sp-upstream').value = data.upstream_profile || 'direct';
+      if ($('sp-decoy-mode')) $('sp-decoy-mode').value = data.decoy_mode || 'intercept';
+      if ($('sp-waf-safe')) $('sp-waf-safe').checked = Boolean(data.waf_safe_decoy);
+      if ($('sp-case-insensitive')) $('sp-case-insensitive').checked = Boolean(data.case_insensitive_path);
+      if ($('sp-trust-tls')) $('sp-trust-tls').checked = Boolean(data.trust_origin_pull_tls);
+      if ($('sp-bypass-hc')) $('sp-bypass-hc').checked = Boolean(data.bypass_healthchecks);
+
+      const ov = data.override || {};
+      state.spExtra = Object.assign({}, ov.extra_decoy_paths || data.extra_decoy_paths || {});
+      state.spExclude = Array.isArray(ov.exclude_decoy_paths) ? ov.exclude_decoy_paths.slice()
+        : (Array.isArray(data.exclude_decoy_paths) ? data.exclude_decoy_paths.slice() : []);
+      state.spRoutes = Array.isArray(ov.safe_routes) ? ov.safe_routes.slice() : [];
+      renderSPExtraChips();
+      renderSPExcludeChips();
+      renderSPRoutesTable();
+      renderSitePolicySummary();
+      setSPError('');
+    } catch (err) {
+      setSPError(err.message);
+    }
+  }
+
+  // AI Prompt Shield CRUD + Preview helpers (hoisted to top-level IIFE scope — P1-01)
+  function setPSError(msg) {
+    const box = $('ps-error');
+    if (!box) return;
+    if (!msg) { box.textContent = ''; box.classList.add('hidden'); return; }
+    box.textContent = msg;
+    box.classList.remove('hidden');
+  }
+
+  function resetPSForm() {
+    psEditingID = '';
+    if ($('ps-form-title')) $('ps-form-title').textContent = t('ps_form_add');
+    if ($('ps-r-id')) { $('ps-r-id').value = ''; $('ps-r-id').disabled = false; }
+    if ($('ps-r-name')) $('ps-r-name').value = '';
+    if ($('ps-r-cat')) $('ps-r-cat').value = 'custom';
+    if ($('ps-r-locale')) $('ps-r-locale').value = '';
+    if ($('ps-r-minlevel')) $('ps-r-minlevel').value = 'deceive';
+    if ($('ps-r-weight')) $('ps-r-weight').value = '60';
+    if ($('ps-r-tpl')) $('ps-r-tpl').value = '';
+    if ($('ps-r-enabled')) $('ps-r-enabled').checked = true;
+    document.querySelectorAll('#ps-r-targets input[name="ps_target"]').forEach((cb) => {
+      cb.checked = cb.value === 'html';
+    });
+    if ($('ps-btn-cancel-edit')) $('ps-btn-cancel-edit').classList.add('hidden');
+  }
+
+  function fillPSForm(rule) {
+    psEditingID = rule.id;
+    $('ps-form-title').textContent = t('ps_form_edit') + ': ' + rule.id;
+    $('ps-r-id').value = rule.id;
+    $('ps-r-id').disabled = true;
+    $('ps-r-name').value = rule.name || '';
+    $('ps-r-cat').value = rule.category || 'custom';
+    $('ps-r-locale').value = rule.locale || '';
+    $('ps-r-minlevel').value = rule.min_level || 'deceive';
+    $('ps-r-weight').value = String(rule.weight ?? 60);
+    $('ps-r-tpl').value = rule.template || '';
+    $('ps-r-enabled').checked = Boolean(rule.enabled);
+    const tgts = rule.targets || [];
+    document.querySelectorAll('#ps-r-targets input[name="ps_target"]').forEach((cb) => {
+      cb.checked = tgts.includes(cb.value);
+    });
+    $('ps-btn-cancel-edit').classList.remove('hidden');
+  }
+
+  function buildDraftPromptShield() {
+    const baseRules = (psState && Array.isArray(psState.rules)) ? psState.rules.map((r) => Object.assign({}, r)) : [];
+    const draftID = $('ps-r-id') ? $('ps-r-id').value.trim() : '';
+    const draftTpl = $('ps-r-tpl') ? $('ps-r-tpl').value : '';
+    if (draftID && draftTpl.trim()) {
+      const tgts = [];
+      document.querySelectorAll('#ps-r-targets input[name="ps_target"]:checked').forEach((cb) => tgts.push(cb.value));
+      const draftRule = {
+        id: draftID,
+        name: ($('ps-r-name') && $('ps-r-name').value.trim()) || draftID,
+        category: ($('ps-r-cat') && $('ps-r-cat').value) || 'custom',
+        locale: ($('ps-r-locale') && $('ps-r-locale').value) || '',
+        min_level: ($('ps-r-minlevel') && $('ps-r-minlevel').value) || 'deceive',
+        weight: Number($('ps-r-weight') && $('ps-r-weight').value) || 0,
+        targets: tgts.length ? tgts : ['html'],
+        template: draftTpl,
+        enabled: $('ps-r-enabled') ? $('ps-r-enabled').checked : true,
+      };
+      const idx = baseRules.findIndex((r) => r.id === (psEditingID || draftID));
+      if (idx >= 0) {
+        baseRules[idx] = draftRule;
+      } else {
+        baseRules.push(draftRule);
+      }
+    }
+    return {
+      enabled: $('ps-enabled') ? $('ps-enabled').checked : Boolean(psState && psState.enabled),
+      rotate_by_req: $('ps-rotate') ? $('ps-rotate').checked : Boolean(psState && psState.rotate_by_req),
+      max_rules_per_req: Number($('ps-max-rules') && $('ps-max-rules').value) || (psState && psState.max_rules_per_req) || 3,
+      rules: baseRules,
+      initialized: true,
+    };
+  }
+
+  async function loadPromptShield() {
+    if (!$('ps-panel')) return;
+    try {
+      const data = await api('/api/v1/prompt-shield' + siteQuery());
+      const ps = data.prompt_shield || {};
+      psState = ps;
+      $('ps-enabled').checked = Boolean(ps.enabled);
+      $('ps-rotate').checked = Boolean(ps.rotate_by_req);
+      $('ps-max-rules').value = String(ps.max_rules_per_req || 3);
+
+      const chips = $('ps-placeholder-chips');
+      if (chips && chips.childElementCount === 0) {
+        (data.placeholders || []).forEach((ph) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'ps-chip';
+          b.textContent = ph;
+          b.addEventListener('click', () => {
+            const ta = $('ps-r-tpl');
+            const start = ta.selectionStart ?? ta.value.length;
+            const end = ta.selectionEnd ?? ta.value.length;
+            ta.value = ta.value.slice(0, start) + ph + ta.value.slice(end);
+            ta.focus();
+          });
+          chips.appendChild(b);
+        });
+      }
+
+      const tbody = $('ps-rules-tbody');
+      while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
+      (ps.rules || []).forEach((r) => {
+        const tr = document.createElement('tr');
+        const stTd = document.createElement('td');
+        const toggleBtn = document.createElement('button');
+        toggleBtn.type = 'button';
+        toggleBtn.className = 'btn btn-sm ' + (r.enabled ? 'btn-tinted' : 'btn-outline');
+        toggleBtn.textContent = r.enabled ? 'ON' : 'OFF';
+        toggleBtn.addEventListener('click', async () => {
+          try {
+            setPSError('');
+            const upd = Object.assign({}, r, { enabled: !r.enabled });
+            await api('/api/v1/prompt-shield/rules/' + encodeURIComponent(r.id) + siteQuery(), { method: 'PUT', body: upd });
+            loadPromptShield();
+          } catch (err) { setPSError(err.message); }
+        });
+        stTd.appendChild(toggleBtn);
+
+        const idTd = document.createElement('td');
+        const idStrong = document.createElement('div');
+        idStrong.className = 'mono';
+        idStrong.textContent = r.id;
+        const nameDiv = document.createElement('div');
+        nameDiv.textContent = r.name || '';
+        idTd.append(idStrong, nameDiv);
+
+        const actTd = document.createElement('td');
+        actTd.className = 'col-right row-actions';
+        const editBtn = document.createElement('button');
+        editBtn.type = 'button'; editBtn.className = 'btn btn-sm btn-outline'; editBtn.textContent = t('btn_edit');
+        editBtn.addEventListener('click', () => fillPSForm(r));
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button'; delBtn.className = 'btn btn-sm btn-outline'; delBtn.textContent = '×';
+        delBtn.addEventListener('click', async () => {
+          try {
+            setPSError('');
+            await api('/api/v1/prompt-shield/rules/' + encodeURIComponent(r.id) + siteQuery(), { method: 'DELETE' });
+            if (psEditingID === r.id) resetPSForm();
+            toast('Deleted rule ' + r.id);
+            loadPromptShield();
+          } catch (err) { setPSError(err.message); }
+        });
+        actTd.append(editBtn, delBtn);
+
+        tr.append(
+          stTd,
+          idTd,
+          mkCell(r.category, 'mono'),
+          mkCell((r.targets || []).join(', '), 'mono'),
+          mkCell((r.min_level || 'deceive') + (r.locale ? ' / ' + r.locale : ''), 'mono'),
+          mkCell(String(r.weight ?? 0), 'mono'),
+          actTd
+        );
+        tbody.appendChild(tr);
+      });
+    } catch (_) {}
+  }
+
+  function sinkStateClass(st) {
+    switch (st) {
+      case 'online':
+      case 'idle':
+        return 'badge badge-ok';
+      case 'spooling':
+        return 'badge badge-amber';
+      case 'degraded':
+        return 'badge badge-crimson';
+      default:
+        return 'badge badge-neutral';
+    }
+  }
+
+  async function loadSIEMStatus() {
+    try {
+      const data = await api('/api/hub/siem/status');
+      const st = (data && data.storage) || {};
+      const sinks = (data && data.sinks) || [];
+
+      $('st-hot-val').textContent = fmtBytes(st.hot_bytes);
+      $('st-hot-sub').textContent = fmtNum(st.hot_files || 0) + ' file(s) · ' + (st.dir || 'memory');
+
+      $('st-warm-val').textContent = fmtBytes(st.warm_bytes);
+      $('st-warm-sub').textContent = fmtNum(st.warm_files || 0) + ' file(s) · ' + (st.compress_gzip ? 'Gzip + SHA-256' : 'Plain JSONL');
+
+      $('st-spool-val').textContent = fmtBytes(st.spool_bytes);
+      $('st-spool-sub').textContent = fmtNum(st.evicted_files || 0) + ' evicted · ' + fmtNum(st.compressed_files || 0) + ' rotated';
+
+      const pct = Math.max(0, Math.min(100, Number(st.usage_pct || 0)));
+      const maxGB = ((st.max_disk_bytes || 0) / (1024 * 1024 * 1024)).toFixed(0);
+      $('st-quota-val').textContent = pct + '% · ' + maxGB + ' GB';
+      const bar = $('siem-disk-progress');
+      bar.value = pct;
+      bar.classList.toggle('warn', pct >= 80 && pct < 95);
+      bar.classList.toggle('crit', pct >= 95);
+      const coldMode = st.s3_enabled ? 'S3 WORM' : (st.archive_dir ? 'ArchiveDir' : 'Local');
+      $('st-quota-sub').textContent = (st.retain_days || 90) + 'd retain · ' + coldMode;
+
+      const tbody = $('siem-sinks-tbody');
+      while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
+      if (sinks.length === 0) {
+        const tr = document.createElement('tr');
+        const td = mkCell(t('sinks_empty'), 'empty-cell');
+        td.colSpan = 8;
+        tr.appendChild(td);
+        tbody.appendChild(tr);
+        return;
+      }
+
+      sinks.forEach((s) => {
+        const tr = document.createElement('tr');
+        const tdID = document.createElement('td');
+        const idMain = document.createElement('div');
+        idMain.className = 'mono';
+        idMain.textContent = s.id;
+        const dest = document.createElement('span');
+        dest.className = 'sink-dest mono';
+        const targetDest = s.endpoint || s.path || '';
+        dest.textContent = targetDest;
+        dest.title = targetDest;
+        tdID.append(idMain, dest);
+
+        tr.append(
+          tdID,
+          mkCell((s.type || '') + ' / ' + (s.format || ''), 'mono'),
+          mkCell((s.streams || []).join(', ') + (s.min_severity ? ' (>=' + s.min_severity + ')' : ''), 'mono')
+        );
+        const stTd = document.createElement('td');
+        const badge = document.createElement('span');
+        badge.className = sinkStateClass(s.state);
+        badge.textContent = s.state || 'idle';
+        if (s.last_error) badge.title = s.last_error;
+        stTd.appendChild(badge);
+        tr.appendChild(stTd);
+
+        tr.append(
+          mkCell(fmtNum(s.sent || 0), 'mono'),
+          mkCell(fmtNum(s.failed || 0) + ' / ' + fmtNum(s.dlq_count || 0), 'mono'),
+          mkCell((Number(s.spool_bytes || 0) / 1024).toFixed(1) + ' KB', 'mono')
+        );
+
+        const actTd = document.createElement('td');
+        actTd.className = 'col-right';
+        const wrap = document.createElement('div');
+        wrap.className = 'sink-actions';
+
+        const btnTog = document.createElement('button');
+        btnTog.type = 'button';
+        btnTog.className = 'btn btn-sm btn-outline';
+        btnTog.textContent = s.enabled ? t('btn_disable') : t('btn_enable');
+        btnTog.addEventListener('click', () => toggleSIEMSink(s.id, !s.enabled));
+
+        const btnT = document.createElement('button');
+        btnT.type = 'button'; btnT.className = 'btn btn-sm btn-outline'; btnT.textContent = 'Test';
+        btnT.addEventListener('click', () => runSIEMTest(s.id));
+
+        const btnR = document.createElement('button');
+        btnR.type = 'button'; btnR.className = 'btn btn-sm btn-outline'; btnR.textContent = 'Replay';
+        btnR.addEventListener('click', () => runSIEMReplay(s.id));
+
+        const btnDel = document.createElement('button');
+        btnDel.type = 'button';
+        btnDel.className = 'btn btn-sm btn-danger-soft';
+        btnDel.textContent = t('btn_delete');
+        btnDel.addEventListener('click', () => removeSIEMSink(s.id));
+
+        wrap.append(btnTog, btnT, btnR, btnDel);
+        actTd.appendChild(wrap);
+        tr.appendChild(actTd);
+
+        tbody.appendChild(tr);
+      });
+    } catch (e) {
+      if (e.message !== 'unauthorized') console.warn('siem status:', e);
+    }
+  }
+
+  async function toggleSIEMSink(sinkId, nextEnabled) {
+    try {
+      await api('/api/hub/siem/sinks', { method: 'PATCH', body: { id: sinkId, enabled: nextEnabled } });
+      toast(sinkId + (nextEnabled ? ' enabled' : ' paused'));
+      loadSIEMStatus();
+      loadAudit();
+    } catch (err) {
+      toast('SIEM toggle error: ' + err.message);
+    }
+  }
+
+  async function removeSIEMSink(sinkId) {
+    try {
+      await api('/api/hub/siem/sinks?id=' + encodeURIComponent(sinkId), { method: 'DELETE' });
+      toast('Removed SIEM sink ' + sinkId);
+      loadSIEMStatus();
+      loadAudit();
+    } catch (err) {
+      toast('SIEM delete error: ' + err.message);
+    }
+  }
+
+  async function runSIEMTest(sinkId) {
+    try {
+      const res = await api('/api/hub/siem/test', { method: 'POST', body: { sink_id: sinkId || '' } });
+      $('siem-test-result').textContent = 'SIEM Sink Test (' + (sinkId || 'all') + '): ' +
+        res.ok + '/' + res.tested + ' OK — ' + JSON.stringify(res.results || []);
+      $('siem-test-result').classList.remove('hidden');
+      toast('SIEM test: ' + res.ok + '/' + res.tested + ' OK');
+      loadSIEMStatus();
+      loadAudit();
+    } catch (err) {
+      $('siem-test-result').textContent = 'SIEM Sink Test Error: ' + err.message;
+      $('siem-test-result').classList.remove('hidden');
+      toast(err.message);
+    }
+  }
+
+  async function runSIEMReplay(sinkId) {
+    try {
+      const res = await api('/api/hub/siem/replay', { method: 'POST', body: { sink_id: sinkId || '' } });
+      $('siem-test-result').textContent = 'DLQ Replay (' + (sinkId || 'all') + '): ' + (res.replayed || 0) + ' record(s) requeued.';
+      $('siem-test-result').classList.remove('hidden');
+      toast('Replayed ' + (res.replayed || 0) + ' DLQ record(s)');
+      loadSIEMStatus();
+      loadAudit();
+    } catch (err) {
+      $('siem-test-result').textContent = 'DLQ Replay Error: ' + err.message;
+      $('siem-test-result').classList.remove('hidden');
+      toast(err.message);
+    }
+  }
+
+  function renderQuietButton() {
+    const btn = $('btn-quiet-shield');
+    const lbl = $('quiet-label');
+    if (!btn) return;
+    const on = Boolean(state.quietMode);
+    btn.classList.toggle('active', on);
+    if (lbl) lbl.textContent = on ? t('btn_quiet_on') : t('btn_quiet_off');
+  }
+
+  function renderLicenseBanner(st) {
+    const banner = $('license-banner');
+    const txt = $('license-banner-text');
+    const dot = $('lic-banner-dot');
+    if (!banner || !txt || !st) return;
+    if ((state.meta && state.meta.edition_build === 'community') || st.edition === 'community') {
+      banner.classList.add('hidden');
+      return;
+    }
+    if (!st.deception_active) {
+      banner.classList.remove('hidden');
+      banner.classList.add('expired');
+      if (dot) dot.className = 's-dot dot-crit';
+      txt.textContent = 'MISOFT MAZETRIX — ' + (st.state || 'EXPIRED').toUpperCase() +
+        ' · Graceful Fail-Open active (website unaffected; deception & SIEM paused). ' + (st.reason || '');
+      return;
+    }
+    if (st.eval_build || st.edition === 'eval' || st.state === 'grace') {
+      banner.classList.remove('hidden');
+      banner.classList.remove('expired');
+      if (dot) dot.className = 's-dot dot-warn';
+      const days = Number(st.days_remaining || 0).toFixed(1);
+      txt.textContent = 'Evaluation License · ' + (st.customer_name || st.customer_id || 'PoC') +
+        ' · ' + days + 'd remaining · Watermark: ' + (st.watermark_id || 'EVAL');
+      return;
+    }
+    banner.classList.add('hidden');
+  }
+
+  async function loadLicense() {
+    if (state.meta && state.meta.edition_build === 'community') return;
+    try {
+      const data = await api('/api/v1/license');
+      const st = (data && data.status) || {};
+      state.license = st;
+      state.hostRequest = (data && data.host_request) || '';
+      renderLicenseBanner(st);
+
+      const pill = $('lic-state-pill');
+      if (pill) {
+        pill.textContent = (st.state || 'unknown').toUpperCase();
+        pill.className = st.deception_active
+          ? (st.state === 'grace' ? 'badge badge-amber' : 'badge badge-ok')
+          : 'badge badge-crimson';
+      }
+      if ($('lic-edition-val')) $('lic-edition-val').textContent = (st.edition || 'enterprise') + (st.eval_build ? ' (eval)' : '');
+      if ($('lic-customer-sub')) $('lic-customer-sub').textContent = st.customer_name || st.customer_id || t('lic_perpetual');
+      if ($('lic-expiry-val')) {
+        $('lic-expiry-val').textContent = st.expires_at ? new Date(st.expires_at).toLocaleDateString() : t('lic_perpetual');
+      }
+      if ($('lic-expiry-sub')) {
+        $('lic-expiry-sub').textContent = st.expires_at
+          ? Number(st.days_remaining || 0).toFixed(1) + ' ' + t('lic_days_left') + ' ' + (st.grace_hours || 0) + 'h'
+          : (st.reason || t('lic_active_desc'));
+      }
+      if ($('lic-wm-val')) $('lic-wm-val').textContent = st.watermark_id || st.license_id || '—';
+      if ($('lic-scope-sub')) {
+        $('lic-scope-sub').textContent = 'sites<=' + (st.max_sites || '∞') + ' · sensors<=' + (st.max_sensors || '∞') + ' · sinks<=' + (st.max_siem_sinks || '∞');
+      }
+      if ($('lic-hostreq-val')) {
+        $('lic-hostreq-val').textContent = state.hostRequest ? state.hostRequest.slice(0, 34) + '…' : '—';
+      }
+    } catch (_) {}
+  }
+
+  async function loadAudit() {
+    try {
+      let list = [];
+      if (state.meta && state.meta.hub_enabled) {
+        try {
+          const hubAudit = await api('/api/hub/audit?limit=200');
+          list = (hubAudit && Array.isArray(hubAudit.entries)) ? hubAudit.entries.slice().reverse() : [];
+        } catch (_) {
+          list = (await api('/api/v1/audit')) || [];
+        }
+      } else {
+        list = (await api('/api/v1/audit')) || [];
+      }
+      const tbody = $('audit-tbody');
+      while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
+      if (list.length === 0) {
+        const tr = document.createElement('tr');
+        const td = mkCell(t('audit_empty'), 'empty-cell');
+        td.colSpan = 6;
+        tr.appendChild(td);
+        tbody.appendChild(tr);
+        return;
+      }
+      list.forEach((a) => {
+        const tr = document.createElement('tr');
+        tr.append(
+          mkCell(new Date(a.time).toLocaleString(), 'mono'),
+          mkCell(a.actor),
+          mkCell(a.role, 'mono'),
+          mkCell(a.action, 'mono'),
+          mkCell(a.target, 'mono'),
+          mkCell((a.hash || '').slice(0, 14) + '…', 'mono')
+        );
+        tbody.appendChild(tr);
+      });
+    } catch (_) {}
+  }
+
+  async function loadPlacements() {
+    try {
+      const list = await api('/api/placements');
+      const tbody = $('placements-tbody');
+      while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
+      if (!list || list.length === 0) {
+        const tr = document.createElement('tr');
+        const td = mkCell(t('empty_placements'), 'empty-cell');
+        td.colSpan = 5;
+        tr.appendChild(td);
+        tbody.appendChild(tr);
+        return;
+      }
+      list.forEach((p) => {
+        const tr = document.createElement('tr');
+        const actTd = document.createElement('td');
+        actTd.className = 'col-right';
+        const dl = document.createElement('a');
+        dl.className = 'btn btn-sm btn-tinted';
+        dl.href = withBase('/api/v1/bait/download?id=' + encodeURIComponent(p.id));
+        dl.textContent = t('btn_download_zip');
+        actTd.appendChild(dl);
+        tr.append(
+          mkCell(p.id, 'mono'),
+          mkCell(p.label),
+          mkCell((p.files || []).join(', '), 'mono'),
+          mkCell(new Date(p.created).toLocaleString(), 'mono'),
+          actTd
+        );
+        tbody.appendChild(tr);
+      });
+    } catch (_) {}
+  }
+
+  async function bootAuthenticated() {
+    const [me, meta] = await Promise.all([api('/api/v1/auth/me'), api('/api/v1/meta')]);
+    state.user = me;
+    state.csrf = me.csrf_token || '';
+    state.meta = meta;
+    state.quietMode = Boolean(meta.quiet_mode);
+    renderQuietButton();
+    if (meta.license) renderLicenseBanner(meta.license);
+
+    const psel = $('pol-profile');
+    while (psel.firstChild) psel.removeChild(psel.firstChild);
+    (meta.profile_names || []).forEach((n) => {
+      const opt = document.createElement('option');
+      opt.value = n;
+      opt.textContent = n + ' — ' + ((meta.profiles && meta.profiles[n]) || '');
+      psel.appendChild(opt);
+    });
+    $('compliance-info').textContent = 'Law 91/2025/QH15 Retention: ' + meta.retain_days + ' days · IP Anonymize Mode: ' + meta.anonymize + ' · ' + meta.copyright;
+    if (meta.version) {
+      const prodLabel = meta.product || 'Mazetrix';
+      if ($('footer-product-version')) {
+        $('footer-product-version').textContent = prodLabel + ' v' + meta.version + (meta.footer ? ' · ' + meta.footer : '');
+      }
+      if ($('login-footer-version')) {
+        $('login-footer-version').textContent = prodLabel + ' v' + meta.version + ' · ' + (meta.copyright || '');
+      }
+    }
+    if (meta.edition_build === 'community') {
+      if ($('nav-tab-license')) $('nav-tab-license').classList.add('hidden');
+      if ($('license-banner')) $('license-banner').classList.add('hidden');
+    }
+
+    showApp();
+    await Promise.all([refreshAll(), loadProfilesCatalog()]);
+    syncPolicyForm();
+    startSSE();
+    if (state.pollTimer) clearInterval(state.pollTimer);
+    state.pollTimer = setInterval(() => { if (state.live) refreshAll(); }, 5000);
+  }
+
+  function wireEvents() {
+    $('tab-token').addEventListener('click', () => {
+      $('tab-token').classList.add('active'); $('tab-rbac').classList.remove('active');
+      $('field-token').classList.remove('hidden'); $('field-rbac').classList.add('hidden');
+      $('in-token').required = true;
+    });
+    $('tab-rbac').addEventListener('click', () => {
+      $('tab-rbac').classList.add('active'); $('tab-token').classList.remove('active');
+      $('field-rbac').classList.remove('hidden'); $('field-token').classList.add('hidden');
+      $('in-token').required = false;
+    });
+
+    $('login-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      $('login-error').classList.add('hidden');
+      const isToken = $('tab-token').classList.contains('active');
+      const payload = isToken
+        ? { token: $('in-token').value.trim() }
+        : { username: $('in-user').value.trim(), password: $('in-pass').value, totp: $('in-totp').value.trim() };
+      try {
+        const res = await fetch(withBase('/api/v1/auth/login'), {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload), credentials: 'same-origin',
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || data.error || 'Authentication failed');
+        state.csrf = data.csrf_token || '';
+        $('in-token').value = ''; $('in-pass').value = '';
+        await bootAuthenticated();
+      } catch (err) {
+        $('login-error').textContent = err.message;
+        $('login-error').classList.remove('hidden');
+      }
+    });
+
+    $('btn-logout').addEventListener('click', async () => {
+      try { await api('/api/v1/auth/logout', { method: 'POST' }); } catch (_) {}
+      showLogin();
+    });
+
+    $('btn-theme').addEventListener('click', () => {
+      state.theme = state.theme === 'dark' ? 'light' : 'dark';
+      applyTheme();
+    });
+
+    $('btn-lang').addEventListener('click', () => {
+      state.lang = state.lang === 'vi' ? 'en' : 'vi';
+      applyI18n();
+      renderKPIs(); renderAlerts(); renderSessions(); renderRing2And3(); renderSites();
+      if (state.view === 'reports') loadSIEMStatus();
+      if (state.view === 'policies') { loadSitePolicy(); loadAllowlist(); loadPromptShield(); }
+      if (state.view === 'license') loadLicense();
+      if (state.view === 'audit') loadAudit();
+      if (state.view === 'bait') loadPlacements();
+    });
+
+    $('btn-quiet-shield').addEventListener('click', async () => {
+      const next = !state.quietMode;
+      try {
+        const res = await api('/api/v1/policy/quiet-mode', {
+          method: 'POST', body: { quiet_mode: next, reason: 'console_1click_toggle' },
+        });
+        state.quietMode = Boolean(res.quiet_mode);
+        renderQuietButton();
+        toast(state.quietMode ? 'Ring 1 Quiet Shield ENGAGED (baits muted, fast cool-down)' : 'Ring 1 Quiet Shield disabled (normal deception)');
+      } catch (err) {
+        toast('Quiet Shield error: ' + err.message);
+      }
+    });
+
+    $('btn-goto-license').addEventListener('click', () => switchView('license', 'governance'));
+
+    $('btn-copy-hostreq').addEventListener('click', async () => {
+      if (!state.hostRequest) return;
+      try { await navigator.clipboard.writeText(state.hostRequest); toast('Copied MZREQ2 Host ID'); } catch (_) {}
+    });
+
+    $('license-install-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const raw = $('lic-input').value.trim();
+      if (!raw) return;
+      try {
+        const res = await api('/api/v1/license/install', { method: 'POST', body: { license: raw } });
+        $('lic-input').value = '';
+        $('lic-install-msg').textContent = 'Activated: ' + ((res.status && res.status.license_id) || 'OK');
+        toast('License activated without restart');
+        loadLicense();
+      } catch (err) {
+        $('lic-install-msg').textContent = 'Error: ' + err.message;
+        toast(err.message);
+      }
+    });
+
+    $('btn-live').addEventListener('click', () => {
+      state.live = !state.live;
+      $('btn-live').classList.toggle('paused', !state.live);
+      $('live-label').textContent = state.live ? t('live_on') : t('live_paused');
+      if (state.live) { startSSE(); refreshAll(); } else if (state.sse) { state.sse.close(); state.sse = null; }
+    });
+
+    $('site-select').addEventListener('change', async (e) => {
+      state.site = e.target.value;
+      resetPSForm();
+      await refreshAll();
+      syncPolicyForm();
+      if (state.view === 'policies') {
+        loadSitePolicy();
+        loadAllowlist();
+        loadPromptShield();
+      }
+      if (state.live) startSSE();
+    });
+
+    // Brand Home Link
+    $('brand-home').addEventListener('click', (e) => {
+      e.preventDefault();
+      switchView('command', 'overview');
+    });
+
+    // 5 Macro Domain Tabs
+    document.querySelectorAll('#domain-nav .domain-tab').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        switchView(btn.dataset.defaultView, btn.dataset.domain);
+      });
+    });
+
+    // Secondary Sub-Tabs
+    document.querySelectorAll('#sub-tabs .sub-tab').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        switchView(btn.dataset.view, btn.dataset.domain);
+      });
+    });
+
+    // Direct Jump Buttons (3-Ring Posture rows & CTA buttons)
+    document.querySelectorAll('[data-jump-view]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        switchView(btn.dataset.jumpView);
+      });
+    });
+
+    // Keyboard ergonomics: "/" focuses search, "Escape" closes forensic drawer
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeDrawerUI();
+        return;
+      }
+      if (e.key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        const tag = (document.activeElement && document.activeElement.tagName) || '';
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        const target = state.view === 'sessions' ? $('sess-search') : $('alert-search');
+        if (target && !target.closest('.hidden')) {
+          e.preventDefault();
+          target.focus();
+        }
+      }
+    });
+
+    $('alert-search').addEventListener('input', renderAlerts);
+    document.querySelectorAll('#sev-filters .seg').forEach((b) => {
+      b.addEventListener('click', () => {
+        document.querySelectorAll('#sev-filters .seg').forEach((x) => x.classList.remove('active'));
+        b.classList.add('active');
+        state.sevFilter = b.dataset.sev;
+        renderAlerts();
+      });
+    });
+
+    $('sess-search').addEventListener('input', renderSessions);
+    document.querySelectorAll('#sess-filters .seg').forEach((b) => {
+      b.addEventListener('click', () => {
+        document.querySelectorAll('#sess-filters .seg').forEach((x) => x.classList.remove('active'));
+        b.classList.add('active');
+        state.sessFilter = b.dataset.lvl;
+        renderSessions();
+      });
+    });
+
+    $('btn-quick-allow').addEventListener('click', () => switchView('policies', 'governance'));
+    $('dr-close').addEventListener('click', closeDrawerUI);
+    $('drawer-scrim').addEventListener('click', closeDrawerUI);
+
+    $('dr-release').addEventListener('click', async () => {
+      if (!state.drawerSession) return;
+      try {
+        await api('/api/v1/actions/release' + siteQuery(), { method: 'POST', body: { session_id: state.drawerSession.id, ip: state.drawerSession.ip } });
+        toast('Released ' + state.drawerSession.id);
+        closeDrawerUI();
+        refreshAll();
+      } catch (err) {
+        toast('Release error: ' + err.message);
+      }
+    });
+    $('dr-allow').addEventListener('click', async () => {
+      if (!state.drawerSession) return;
+      try {
+        await api('/api/v1/allowlist' + siteQuery(), { method: 'POST', body: { cidr: state.drawerSession.ip, ttl_min: 1440, reason: 'SOC Drawer Allowlist' } });
+        toast('Allowlisted ' + state.drawerSession.ip + ' (24h)');
+        refreshAll();
+      } catch (err) {
+        toast('Allowlist error: ' + err.message);
+      }
+    });
+    $('dr-deceive').addEventListener('click', async () => {
+      if (!state.drawerSession) return;
+      try {
+        await api('/api/v1/actions/deceive' + siteQuery(), { method: 'POST', body: { target: state.drawerSession.id, ttl_min: 1440 } });
+        toast('Moved ' + state.drawerSession.id + ' into deception');
+        openDrawer(state.drawerSession.id);
+        refreshAll();
+      } catch (err) {
+        toast('Deceive error: ' + err.message);
+      }
+    });
+
+    // Onboarding wizard
+    document.querySelectorAll('input[name="deploy_mode"]').forEach((r) => {
+      r.addEventListener('change', () => {
+        state.wizardMode = r.value;
+        $('card-addon').classList.toggle('active', r.value === 'addon');
+        $('card-standalone').classList.toggle('active', r.value === 'standalone');
+        loadWizardCmd();
+      });
+    });
+    document.querySelectorAll('#stack-picker .pill-btn').forEach((b) => {
+      b.addEventListener('click', () => {
+        document.querySelectorAll('#stack-picker .pill-btn').forEach((x) => x.classList.remove('active'));
+        b.classList.add('active');
+        state.wizardStack = b.dataset.stack;
+        loadWizardCmd();
+      });
+    });
+    $('wizard-profile').addEventListener('change', loadWizardCmd);
+    if ($('wizard-stack')) $('wizard-stack').addEventListener('change', loadWizardCmd);
+    if ($('wizard-upstream')) $('wizard-upstream').addEventListener('change', loadWizardCmd);
+    $('btn-copy-cmd').addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText($('wizard-cmd').textContent); toast('Copied installer command'); } catch (_) {}
+    });
+
+    // Policy & Allowlist forms
+    $('policy-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await api('/api/v1/policy/profile' + siteQuery(), {
+          method: 'POST', body: { profile: $('pol-profile').value, enforce: $('pol-enforce').value },
+        });
+        toast('Policy updated');
+        await refreshAll();
+        syncPolicyForm();
+        loadSitePolicy();
+        resetPSForm();
+        loadPromptShield();
+      } catch (err) {
+        toast('Policy error: ' + err.message);
+      }
+    });
+
+    // 3-Axis Site Policy Manager & Dry-Run Simulator wiring
+    if ($('sp-btn-reload')) $('sp-btn-reload').addEventListener('click', loadSitePolicy);
+    if ($('sp-stack')) {
+      $('sp-stack').addEventListener('change', () => {
+        const sp = state.profilesCatalog && (state.profilesCatalog.stack || []).find((x) => x.name === $('sp-stack').value);
+        if (sp) {
+          if (sp.default_decoy_mode && $('sp-decoy-mode')) $('sp-decoy-mode').value = sp.default_decoy_mode;
+          if ($('sp-case-insensitive')) $('sp-case-insensitive').checked = Boolean(sp.case_insensitive_path);
+        }
+        renderSitePolicySummary();
+      });
+    }
+    if ($('sp-upstream')) {
+      $('sp-upstream').addEventListener('change', () => {
+        const up = state.profilesCatalog && (state.profilesCatalog.upstream || []).find((x) => x.name === $('sp-upstream').value);
+        if (up) {
+          if ($('sp-waf-safe')) $('sp-waf-safe').checked = Boolean(up.waf_safe_decoy);
+          if ($('sp-trust-tls')) $('sp-trust-tls').checked = Boolean(up.trust_origin_pull_tls);
+          if ($('sp-bypass-hc')) $('sp-bypass-hc').checked = Boolean(up.bypass_healthchecks);
+          if (up.case_insensitive_path && $('sp-case-insensitive')) $('sp-case-insensitive').checked = true;
+        }
+        renderSitePolicySummary();
+      });
+    }
+    if ($('sp-btn-add-extra')) {
+      $('sp-btn-add-extra').addEventListener('click', () => {
+        const p = ($('sp-extra-path').value || '').trim();
+        const sc = Number($('sp-extra-score').value) || 70;
+        if (!p.startsWith('/')) { setSPError('Extra decoy path must start with /'); return; }
+        setSPError('');
+        state.spExtra[p] = sc;
+        $('sp-extra-path').value = '';
+        renderSPExtraChips();
+      });
+    }
+    if ($('sp-btn-add-excl')) {
+      $('sp-btn-add-excl').addEventListener('click', () => {
+        const p = ($('sp-excl-path').value || '').trim();
+        if (!p.startsWith('/')) { setSPError('Excluded decoy path must start with /'); return; }
+        setSPError('');
+        if (!state.spExclude.includes(p)) state.spExclude.push(p);
+        $('sp-excl-path').value = '';
+        renderSPExcludeChips();
+      });
+    }
+    if ($('sp-btn-add-route')) {
+      $('sp-btn-add-route').addEventListener('click', () => {
+        const prefix = ($('sp-rr-prefix').value || '').trim();
+        if (!prefix.startsWith('/')) { setSPError('Safe route prefix must start with /'); return; }
+        setSPError('');
+        const methods = ($('sp-rr-methods').value || '').split(',').map((s) => s.trim().toUpperCase()).filter(Boolean);
+        const classes = ($('sp-rr-classes').value || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+        const rule = {
+          prefix: prefix,
+          action: $('sp-rr-action').value || 'monitor',
+          skip_bait: Boolean($('sp-rr-skip-bait').checked),
+          skip_body_inspect: Boolean($('sp-rr-skip-body').checked),
+        };
+        if (methods.length) rule.methods = methods;
+        if (classes.length) rule.skip_payload_classes = classes;
+        state.spRoutes.push(rule);
+        $('sp-rr-prefix').value = '';
+        $('sp-rr-methods').value = '';
+        $('sp-rr-classes').value = '';
+        renderSPRoutesTable();
+      });
+    }
+    if ($('site-policy-form')) {
+      $('site-policy-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+          setSPError('');
+          await api('/api/v1/policy/site' + siteQuery(), {
+            method: 'PUT',
+            body: buildSitePolicyPayload(),
+          });
+          toast('Site 3-axis policy saved & applied live');
+          await refreshAll();
+          syncPolicyForm();
+          loadSitePolicy();
+        } catch (err) {
+          setSPError(err.message);
+        }
+      });
+    }
+    if ($('sp-dryrun-form')) {
+      $('sp-dryrun-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+          setSPError('');
+          const hdrs = {};
+          ($('sp-dr-headers').value || '').split(/\r?\n/).forEach((line) => {
+            const idx = line.indexOf(':');
+            if (idx > 0) {
+              const k = line.slice(0, idx).trim();
+              const v = line.slice(idx + 1).trim();
+              if (k) hdrs[k] = v;
+            }
+          });
+          const payload = Object.assign(buildSitePolicyPayload(), {
+            site: state.site || '',
+            method: $('sp-dr-method').value || 'GET',
+            path: ($('sp-dr-path').value || '/').trim(),
+            headers: hdrs,
+            body: $('sp-dr-body').value || '',
+          });
+          const res = await api('/api/v1/policy/preview' + siteQuery(), { method: 'POST', body: payload });
+          const box = $('sp-dryrun-result');
+          const sum = $('sp-dryrun-summary');
+          while (sum.firstChild) sum.removeChild(sum.firstChild);
+          const act = res.action || 'allow';
+          const actCls = (act === 'trap' || act === 'deceive') ? 'badge-crimson'
+            : (act === 'fallback_404' || act === 'challenge') ? 'badge-amber' : 'badge-ok';
+          const b1 = document.createElement('span');
+          b1.className = 'badge ' + actCls + ' mono';
+          b1.textContent = 'ACTION: ' + act;
+          const b2 = document.createElement('span');
+          b2.className = 'badge badge-navy mono';
+          b2.textContent = 'PATH: ' + (res.canonical_path || payload.path);
+          sum.append(b1, b2);
+          if (res.matched_safe_route) {
+            const b3 = document.createElement('span');
+            b3.className = 'badge badge-sky mono';
+            b3.textContent = 'SAFE ROUTE: ' + res.matched_safe_route;
+            sum.appendChild(b3);
+          }
+          if (res.trap_score) {
+            const b4 = document.createElement('span');
+            b4.className = 'badge badge-crimson mono';
+            b4.textContent = 'TRAP +' + res.trap_score;
+            sum.appendChild(b4);
+          }
+          if (res.waf_safe_decoy) {
+            const b5 = document.createElement('span');
+            b5.className = 'badge badge-ok mono';
+            b5.textContent = 'WAF-SAFE DECOY';
+            sum.appendChild(b5);
+          }
+          $('sp-dryrun-json').textContent = JSON.stringify(res, null, 2);
+          box.classList.remove('hidden');
+        } catch (err) {
+          setSPError(err.message);
+        }
+      });
+    }
+    $('allow-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await api('/api/v1/allowlist' + siteQuery(), {
+          method: 'POST', body: { cidr: $('allow-cidr').value.trim(), ttl_min: Number($('allow-ttl').value) || 1440, reason: $('allow-reason').value.trim() },
+        });
+        $('allow-cidr').value = ''; $('allow-reason').value = '';
+        toast('Allowlist updated');
+        loadAllowlist();
+      } catch (err) {
+        toast('Allowlist error: ' + err.message);
+      }
+    });
+
+    // AI Prompt Shield event wiring (helpers hoisted to top-level IIFE scope)
+    if ($('ps-settings-form')) {
+      $('ps-settings-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+          setPSError('');
+          await api('/api/v1/prompt-shield/settings' + siteQuery(), {
+            method: 'PUT',
+            body: {
+              enabled: $('ps-enabled').checked,
+              rotate_by_req: $('ps-rotate').checked,
+              max_rules_per_req: Number($('ps-max-rules').value) || 3,
+            },
+          });
+          toast('Prompt Shield settings saved');
+          loadPromptShield();
+        } catch (err) { setPSError(err.message); }
+      });
+    }
+    if ($('ps-rule-form')) {
+      $('ps-rule-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const tgts = [];
+        document.querySelectorAll('#ps-r-targets input[name="ps_target"]:checked').forEach((cb) => tgts.push(cb.value));
+        const body = {
+          id: $('ps-r-id').value.trim(),
+          name: $('ps-r-name').value.trim(),
+          category: $('ps-r-cat').value,
+          locale: $('ps-r-locale').value,
+          min_level: $('ps-r-minlevel').value,
+          weight: Number($('ps-r-weight').value) || 0,
+          targets: tgts,
+          template: $('ps-r-tpl').value,
+          enabled: $('ps-r-enabled').checked,
+        };
+        try {
+          setPSError('');
+          if (psEditingID) {
+            await api('/api/v1/prompt-shield/rules/' + encodeURIComponent(psEditingID) + siteQuery(), { method: 'PUT', body: body });
+            toast('Updated rule ' + psEditingID);
+          } else {
+            await api('/api/v1/prompt-shield/rules' + siteQuery(), { method: 'POST', body: body });
+            toast('Added rule ' + body.id);
+          }
+          resetPSForm();
+          loadPromptShield();
+        } catch (err) { setPSError(err.message); }
+      });
+    }
+    if ($('ps-btn-cancel-edit')) $('ps-btn-cancel-edit').addEventListener('click', resetPSForm);
+    if ($('ps-btn-preview')) {
+      $('ps-btn-preview').addEventListener('click', () => {
+        $('ps-preview-box').classList.toggle('hidden');
+      });
+    }
+    if ($('ps-btn-run-preview')) {
+      $('ps-btn-run-preview').addEventListener('click', async () => {
+        try {
+          setPSError('');
+          const res = await api('/api/v1/prompt-shield/preview' + siteQuery(), {
+            method: 'POST',
+            body: {
+              target: $('ps-prev-target').value,
+              locale: state.lang,
+              trapped: $('ps-prev-trapped').checked,
+              seed: 42,
+              prompt_shield: buildDraftPromptShield(),
+            },
+          });
+          $('ps-preview-out').textContent = JSON.stringify(res, null, 2);
+        } catch (err) { setPSError(err.message); }
+      });
+    }
+    if ($('ps-btn-reset')) {
+      $('ps-btn-reset').addEventListener('click', async () => {
+        try {
+          setPSError('');
+          await api('/api/v1/prompt-shield/reset' + siteQuery(), { method: 'POST', body: {} });
+          resetPSForm();
+          toast('Prompt Shield reset to defaults');
+          loadPromptShield();
+        } catch (err) { setPSError(err.message); }
+      });
+    }
+
+    // Bait generator with real ZIP download link
+    $('bait-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const res = await api('/api/v1/bait/generate', {
+          method: 'POST', body: { label: $('bait-label').value.trim(), beacon: $('bait-beacon').value.trim() },
+        });
+        const box = $('bait-result');
+        while (box.firstChild) box.removeChild(box.firstChild);
+        const txt = document.createElement('span');
+        txt.textContent = 'Placement ' + res.placement.id + ' generated (' + (res.files || []).length + ' files: ' + (res.files || []).join(', ') + ') ';
+        const dl = document.createElement('a');
+        dl.className = 'btn btn-sm btn-tinted';
+        dl.href = withBase(res.download_url || ('/api/v1/bait/download?id=' + encodeURIComponent(res.placement.id)));
+        dl.textContent = t('btn_download_zip');
+        box.append(txt, dl);
+        box.classList.remove('hidden');
+        $('bait-label').value = '';
+        toast('Bait bundle registered & ready to download');
+        loadPlacements();
+      } catch (err) {
+        toast('Bait error: ' + err.message);
+      }
+    });
+
+    // Live Runtime SIEM Sink Builder (Presets + Zero-Restart Save)
+    const SINK_PRESETS = {
+      wazuh_file:   { id: 'wazuh-agent-json', type: 'file', format: 'wazuh_json', dest: '/var/log/mazetrix/wazuh-alerts.jsonl', sev: 'info', streams: ['alerts', 'events', 'audit'] },
+      syslog_tcp:   { id: 'siem-syslog-tcp', type: 'syslog', format: 'rfc5424', dest: 'tcp://127.0.0.1:5140', sev: 'low', streams: ['alerts', 'audit'] },
+      syslog_cef:   { id: 'sentinel-cef', type: 'syslog', format: 'cef', dest: 'tcp://127.0.0.1:5140', sev: 'low', streams: ['alerts', 'events'] },
+      splunk_hec:   { id: 'splunk-hec-prod', type: 'splunk_hec', format: 'wazuh_json', dest: 'https://splunk.internal:8088/services/collector/event', sev: 'info', streams: ['alerts', 'events', 'audit'] },
+      elastic_ecs:  { id: 'elastic-ecs-sink', type: 'http_batch', format: 'ecs', dest: 'https://elastic.internal:9200/mazetrix-logs/_doc', sev: 'info', streams: ['alerts', 'events', 'audit'] },
+      webhook_soar: { id: 'soar-webhook', type: 'webhook', format: 'ocsf', dest: 'https://soar.internal/api/v1/mazetrix/events', sev: 'medium', streams: ['alerts'] },
+    };
+
+    if ($('btn-toggle-sink-form')) {
+      $('btn-toggle-sink-form').addEventListener('click', () => {
+        $('siem-sink-form').classList.toggle('hidden');
+      });
+    }
+    if ($('btn-cancel-sink')) {
+      $('btn-cancel-sink').addEventListener('click', () => {
+        $('siem-sink-form').classList.add('hidden');
+      });
+    }
+    document.querySelectorAll('#sink-presets [data-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const p = SINK_PRESETS[btn.dataset.preset];
+        if (!p) return;
+        $('sink-id').value = p.id;
+        $('sink-type').value = p.type;
+        $('sink-format').value = p.format;
+        $('sink-dest').value = p.dest;
+        $('sink-min-sev').value = p.sev;
+        document.querySelectorAll('#siem-sink-form input[name="sink_stream"]').forEach((cb) => {
+          cb.checked = p.streams.includes(cb.value);
+        });
+      });
+    });
+    if ($('siem-sink-form')) {
+      $('siem-sink-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const type = $('sink-type').value;
+        const dest = $('sink-dest').value.trim();
+        const streams = [];
+        document.querySelectorAll('#siem-sink-form input[name="sink_stream"]:checked').forEach((cb) => streams.push(cb.value));
+        const body = {
+          id: $('sink-id').value.trim(),
+          type: type,
+          format: $('sink-format').value,
+          min_severity: $('sink-min-sev').value,
+          streams: streams.length ? streams : ['alerts'],
+          enabled: true,
+        };
+        if (type === 'file') {
+          body.path = dest;
+        } else {
+          body.endpoint = dest;
+        }
+        const tok = $('sink-token').value.trim();
+        if (tok) body.token = tok;
+        const sec = $('sink-secret').value.trim();
+        if (sec) body.secret = sec;
+        if ($('sink-insecure').checked) body.tls = { insecure_skip_verify: true };
+        try {
+          await api('/api/hub/siem/sinks', { method: 'POST', body: body });
+          $('sink-token').value = '';
+          $('sink-secret').value = '';
+          $('siem-sink-form').classList.add('hidden');
+          toast('SIEM sink ' + body.id + ' activated');
+          loadSIEMStatus();
+          loadAudit();
+        } catch (err) {
+          $('siem-test-result').textContent = 'SIEM Sink Save Error: ' + err.message;
+          $('siem-test-result').classList.remove('hidden');
+          toast(err.message);
+        }
+      });
+    }
+
+    // SIEM Live Test, Replay, Audit Refresh & Normalized Log Export
+    $('btn-siem-test-all').addEventListener('click', () => runSIEMTest(''));
+    $('btn-siem-replay-all').addEventListener('click', () => runSIEMReplay(''));
+    $('btn-siem-refresh').addEventListener('click', () => loadSIEMStatus());
+    if ($('btn-audit-refresh')) $('btn-audit-refresh').addEventListener('click', () => loadAudit());
+    $('btn-export-logs').addEventListener('click', () => {
+      const stream = $('export-stream').value;
+      const format = $('export-format').value;
+      const url = withBase('/api/hub/logs/export?stream=' + encodeURIComponent(stream) + '&format=' + encodeURIComponent(format));
+      window.open(url, '_blank', 'noopener');
+    });
+    $('btn-test-alert').addEventListener('click', async () => {
+      try {
+        const res = await api('/api/hub/alert-test', { method: 'POST', body: {} });
+        $('siem-test-result').textContent = 'SIEM Test: ' + JSON.stringify(res);
+        $('siem-test-result').classList.remove('hidden');
+        toast('Test alert sent');
+      } catch (err) {
+        $('siem-test-result').textContent = 'SIEM Test: ' + err.message;
+        $('siem-test-result').classList.remove('hidden');
+      }
+    });
+  }
+
+  applyTheme();
+  applyI18n();
+  wireEvents();
+  bootAuthenticated().catch(() => showLogin());
+})();

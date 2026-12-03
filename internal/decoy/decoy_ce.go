@@ -1,0 +1,18 @@
+// Copyright (c) 2026 PhuongNA (@misecx). All rights reserved.
+
+package decoy
+
+import (
+	"context"
+	"net/url"
+
+	"github.com/misecx/mazetrix/internal/core"
+)
+
+type enterpriseDecoyState struct{}
+
+func (d *Decoys) initEnterpriseState() {}
+
+func (d *Decoys) serveEnterpriseInteractive(context.Context, *core.Session, string, string, url.Values, url.Values, DecoyReqMeta, bool) (Answer, bool) {
+	return Answer{}, false
+}

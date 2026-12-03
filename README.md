@@ -1,0 +1,103 @@
+<div align="center">
+  <h1>MAZETRIX</h1>
+  <p>Zero-dependency Go cyber deception proxy, RFC 9421 Web Bot Auth, AI Labyrinth, and Web-Worker PoW shield (`0.36 ms` sidecar inspection, sub-10 ms Fail-Open, single static binary).</p>
+  <p><a href="https://mazetrix.pages.dev">Website</a> | <a href="./README.vi.md">Tiếng Việt</a> | <a href="https://mazetrix.pages.dev/#quickstart">Quickstart</a> | <a href="https://mazetrix.pages.dev/#donate">Sponsor</a></p>
+</div>
+
+[![Go Version](https://img.shields.io/badge/Go-1.24%2B-00ADD8?style=flat-square&logo=go)](./go.mod) [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue?style=flat-square)](./LICENSE) [![Zero Dependencies](https://img.shields.io/badge/Dependencies-0%20external-success?style=flat-square)](./go.mod) [![RFC 9421](https://img.shields.io/badge/Web%20Bot%20Auth-RFC%209421-orange?style=flat-square)](#5-anti-ai-pillars) [![Sidecar RTT](https://img.shields.io/badge/Sidecar%20p50-0.36%20ms-informational?style=flat-square)](#deployment-modes) [![Agentic Defense](https://img.shields.io/badge/Pentest%20Agents-Artex%20%7C%20Strix%20%7C%20PentAGI-critical?style=flat-square)](#5-anti-ai-pillars)
+
+AI scrapers and autonomous pentest frameworks (`Artex`, `Strix`, `PentAGI`, `Shannon`) ignore `robots.txt`, solve basic JS gates, and rotate headless browsers faster than static WAF rules keep up. Returning a blanket `403` breaks search indexing or pushes scrapers to rotate proxies.
+
+Mazetrix routes verified search engines and real visitors straight to your origin in `0.36 ms`, while steering unauthorized AI crawlers and offensive agents into an endless Markov labyrinth, slow-drip tarpits, and polymorphic credential decoys that exhaust attacker time and token budgets.
+
+---
+
+## 30-Second Quickstart
+
+### Option 1: Docker Compose (Gateway + Bundled Demo App)
+
+```bash
+git clone https://github.com/misecx/mazetrix.git
+cd mazetrix
+docker compose up -d
+```
+
+- Protected origin: `http://127.0.0.1:8080`
+- Command Console (`127.0.0.1` loopback): `http://127.0.0.1:9090`
+- Test a credential probe without touching any secret: `curl -i http://127.0.0.1:8080/.env`
+
+### Option 2: Build or Install with Go 1.24+
+
+```bash
+go install github.com/misecx/mazetrix/cmd/mazetrix@latest
+mazetrix init -mode gateway -upstream http://127.0.0.1:8081 -profile balanced -stack wordpress -out mazetrix.json
+set -a; . ./mazetrix.env; set +a
+mazetrix run -config mazetrix.json
+```
+
+Verify stealth against 28 automated honeypot-tell checks at any time:
+
+```bash
+mazetrix selftest -tells
+```
+
+---
+
+## 5 Anti-AI Pillars
+
+| Pillar | What It Defends Against | How Community Edition Works |
+| :--- | :--- | :--- |
+| 1. RFC 9421 Web Bot Auth & SEO Guard | Blocking Googlebot/Bingbot by mistake, or bots spoofing search UAs | Verifies Ed25519/HTTP Message Signatures (`Signature` / `Signature-Input`) plus reverse DNS/ASN checks for search engines and ACME. |
+| 2. AI Labyrinth & HTTP Tarpit | Blind LLM scrapers (`Bytespider`, `CCBot`, `GPTBot`) ignoring `robots.txt` | Injects CSP-compliant hidden trap links into HTML; unauthorized crawlers hit an infinite Markov corpus throttled with small RAM-light byte drips. |
+| 3. JA4 + Agentic Signatures + 8 CMS Stacks | Autonomous pentest agents (`Artex`, `Strix`, `PentAGI`) & scanner noise | Detects `JA4`-to-User-Agent mismatches, OAST callbacks, IMDS SSRF, JWT `alg:none`, GraphQL alias abuse, and ships 8 built-in profiles (`generic`, `wordpress`, `joomla`, `drupal`, `ghost`, `strapi`, `laravel`, `nextjs-spa`). |
+| 4. Adaptive Web-Worker PoW & Polymorphic Honeycreds | Credential scanners probing `/.env`, `/.git/config`, `/backup.sql` | Real browsers never see an interstitial; flagged clients solve an inline SHA-256 PoW inside a Web Worker; `.env` probes receive per-secret HMAC-derived honeycreds that fire high-confidence alerts if replayed. |
+| 5. SSH Slow-Banner Tarpit & Exhaustion Telemetry | Port-22 brute force and spray bots | Endless slow-banner SSH listener (`internal/tcpdecoy`) plus live attacker-hours and LLM-token burn counters in `:9090`. |
+
+---
+
+## Deployment Modes
+
+1. Model 1 (Add-On Sidecar, `mode: sidecar`): runs beside Nginx, Apache, IIS, Envoy, HAProxy, or Traefik via `mazetrix attach -stack nginx -target /etc/nginx/conf.d/app.conf`. It derives `internal_prefix` from `MAZETRIX_SECRET` (`MAZETRIX_INTERNAL_PREFIX` in `mazetrix.env`) and fails open in under `10 ms` if overloaded or restarted.
+2. Model 2 (Standalone Gateway, `mode: gateway`): runs as a TLS 1.2+ HTTP/2 reverse proxy with built-in JA4 ClientHello capture (`internal/fingerprint`), `PROXY protocol v2` support, and SIGHUP zero-drop reloads.
+
+Run pre-flight checks before switching DNS or reload traffic:
+
+```bash
+mazetrix profiles list
+mazetrix doctor -config mazetrix.json
+```
+
+---
+
+## Comparison with Related Tools
+
+| Capability | Mazetrix CE | Anubis | Endlessh | Fail2ban | CrowdSec |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Language & Runtime Deps | Go 1.24 (0 external) | Go | C | Python | Go + SQLite/Hub |
+| RFC 9421 + rDNS Good-Bot Guard | Built-in | Partial / manual | No | No | AppSec / Bouncer |
+| AI Markov Labyrinth + Tarpit | Built-in | No (PoW only) | SSH only | No | No |
+| Adaptive Web-Worker PoW | Built-in | Yes | No | No | Add-on bouncer |
+| JA4 Fingerprint Mismatch | Built-in | No | No | No | Partial |
+| Autonomous Pentest Agent Detection (`Artex`/`Strix`/`PentAGI`) | Built-in | No | No | Log regex | Patterns |
+| Fail-Open Sub-10ms Sidecar Mode | Built-in | Reverse proxy | Standalone port | Log tailer | Bouncer |
+| SSH Slow-Banner Tarpit | Built-in | No | Yes | IP ban only | IP ban |
+
+---
+
+## Security & Kerckhoffs Design
+
+All trap paths (`internal_prefix`), polymorphic credential prefixes (`internal/token`), and internal HTTP headers in Mazetrix derive from `HMAC-SHA256(MAZETRIX_SECRET, ...)` rather than static fingerprints compiled into public source code. Public `/healthz` probes emit `{"status":"ok"}` with zero product strings.
+
+---
+
+## Author, Voluntary Support & Commercial Services
+
+Mazetrix Community Edition is published under GNU AGPL-3.0 by PhuongNA (`@misecx`).
+
+If Mazetrix saves bandwidth or blocks automated noise on your infrastructure, voluntary personal sponsorship helps fund maintenance and new open-source stack profiles via [GitHub Sponsors](https://github.com/sponsors/misecx) or [mazetrix.pages.dev/#donate](https://mazetrix.pages.dev/#donate). Sponsorship is purely voluntary and carries no feature gates or support SLAs.
+
+Organizations requiring managed cyber-defense operations, signed `.mzpack` threat-intelligence feeds, cross-IP 64-shard `authHash` correlation, stateful `HoneySQLi` / MCP decoys, Firewall/WAF EDL sync, multi-node mTLS Hub, or SLA-backed service certificates can explore managed plans at [mazetrixpro.pages.dev](https://mazetrixpro.pages.dev).
+
+## Contributing
+
+Pull requests for CMS stack profiles, thin connectors, and stealth checks are welcome. See [CONTRIBUTING.md](./CONTRIBUTING.md) and [SECURITY.md](./SECURITY.md).

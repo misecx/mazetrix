@@ -1,0 +1,41 @@
+name: Mazetrix CE Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+      - name: Verify tests & selftest before packaging
+        run: |
+          go test -race ./...
+          CGO_ENABLED=0 go build -o /tmp/mazetrix ./cmd/mazetrix
+          /tmp/mazetrix selftest -tells
+          rm -f /tmp/mazetrix
+      - name: Cross-compile release artifacts
+        run: |
+          mkdir -p dist
+          for target in linux/amd64 linux/arm64 darwin/arm64 windows/amd64; do
+            os="${target%/*}"
+            arch="${target#*/}"
+            ext=""
+            [ "${os}" = "windows" ] && ext=".exe"
+            CGO_ENABLED=0 GOOS="${os}" GOARCH="${arch}" go build -trimpath -ldflags="-s -w" \
+              -o "dist/mazetrix-${os}-${arch}${ext}" ./cmd/mazetrix
+          done
+          (cd dist && sha256sum mazetrix-* > SHA256SUMS)
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*

@@ -1,0 +1,12 @@
+/bin/
+/dist/
+/data/
+/run/
+*.jsonl
+*.jsonl.*
+*.test
+*.out
+.env
+mazetrix.env
+/mazetrix
+.DS_Store

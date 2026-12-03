@@ -1,0 +1,7 @@
+.git
+data
+dist
+mazetrix
+mazetrix.env
+*.test
+.DS_Store
