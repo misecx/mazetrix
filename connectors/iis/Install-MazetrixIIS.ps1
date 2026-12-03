@@ -9,7 +9,7 @@
 #   - Configures <httpErrors existingResponse="PassThrough" /> so IIS CustomErrorModule never replaces
 #     Mazetrix PoW 403, fake-login 401, backoff 429, or decoy 500 responses (P1-6).
 #   - Writes per-site <appSettings> (including TrustedProxies, ClientIPHeader, TrustJA4) so zero reboot is needed.
-#   - Optional -RegisterService installs & starts MisoftMazetrixSidecar Windows Service.
+#   - Optional -RegisterService installs & starts MazetrixSidecar Windows Service.
 #   - Clean 1-command rollback via -Uninstall (removes all Mazetrix:* appSettings keys).
 [CmdletBinding(SupportsShouldProcess = $true)]
 param(
@@ -25,7 +25,7 @@ param(
     [switch]$RegisterService,
     [string]$MazetrixExe = "",
     [string]$ConfigPath = "",
-    [string]$ServiceName = "MisoftMazetrixSidecar",
+    [string]$ServiceName = "MazetrixSidecar",
     [switch]$Uninstall
 )
 
@@ -42,7 +42,7 @@ $physicalPath = [Environment]::ExpandEnvironmentVariables((Get-Item $sitePath).p
 $webConfigPath = Join-Path $physicalPath "web.config"
 $backupPath = "$webConfigPath.mazetrix.bak"
 $binDir = Join-Path $physicalPath "bin"
-$dllPath = Join-Path $binDir "Misoft.Mazetrix.IIS.dll"
+$dllPath = Join-Path $binDir "Mazetrix.IIS.dll"
 $sourceCs = Join-Path $PSScriptRoot "MazetrixHttpModule.cs"
 
 if ($Uninstall) {
@@ -96,8 +96,8 @@ if (-not $cscExe) {
     throw ".NET Framework 4.x csc.exe not found. Ensure .NET Framework 4.8 is installed on this IIS host."
 }
 
-if ($PSCmdlet.ShouldProcess($SiteName, "Compile Misoft.Mazetrix.IIS.dll and register in web.config")) {
-    # 2. Compile Misoft.Mazetrix.IIS.dll directly into site's bin\ directory.
+if ($PSCmdlet.ShouldProcess($SiteName, "Compile Mazetrix.IIS.dll and register in web.config")) {
+    # 2. Compile Mazetrix.IIS.dll directly into site's bin\ directory.
     if (-not (Test-Path $binDir)) {
         New-Item -ItemType Directory -Path $binDir -Force | Out-Null
     }
@@ -176,7 +176,7 @@ if ($PSCmdlet.ShouldProcess($SiteName, "Compile Misoft.Mazetrix.IIS.dll and regi
     }
     $addMod = $doc.CreateElement("add")
     $addMod.SetAttribute("name", "MazetrixHttpModule")
-    $addMod.SetAttribute("type", "Misoft.Mazetrix.IIS.MazetrixHttpModule, Misoft.Mazetrix.IIS")
+    $addMod.SetAttribute("type", "Mazetrix.IIS.MazetrixHttpModule, Mazetrix.IIS")
     $addMod.SetAttribute("preCondition", "")
     if ($modules.HasChildNodes) {
         [void]$modules.InsertBefore($addMod, $modules.FirstChild)

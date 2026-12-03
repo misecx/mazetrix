@@ -1,5 +1,5 @@
-// Copyright (c) 2026 PhuongNA (Misoft). All rights reserved.
-// Misoft Mazetrix 1.2 — Institutional Tonal Command Console (Strict CSP, Zero Inline Scripts)
+// Copyright (c) 2026 PhuongNA (@misecx). Licensed under GNU AGPL-3.0.
+// Mazetrix CE 1.2 — Institutional Tonal Command Console (Strict CSP, Zero Inline Scripts)
 
 (() => {
   'use strict';
@@ -228,7 +228,7 @@
       btn_quiet_off: 'Quiet Shield',
       btn_quiet_on: 'Quiet Shield: BẬT',
       btn_manage_lic: 'Quản lý Chứng thư',
-      lic_heading: 'Chứng thư Dịch vụ Misoft Mazetrix & Kích hoạt Trực tuyến',
+      lic_heading: 'Chứng thư Dịch vụ Mazetrix & Kích hoạt Trực tuyến',
       lic_edition: 'Gói dịch vụ / Tổ chức',
       lic_expiry: 'Thời hạn & Ân hạn',
       lic_watermark: 'Mã định danh bản dựng',
@@ -480,7 +480,7 @@
       btn_quiet_off: 'Quiet Shield',
       btn_quiet_on: 'Quiet Shield: ON',
       btn_manage_lic: 'Service Certificate',
-      lic_heading: 'Misoft Mazetrix Service Certificate, Watermark & Live Activation',
+      lic_heading: 'Mazetrix Service Certificate, Watermark & Live Activation',
       lic_edition: 'Service Tier / Organization',
       lic_expiry: 'Expiration & Grace',
       lic_watermark: 'Build & Certificate ID',
@@ -527,8 +527,8 @@
   };
 
   const state = {
-    lang: localStorage.getItem('mz_lang') || 'vi',
-    // Default to Light Institutional (cert.misoft.vn); preserve explicit dark preference.
+    lang: localStorage.getItem('mz_lang') || (((navigator.language || '').toLowerCase().startsWith('vi')) ? 'vi' : 'en'),
+    // Default to Light Institutional; preserve explicit dark preference.
     theme: localStorage.getItem('mz_theme_v2') || 'light',
     domain: 'overview',
     view: 'command',
@@ -548,6 +548,7 @@
     wizardMode: 'addon',
     wizardStack: 'nginx',
     sse: null,
+    sseRefreshTimer: null,
     chartHistory: [],
     quietMode: false,
     license: null,
@@ -710,7 +711,7 @@
     const chalCount = (s.levels && s.levels.challenge) || 0;
     $('kpi-trapped').textContent = fmtNum(decCount);
     if ($('kpi-trapped-pill')) $('kpi-trapped-pill').textContent = fmtNum(s.ai_agents || 0) + ' AI Agents';
-    $('kpi-trapped-sub').textContent = fmtNum(chalCount) + ' ' + t('leg_chal') + ' · ' + fmtNum(s.decoy_requests || 0) + ' ' + t('lbl_decoy_req');
+    $('kpi-trapped-sub').textContent = fmtNum(s.trapped_sessions || 0) + ' total · ' + fmtNum(chalCount) + ' ' + t('leg_chal') + ' · ' + fmtNum(s.decoy_requests || 0) + ' ' + t('lbl_decoy_req');
 
     $('kpi-honeytokens').textContent = fmtNum(s.honeytoken_uses || 0);
 
@@ -752,7 +753,12 @@
       $('hub-status-text').textContent = (state.meta && state.meta.mode ? state.meta.mode.toUpperCase() : 'NODE') + ': Online';
     }
 
-    // Push sample to rolling chart history
+    renderChart();
+  }
+
+  function pushChartSample() {
+    if (!state.summary) return;
+    const s = state.summary.summary || {};
     const nowLabel = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
     state.chartHistory.push({
       label: nowLabel,
@@ -761,7 +767,6 @@
       dec: s.decoy_requests || 0,
     });
     if (state.chartHistory.length > 24) state.chartHistory.shift();
-    renderChart();
   }
 
   // Smooth Catmull-Rom -> Cubic Bezier SVG curve builder (zero external chart library)
@@ -1025,7 +1030,8 @@
       const m1 = document.createElement('span');
       m1.textContent = t('kpi_requests') + ': ' + fmtNum(s.requests || 0);
       const m2 = document.createElement('span');
-      m2.textContent = t('kpi_trapped') + ': ' + fmtNum(s.trapped || 0);
+      const activeDec = s.active_deceive != null ? s.active_deceive : (s.trapped || 0);
+      m2.textContent = t('kpi_trapped') + ': ' + fmtNum(activeDec) + ' (' + fmtNum(s.trapped || 0) + ' total)';
       metrics.append(m1, m2);
 
       card.append(head, p1, p2, metrics);
@@ -1232,6 +1238,7 @@
         try { state.hubOverview = await api('/api/hub/overview'); } catch (_) {}
       }
 
+      pushChartSample();
       renderSites();
       renderKPIs();
       renderAlerts();
@@ -1249,9 +1256,14 @@
     es.addEventListener('telemetry', (msg) => {
       try {
         const ev = JSON.parse(msg.data);
+        if (state.site && ev.site && ev.site !== state.site) return;
         state.events.unshift(ev);
         if (state.events.length > 250) state.events.pop();
         renderAlerts();
+        clearTimeout(state.sseRefreshTimer);
+        state.sseRefreshTimer = setTimeout(() => {
+          if (state.live) refreshAll();
+        }, 350);
       } catch (_) {}
     });
     es.onerror = () => {
@@ -1364,6 +1376,10 @@
     fill('sp-profile', cat.posture, (it) => it.name);
     fill('sp-stack', cat.stack, (it) => it.name + (it.title ? ' — ' + it.title : ''));
     fill('sp-upstream', cat.upstream, (it) => it.name + (it.title ? ' — ' + it.title : ''));
+    fill('wizard-profile', cat.posture, (it) => 'Profile: ' + it.name);
+    fill('wizard-stack', cat.stack, (it) => 'Stack: ' + it.name);
+    fill('wizard-upstream', cat.upstream, (it) => 'Upstream: ' + it.name);
+    if (state.view === 'connectors') loadWizardCmd();
   }
 
   function renderSitePolicySummary() {
@@ -1891,7 +1907,7 @@
       banner.classList.remove('hidden');
       banner.classList.add('expired');
       if (dot) dot.className = 's-dot dot-crit';
-      txt.textContent = 'MISOFT MAZETRIX — ' + (st.state || 'EXPIRED').toUpperCase() +
+      txt.textContent = 'Mazetrix CE — ' + (st.state || 'EXPIRED').toUpperCase() +
         ' · Graceful Fail-Open active (website unaffected; deception & SIEM paused). ' + (st.reason || '');
       return;
     }
@@ -2043,8 +2059,20 @@
       }
     }
     if (meta.edition_build === 'community') {
+      document.querySelectorAll('.oss-wordmark, .brand-divider').forEach((el) => el.classList.add('hidden'));
+      document.querySelectorAll('.ce-mark').forEach((el) => el.classList.remove('hidden'));
+      if ($('header-brand-name')) $('header-brand-name').textContent = (meta.product || 'Mazetrix') + ' CE';
+      if ($('header-brand-sub')) $('header-brand-sub').textContent = (meta.vendor || '@misecx') + ' · AGPL-3.0';
+      if ($('login-brand-title')) $('login-brand-title').textContent = (meta.product || 'Mazetrix') + ' CE';
       if ($('nav-tab-license')) $('nav-tab-license').classList.add('hidden');
       if ($('license-banner')) $('license-banner').classList.add('hidden');
+      document.querySelectorAll('button[data-view="bait"], button[data-view="ring3"], button[data-jump-view="ring3"]').forEach((el) => el.classList.add('hidden'));
+      if ($('compliance-info')) {
+        $('compliance-info').textContent = 'Local Retention: ' + meta.retain_days + ' days · IP Anonymize Mode: ' + meta.anonymize + ' · ' + (meta.copyright || '');
+      }
+      if ($('workspace-copyright')) {
+        $('workspace-copyright').textContent = meta.copyright || 'Copyright (c) 2026 PhuongNA (@misecx). Licensed under GNU AGPL-3.0.';
+      }
     }
 
     showApp();

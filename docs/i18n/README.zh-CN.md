@@ -11,6 +11,21 @@ AI 爬虫与自动化渗透代理（`Artex`、`Strix`、`PentAGI`）会无视 `r
 
 Mazetrix 让验证通过的搜索引擎与真实访客在 `0.36 ms` 内直达源站，同时将未经授权的 AI 爬虫和自动化攻击代理引导至无限 Markov 文本迷宫、慢速滴流 Tarpit 与多态蜜罐凭据中，持续消耗攻击者的时间与 Token 预算。
 
+
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/console-overview-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="../../assets/screenshots/console-overview-light.png" />
+    <img alt="Mazetrix CE Command Console" src="../../assets/screenshots/console-overview-light.png" width="900" />
+  </picture>
+</div>
+
+| AI 会话取证与 Token 消耗 | Windows Server 与 IIS 10+ 连接器 |
+| :---: | :---: |
+| ![Forensics](../../assets/screenshots/console-forensics-dark.png) | ![Windows IIS](../../assets/screenshots/console-iis-connectors-light.png) |
+| **AI Prompt Shield 与策略演练** | **深色模式控制台总览** |
+| ![Prompt Shield](../../assets/screenshots/console-policies-shield-light.png) | ![Console Dark](../../assets/screenshots/console-overview-dark.png) |
+
 ---
 
 ## 30 秒快速启动
@@ -33,6 +48,16 @@ mazetrix init -mode gateway -upstream http://127.0.0.1:8081 -profile balanced -s
 set -a; . ./mazetrix.env; set +a
 mazetrix run -config mazetrix.json
 mazetrix selftest -tells
+```
+
+
+### Windows IIS、控制台登录与零中断升级
+
+完整生命周期请参阅 [运维操作指南（安装、登录 :9090、热重载升级）](../OPERATIONS-GUIDE.md) 与 [Windows Server & IIS 10+ 指南](../WINDOWS-IIS.md)：
+
+```powershell
+.\deploy\Install-MazetrixWindows.ps1 -BinaryPath .\dist\mazetrix-windows-amd64.exe -Mode sidecar -Profile ai-shield
+.\connectors\iis\Install-MazetrixIIS.ps1 -SiteName "Default Web Site" -SidecarUrl "http://127.0.0.1:9081" -TimeoutMs 10
 ```
 
 ---

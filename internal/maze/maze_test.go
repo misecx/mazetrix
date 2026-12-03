@@ -241,7 +241,7 @@ func TestVietnameseLocaleAndVerticalPacksAndOPSEC(t *testing.T) {
 					t.Fatalf("invalid UTF-8 for pack=%s locale=%s", pack, loc)
 				}
 				lower := strings.ToLower(out)
-				for _, bad := range []string{"mazetrix", "misoft", "phuongna", "metran", "corp.example", "svc-deploy"} {
+				for _, bad := range []string{"mazetrix", "misecx", "phuongna", "metran", "corp.example", "svc-deploy"} {
 					if strings.Contains(lower, bad) {
 						t.Fatalf("OPSEC/hardcoded leak %q in pack=%s locale=%s", bad, pack, loc)
 					}

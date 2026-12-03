@@ -306,7 +306,7 @@ func TestP015EightUARotationCaughtAndJA4HeaderWorks(t *testing.T) {
 
 func TestOPSECZeroVendorLeakOnPublicAndDeceptionSurfaces(t *testing.T) {
 	s := newStack(t, nil)
-	forbidden := []string{"mazetrix", "misoft", "phuongna", "metran"}
+	forbidden := []string{"mazetrix", "misecx", "phuongna", "metran"}
 
 	// Check real page, robots.txt, llms.txt, PoW challenge page, and decoy world.
 	c := s.client("198.51.100.199", "sqlmap/1.8")

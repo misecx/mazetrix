@@ -1,7 +1,7 @@
 <div align="center">
   <p><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/mazetrix-logo-dark.svg" /><source media="(prefers-color-scheme: light)" srcset="./assets/mazetrix-logo-light.svg" /><img alt="Mazetrix Logo" src="./assets/mazetrix-logo-light.svg" width="320" height="64" /></picture></p>
   <p>Zero-dependency Go cyber deception proxy, RFC 9421 Web Bot Auth, AI Labyrinth, and Web-Worker PoW shield (<code>0.36 ms</code> sidecar inspection, sub-10 ms Fail-Open, single static binary).</p>
-  <p><a href="https://mazetrix.pages.dev">Website</a> | <a href="#30-second-quickstart">Quickstart</a> | <a href="#author-and-voluntary-support">Sponsor</a></p>
+  <p><a href="https://mazetrix.pages.dev">Website</a> | <a href="#quickstart-and-full-lifecycle">Quickstart</a> | <a href="./docs/WINDOWS-IIS.md">Windows IIS</a> | <a href="./docs/OPERATIONS-GUIDE.md">Operations Guide</a> | <a href="#author-and-voluntary-support">Sponsor</a></p>
   <p><a href="./docs/i18n/README.ar.md">Arabic (العربية)</a> &middot; <a href="./docs/i18n/README.zh-CN.md">Chinese (简体中文)</a> &middot; <a href="./docs/i18n/README.de.md">Deutsch</a> &middot; <strong>English</strong> &middot; <a href="./docs/i18n/README.es.md">Español</a> &middot; <a href="./docs/i18n/README.fr.md">Français</a> &middot; <a href="./docs/i18n/README.ja.md">Japanese (日本語)</a> &middot; <a href="./docs/i18n/README.ko.md">Korean (한국어)</a> &middot; <a href="./docs/i18n/README.pt-BR.md">Português</a> &middot; <a href="./docs/i18n/README.ru.md">Russian (Русский)</a> &middot; <a href="./docs/i18n/README.vi.md">Tiếng Việt</a></p>
 </div>
 
@@ -11,9 +11,25 @@ AI scrapers and autonomous pentest frameworks (`Artex`, `Strix`, `PentAGI`, `Sha
 
 Mazetrix routes verified search engines and real visitors straight to your origin in `0.36 ms`, while steering unauthorized AI crawlers and offensive agents into an endless Markov labyrinth, slow-drip tarpits, and polymorphic credential decoys that exhaust attacker time and token budgets.
 
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/screenshots/console-overview-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="./assets/screenshots/console-overview-light.png" />
+    <img alt="Mazetrix CE Command Console Overview" src="./assets/screenshots/console-overview-light.png" width="920" />
+  </picture>
+</div>
+
+| AI Session Forensics &amp; Token Drain | Windows Server &amp; IIS 10+ Connectors |
+| :---: | :---: |
+| ![Mazetrix CE Forensics Drawer](./assets/screenshots/console-forensics-dark.png) | ![Mazetrix CE Windows IIS Connectors](./assets/screenshots/console-iis-connectors-light.png) |
+| **AI Prompt Shield &amp; Policy Dry-Run** | **Dark Theme Cluster Telemetry** |
+| ![Mazetrix CE Prompt Shield](./assets/screenshots/console-policies-shield-light.png) | ![Mazetrix CE Dark Overview](./assets/screenshots/console-overview-dark.png) |
+
 ---
 
-## 30-Second Quickstart
+## Quickstart and Full Lifecycle
+
+Complete operator runbooks: [End-to-End Operations Guide](./docs/OPERATIONS-GUIDE.md) and [Windows Server &amp; IIS 10+ Guide](./docs/WINDOWS-IIS.md).
 
 ### Option 1: Docker Compose (Gateway + Bundled Demo App)
 
@@ -41,6 +57,26 @@ Verify stealth against 28 automated honeypot-tell checks at any time:
 ```bash
 mazetrix selftest -tells
 ```
+
+### Option 3: Windows Server &amp; IIS 10+ (PowerShell Admin)
+
+No Visual Studio or external SDK is required; `Install-MazetrixIIS.ps1` compiles `MazetrixHttpModule.cs` directly with the built-in `.NET Framework 4.x csc.exe` compiler and sets `<httpErrors existingResponse="PassThrough" />`.
+
+```powershell
+# 1. Install Mazetrix Windows service and provision Machine tokens
+.\deploy\Install-MazetrixWindows.ps1 -BinaryPath .\dist\mazetrix-windows-amd64.exe -Mode sidecar -Profile ai-shield
+
+# 2. Compile MazetrixHttpModule and attach cleanly to IIS (<=10 ms Fail-Open)
+.\connectors\iis\Install-MazetrixIIS.ps1 -SiteName "Default Web Site" -SidecarUrl "http://127.0.0.1:9081" -TimeoutMs 10
+```
+
+See [Windows Server &amp; IIS 10+ Guide](./docs/WINDOWS-IIS.md) for ARR setup, ASP.NET safe routes, and 1-command rollback (`-Uninstall`).
+
+### Console Sign-In (`:9090`) &amp; Zero-Downtime Upgrades
+
+- Read `MAZETRIX_ADMIN_TOKEN` from `/etc/mazetrix/mazetrix.env` on Linux/macOS or `[Environment]::GetEnvironmentVariable("MAZETRIX_ADMIN_TOKEN", "Machine")` on Windows.
+- Tunnel remotely over SSH (`ssh -N -L 9090:127.0.0.1:9090 ops@host`) and open `http://127.0.0.1:9090/`.
+- Reload policy rules with zero dropped connections via `mazetrix check-config` and `systemctl reload mazetrix` (`SIGHUP`), or follow the atomic binary upgrade steps in [Operations Guide](./docs/OPERATIONS-GUIDE.md).
 
 ---
 

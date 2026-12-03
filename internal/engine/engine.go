@@ -1,6 +1,6 @@
 // Copyright (c) 2026 PhuongNA (@misecx). Licensed under GNU AGPL-3.0.
 
-// Package engine exposes the unified Misoft Mazetrix core decision and deception
+// Package engine exposes the unified Mazetrix core decision and deception
 // engine shared identically by Model 1 (Customer Server Add-on / mode: sidecar)
 // and Model 2 (Standalone Edge Gateway / mode: gateway).
 package engine

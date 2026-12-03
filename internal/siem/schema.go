@@ -28,7 +28,7 @@ func marshalCleanJSON(v any) ([]byte, error) {
 }
 
 const (
-	IntegrationName = "misoft-mazetrix"
+	IntegrationName = "mazetrix"
 	SchemaVersion   = "1.1"
 )
 
@@ -733,7 +733,7 @@ func FormatSyslogWrapped(rec Record, format, host string) (string, error) {
 func FormatSplunkHEC(rec Record, host, index, sourcetype string) ([]byte, error) {
 	rec = rec.Normalize()
 	if sourcetype == "" {
-		sourcetype = "misoft:mazetrix:" + rec.Stream
+		sourcetype = "misecx:mazetrix:" + rec.Stream
 	}
 	env := map[string]any{
 		"time":       float64(rec.Timestamp.UnixMilli()) / 1000.0,

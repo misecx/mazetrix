@@ -1,6 +1,6 @@
 // Copyright (c) 2026 PhuongNA (@misecx). Licensed under GNU AGPL-3.0.
 
-// Package config loads and validates the Misoft Mazetrix configuration.
+// Package config loads and validates the Mazetrix configuration.
 // The format is JSON so that the binary stays self-contained on the Go
 // standard library. Environment variables prefer MAZETRIX_* with seamless
 // fallback to legacy METRAN_* names for backward compatibility.
@@ -315,7 +315,7 @@ type SensorCred struct {
 	MaxIPs   int    `json:"max_ips,omitempty"`
 }
 
-// AdminUser defines a local RBAC user for the Misoft Mazetrix Command Console.
+// AdminUser defines a local RBAC user for the Mazetrix Command Console.
 type AdminUser struct {
 	Username     string `json:"username"`
 	PasswordHash string `json:"password_hash"` // pbkdf2-sha512$iter$salt$hash
@@ -379,7 +379,7 @@ type Internal struct {
 
 type Config struct {
 	// Mode is gateway (Standalone Ring 1), sidecar (Add-on Model 1),
-	// sensor (Rings 2 & 3 decoys), or hub (Unified Misoft ASM/CERT Control Plane).
+	// sensor (Rings 2 & 3 decoys), or hub (Unified Misecx ASM/CERT Control Plane).
 	Mode string `json:"mode"`
 	// Ring (1, 2 or 3) and SensorName label every event of this node.
 	Ring       int    `json:"ring"`

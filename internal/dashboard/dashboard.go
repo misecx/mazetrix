@@ -1,6 +1,6 @@
 // Copyright (c) 2026 PhuongNA (@misecx). Licensed under GNU AGPL-3.0.
 
-// Package dashboard serves the Misoft Mazetrix Command Console (Dark SOC + Light CERT)
+// Package dashboard serves the Mazetrix Command Console (Dark SOC + Light CERT)
 // with RBAC/PBKDF2/TOTP/OIDC authentication, strict no-unsafe-inline CSP, live SSE,
 // full session forensics, active response actions, dual-mode onboarding, and audit logs.
 package dashboard
@@ -72,6 +72,7 @@ type Dashboard struct {
 	quietGet      func() bool
 	quietSet      func(bool)
 	policyRefresh func(siteName string)
+	auditHook     func(actor, role, action, target, detail string)
 	enterpriseDashboardState
 
 	auditMu sync.Mutex
@@ -87,7 +88,7 @@ type Dashboard struct {
 	pathPrefix      atomic.Pointer[string]
 }
 
-// New constructs the Misoft Mazetrix Command Console handler.
+// New constructs the Mazetrix Command Console handler.
 func New(cfg *config.Config, store *core.Store, tp *tarpit.Tarpit) *Dashboard {
 	d := &Dashboard{
 		cfg:       cfg,
@@ -214,6 +215,11 @@ func (d *Dashboard) SetSites(f func() []SiteView) {
 // SetHubBridge connects Hub global active-response and audit hooks.
 func (d *Dashboard) SetHubBridge(h HubBridge) { d.hub = h }
 
+// SetAuditHook connects standalone audit forwarding (e.g. Node.RecordAudit when Hub is disabled).
+func (d *Dashboard) SetAuditHook(fn func(actor, role, action, target, detail string)) {
+	d.auditHook = fn
+}
+
 // SetQuietModeHooks wires the 1-click Ring 1 Quiet Shield kill-switch into active gateways/sidecar.
 func (d *Dashboard) SetQuietModeHooks(get func() bool, set func(bool)) {
 	d.quietGet = get
@@ -251,6 +257,8 @@ func (d *Dashboard) recordAudit(p Principal, action, target, detail string) {
 	d.auditMu.Unlock()
 	if d.hub != nil {
 		d.hub.RecordAudit(p.Username, p.Role, action, target, detail)
+	} else if d.auditHook != nil {
+		d.auditHook(p.Username, p.Role, action, target, detail)
 	}
 }
 
@@ -598,7 +606,14 @@ func (d *Dashboard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				"bypass_prefixes":  sc.BypassPrefixes,
 				"route_rules":      sc.RouteRules,
 				"requests":         sum.Requests,
+				"proxied":          sum.Proxied,
+				"challenged":       sum.Challenged,
+				"decoy_requests":   sum.DecoyRequests,
+				"ai_agents":        sum.AIAgents,
+				"honeytoken_uses":  sum.HoneytokenUses,
 				"trapped":          sum.Trapped,
+				"active_deceive":   sum.Levels["deceive"],
+				"active_challenge": sum.Levels["challenge"],
 				"levels":           sum.Levels,
 			}
 		}
@@ -632,6 +647,18 @@ func (d *Dashboard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		d.handleQuietMode(w, r, principal)
 	case path == "/api/v1/connectors/install":
 		d.handleConnectorInstall(w, r)
+	case path == "/api/v1/prompt-shield":
+		d.handlePromptShieldRoot(w, r)
+	case path == "/api/v1/prompt-shield/settings" && r.Method == http.MethodPut:
+		d.handlePromptShieldSettings(w, r, principal)
+	case path == "/api/v1/prompt-shield/rules" && r.Method == http.MethodPost:
+		d.handlePromptShieldRulesCreate(w, r, principal)
+	case strings.HasPrefix(path, "/api/v1/prompt-shield/rules/"):
+		d.handlePromptShieldRuleItem(w, r, principal, strings.TrimPrefix(path, "/api/v1/prompt-shield/rules/"))
+	case path == "/api/v1/prompt-shield/preview" && r.Method == http.MethodPost:
+		d.handlePromptShieldPreview(w, r)
+	case path == "/api/v1/prompt-shield/reset" && r.Method == http.MethodPost:
+		d.handlePromptShieldReset(w, r, principal)
 	case d.serveEnterpriseAPI(w, r, path, principal):
 		return
 	case path == "/api/v1/audit":

@@ -800,6 +800,10 @@ func (s *Store) Get(ip, ua string) *Session {
 			if hardOK && now.Before(hardUntil) && (s.cfg == nil || s.cfg.Scoring.UnifiedIPDeceive()) {
 				sess.DeceiveUntil = hardUntil
 				sess.HasHardSignal = true
+				if sess.TrappedAt.IsZero() {
+					s.totals.Trapped++
+					sess.TrappedAt = now
+				}
 				if s.cfg != nil && s.cfg.Scoring.IPInheritScore > 0 {
 					sess.score = float64(s.cfg.Scoring.DeceiveAt)
 					sess.Signals["ip_reputation"]++
@@ -1103,6 +1107,10 @@ func (s *Store) markIPHardLocked(ip string, until time.Time) {
 			if until.After(other.DeceiveUntil) {
 				other.DeceiveUntil = until
 				other.HasHardSignal = true
+				if other.TrappedAt.IsZero() {
+					s.totals.Trapped++
+					other.TrappedAt = now
+				}
 			}
 		}
 	}
@@ -1727,6 +1735,11 @@ func (s *Store) ForceDeceive(idOrIP, actor string, ttl time.Duration) bool {
 			if sess.score < float64(s.cfg.Scoring.DeceiveAt) {
 				sess.score = float64(s.cfg.Scoring.DeceiveAt)
 			}
+			if sess.TrappedAt.IsZero() {
+				s.totals.Trapped++
+			}
+			sess.TrappedAt = now
+			s.emitLocked(sess, Event{Type: "admin_deceive", Detail: "trapped manually by " + actor})
 		}
 		return true
 	}

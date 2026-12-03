@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>MAZETRIX — ASM &amp; Cyber Deception Console</title>
+  <title>Mazetrix CE — ASM &amp; Cyber Deception Console</title>
   <link rel="stylesheet" href="/assets/app.css">
 </head>
 <body>
@@ -12,12 +12,16 @@
   <div id="login-view" class="login-backdrop hidden">
     <div class="login-card">
       <div class="login-brand">
-        <div class="misoft-wordmark" aria-label="MISOFT">
-          <span class="misoft-mi">MI</span><span class="misoft-soft">SOFT</span>
-        </div>
-        <span class="brand-divider" aria-hidden="true"></span>
+        <span class="ce-mark" aria-hidden="true">
+          <svg viewBox="0 0 28 28" fill="none">
+            <polygon points="14,2 25,8 14,14 3,8" fill="#3544BE"/>
+            <polygon points="3,8 14,14 14,26 3,20" fill="#262262"/>
+            <polygon points="25,8 14,14 14,26 25,20" fill="#1B184A"/>
+            <circle cx="14" cy="14" r="2.6" fill="#E1261C"/>
+          </svg>
+        </span>
         <div>
-          <div class="login-title">MAZETRIX</div>
+          <div class="login-title" id="login-brand-title">Mazetrix CE</div>
           <div class="login-sub">ASM &amp; Cyber Deception Console</div>
         </div>
       </div>
@@ -49,23 +53,27 @@
         <div id="login-error" class="alert-err hidden" role="alert"></div>
         <button type="submit" class="btn btn-primary btn-block" data-i18n="login_submit">Đăng nhập an toàn</button>
       </form>
-      <div class="login-footer" id="login-footer-version">Mazetrix v1.2.0 &bull; &copy; 2026 PhuongNA (Misoft)</div>
+      <div class="login-footer" id="login-footer-version">Mazetrix v1.2.0 &bull; &copy; 2026 PhuongNA (@misecx)</div>
     </div>
   </div>
 
-  <!-- Main Misoft Unified Top-Nav Console Shell (Option C — cert.misoft.vn Institutional Tonal) -->
+  <!-- Unified Top-Nav Console Shell (Option C — mazetrix.pages.dev Institutional Tonal) -->
   <div id="app-shell" class="app-shell hidden">
     <!-- Primary Sticky Institutional Header (60px) -->
     <header class="site-header">
       <div class="header-inner">
-        <a href="#command" class="brand-lockup" id="brand-home" aria-label="MAZETRIX Home">
-          <span class="misoft-wordmark" aria-hidden="true">
-            <span class="misoft-mi">MI</span><span class="misoft-soft">SOFT</span>
+        <a href="#command" class="brand-lockup" id="brand-home" aria-label="Mazetrix CE Home">
+          <span class="ce-mark" aria-hidden="true">
+            <svg viewBox="0 0 28 28" fill="none">
+              <polygon points="14,2 25,8 14,14 3,8" fill="#3544BE"/>
+              <polygon points="3,8 14,14 14,26 3,20" fill="#262262"/>
+              <polygon points="25,8 14,14 14,26 25,20" fill="#1B184A"/>
+              <circle cx="14" cy="14" r="2.6" fill="#E1261C"/>
+            </svg>
           </span>
-          <span class="brand-divider" aria-hidden="true"></span>
-          <span class="brand-text">
-            <span class="brand-name">Mazetrix</span>
-            <span class="brand-sub">ASM &amp; Deception</span>
+        <span class="brand-text">
+            <span class="brand-name" id="header-brand-name">Mazetrix</span>
+            <span class="brand-sub" id="header-brand-sub">ASM &amp; Deception</span>
           </span>
         </a>
 
@@ -861,7 +869,7 @@
           <div class="panel-head">
             <div class="panel-title-wrap">
               <svg class="ic panel-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l7 4v6c0 5-3.5 8.8-7 10-3.5-1.2-7-5-7-10V6l7-4z"/><path d="M9 12l2 2 4-4"/></svg>
-              <h2 data-i18n="lic_heading">Bản quyền Misoft Mazetrix, Dấu thủy vân &amp; Nâng cấp Trực tiếp</h2>
+              <h2 data-i18n="lic_heading">Bản quyền Mazetrix CE, Dấu thủy vân &amp; Nâng cấp Trực tiếp</h2>
             </div>
             <span id="lic-state-pill" class="badge badge-ok">ACTIVE</span>
           </div>
@@ -891,7 +899,7 @@
             <form id="license-install-form" class="stack-form mt-20">
               <div class="field">
                 <label for="lic-input" data-i18n="lic_install_label">Cài đặt / Nâng cấp Chứng thư Dịch vụ Ký số Ed25519 (Không cần khởi động lại)</label>
-                <textarea id="lic-input" class="ctrl-textarea mono" rows="4" placeholder="-----BEGIN MAZETRIX SERVICE CERTIFICATE-----&#10;MZLIC1...."></textarea>
+                <textarea id="lic-input" class="ctrl-textarea mono" rows="4" placeholder="-----BEGIN Mazetrix CE SERVICE CERTIFICATE-----&#10;MZLIC1...."></textarea>
               </div>
               <div class="toolbar">
                 <button type="submit" class="btn btn-primary" data-i18n="btn_install_lic">Kích hoạt Chứng thư</button>
@@ -995,7 +1003,7 @@
                 <div class="field">
                   <label for="sink-format" data-i18n="sink_lbl_fmt">Chuẩn định dạng (Format)</label>
                   <select id="sink-format" class="ctrl-select">
-                    <option value="wazuh_json">Wazuh JSON (misoft-mazetrix)</option>
+                    <option value="wazuh_json">Wazuh JSON (mazetrix)</option>
                     <option value="ecs">Elastic ECS 8.11</option>
                     <option value="ocsf">OCSF v1.1 (Detection Finding)</option>
                     <option value="cef">ArcSight / Sentinel CEF</option>
@@ -1073,7 +1081,7 @@
                 <option value="all">Stream: all</option>
               </select>
               <select id="export-format" class="ctrl-select">
-                <option value="wazuh_json">Wazuh JSON (misoft-mazetrix)</option>
+                <option value="wazuh_json">Wazuh JSON (mazetrix)</option>
                 <option value="ecs">Elastic ECS 8.11</option>
                 <option value="ocsf">OCSF v1.1 (Detection Finding)</option>
                 <option value="cef">ArcSight / Sentinel CEF</option>
@@ -1120,8 +1128,8 @@
 
       <!-- Institutional Footer -->
       <footer class="workspace-footer">
-        <span id="footer-product-version">MAZETRIX v1.2.0 &bull; ASM &amp; Cyber Deception Platform</span>
-        <span>&copy; 2026 PhuongNA (@misecx). Licensed under GNU AGPL-3.0.</span>
+        <span id="footer-product-version">Mazetrix CE v1.2.0 &bull; ASM &amp; Cyber Deception Platform</span>
+        <span id="workspace-copyright">&copy; 2026 PhuongNA (@misecx). Licensed under GNU AGPL-3.0.</span>
       </footer>
     </main>
   </div>

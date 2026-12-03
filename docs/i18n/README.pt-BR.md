@@ -11,6 +11,21 @@ Raspadores de IA e agentes autônomos de pentest (`Artex`, `Strix`, `PentAGI`) i
 
 O Mazetrix encaminha visitantes reais e buscadores verificados em `0,36 ms`, enquanto desvia bots não autorizados para um labirinto Markov infinito, tarpits lentos e credenciais falsas polimórficas.
 
+
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/console-overview-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="../../assets/screenshots/console-overview-light.png" />
+    <img alt="Mazetrix CE Command Console" src="../../assets/screenshots/console-overview-light.png" width="900" />
+  </picture>
+</div>
+
+| Forense de Sessões IA e Dreno de Tokens | Conectores Windows Server e IIS 10+ |
+| :---: | :---: |
+| ![Forensics](../../assets/screenshots/console-forensics-dark.png) | ![Windows IIS](../../assets/screenshots/console-iis-connectors-light.png) |
+| **AI Prompt Shield e Dry-Run de Políticas** | **Visão Geral em Tema Escuro** |
+| ![Prompt Shield](../../assets/screenshots/console-policies-shield-light.png) | ![Console Dark](../../assets/screenshots/console-overview-dark.png) |
+
 ---
 
 ## Início rápido em 30 segundos
@@ -33,6 +48,16 @@ mazetrix init -mode gateway -upstream http://127.0.0.1:8081 -profile balanced -s
 set -a; . ./mazetrix.env; set +a
 mazetrix run -config mazetrix.json
 mazetrix selftest -tells
+```
+
+
+### Windows IIS, Login no Console (:9090) e Atualização
+
+Guias completos: [Guia de Operações](../OPERATIONS-GUIDE.md) e [Guia Windows Server & IIS 10+](../WINDOWS-IIS.md):
+
+```powershell
+.\deploy\Install-MazetrixWindows.ps1 -BinaryPath .\dist\mazetrix-windows-amd64.exe -Mode sidecar -Profile ai-shield
+.\connectors\iis\Install-MazetrixIIS.ps1 -SiteName "Default Web Site" -SidecarUrl "http://127.0.0.1:9081" -TimeoutMs 10
 ```
 
 ---

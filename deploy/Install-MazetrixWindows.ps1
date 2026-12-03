@@ -5,9 +5,9 @@
 [CmdletBinding()]
 param(
     [string]$BinaryPath = ".\dist\mazetrix-windows-amd64.exe",
-    [string]$InstallDir = "C:\Program Files\Misoft\Mazetrix",
-    [string]$DataDir = "C:\ProgramData\Misoft\Mazetrix",
-    [ValidateSet("sidecar", "gateway", "sensor", "hub")]
+    [string]$InstallDir = "C:\Program Files\Mazetrix",
+    [string]$DataDir = "C:\ProgramData\Mazetrix",
+    [ValidateSet("sidecar", "gateway")]
     [string]$Mode = "sidecar",
     [ValidateSet("monitor", "balanced", "strict", "paranoid", "api", "ai-shield")]
     [string]$Profile = "monitor",
@@ -53,7 +53,7 @@ if (-not (Test-Path $CfgPath)) {
 }
 
 # Generate machine-scoped credentials once if absent
-foreach ($envName in @("MAZETRIX_SECRET", "MAZETRIX_ADMIN_TOKEN", "MAZETRIX_HUB_TOKEN", "MAZETRIX_CONNECTOR_TOKEN")) {
+foreach ($envName in @("MAZETRIX_SECRET", "MAZETRIX_ADMIN_TOKEN", "MAZETRIX_CONNECTOR_TOKEN")) {
     $existing = [System.Environment]::GetEnvironmentVariable($envName, "Machine")
     if ([string]::IsNullOrWhiteSpace($existing)) {
         $bytes = New-Object byte[] 24

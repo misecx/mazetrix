@@ -440,7 +440,7 @@ ProxyPassReverse %s/ http://%s/v1/decoy%s/
 			tokArg = fmt.Sprintf(` -ConnectorToken %q`, connToken)
 		}
 		return fmt.Sprintf(`<!-- Reference templates: connectors/iis/MazetrixHttpModule.cs, connectors/iis/web.config, connectors/iis/Install-MazetrixIIS.ps1 -->
-<!-- Register Misoft.Mazetrix.IIS.MazetrixHttpModule FIRST in IIS <system.webServer><modules> with preCondition="" -->
+<!-- Register Mazetrix.IIS.MazetrixHttpModule FIRST in IIS <system.webServer><modules> with preCondition="" -->
 <!-- Ensure <httpErrors existingResponse="PassThrough" /> is set so IIS does not overwrite Mazetrix 403/429 responses. -->
 <!-- Automated compile + web.config merge (with .mazetrix.bak backup & rollback): -->
 <!--   .\connectors\iis\Install-MazetrixIIS.ps1 -SiteName "Default Web Site" -SidecarUrl http://%s -TimeoutMs %d -InternalPrefix %q%s -->`,
@@ -481,7 +481,7 @@ ProxyPassReverse %s/ http://%s/v1/decoy%s/
 <!-- Compile MazetrixFilter.java into WEB-INF/classes (supports both Jakarta Servlet 5+ and Javax Servlet 4) -->
 <filter>
   <filter-name>MazetrixFilter</filter-name>
-  <filter-class>com.misoft.mazetrix.connector.MazetrixFilter</filter-class>
+  <filter-class>io.github.misecx.mazetrix.connector.MazetrixFilter</filter-class>
   <init-param>
     <param-name>sidecarUrl</param-name>
     <param-value>http://%s</param-value>

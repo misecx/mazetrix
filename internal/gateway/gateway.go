@@ -1,6 +1,6 @@
 // Copyright (c) 2026 PhuongNA (@misecx). Licensed under GNU AGPL-3.0.
 
-// Package gateway is the Ring 1 reverse proxy & core inspection engine for Misoft Mazetrix.
+// Package gateway is the Ring 1 reverse proxy & core inspection engine for Mazetrix.
 // It canonicalizes paths, extracts trusted client IPs across multi-header proxy chains,
 // scores sessions & IP aggregates, enforces route rules and CSP-safe baiting, and serves
 // either the real upstream, White-Label Web Worker PoW, or synthetic deception worlds.

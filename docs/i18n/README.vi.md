@@ -11,6 +11,21 @@ Các trình thu thập AI và công cụ kiểm thử tự hành (`Artex`, `Stri
 
 Mazetrix cho người dùng thật và bot tìm kiếm hợp lệ đi thẳng tới ứng dụng gốc chỉ mất `0.36 ms`, đồng thời dẫn trình cào AI trái phép và công cụ quét lỗ hổng vào mê cung văn bản Markov, tarpit nhỏ giọt và chứng thực giả đa hình nhằm tiêu hao thời gian lẫn ngân sách token của bên tấn công.
 
+
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/console-overview-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="../../assets/screenshots/console-overview-light.png" />
+    <img alt="Mazetrix CE Command Console" src="../../assets/screenshots/console-overview-light.png" width="900" />
+  </picture>
+</div>
+
+| Điều tra phiên AI & tiêu hao token | Trình kết nối Windows Server & IIS 10+ |
+| :---: | :---: |
+| ![Forensics](../../assets/screenshots/console-forensics-dark.png) | ![Windows IIS](../../assets/screenshots/console-iis-connectors-light.png) |
+| **AI Prompt Shield & Kiểm thử Policy Dry-Run** | **Tổng quan Giao diện Tối** |
+| ![Prompt Shield](../../assets/screenshots/console-policies-shield-light.png) | ![Console Dark](../../assets/screenshots/console-overview-dark.png) |
+
 ---
 
 ## Chạy thử trong 30 giây
@@ -40,6 +55,16 @@ Chạy bộ tự kiểm tra 28 hạng mục tàng hình bất kỳ lúc nào:
 
 ```bash
 mazetrix selftest -tells
+```
+
+
+### Windows IIS, Đăng nhập Console (:9090) & Nâng cấp
+
+Xem trọn bộ hướng dẫn vòng đời: [Tài liệu Vận hành (Cài đặt, Đăng nhập :9090, Nâng cấp)](../OPERATIONS-GUIDE.md) và [Hướng dẫn Windows Server & IIS 10+](../WINDOWS-IIS.md):
+
+```powershell
+.\deploy\Install-MazetrixWindows.ps1 -BinaryPath .\dist\mazetrix-windows-amd64.exe -Mode sidecar -Profile ai-shield
+.\connectors\iis\Install-MazetrixIIS.ps1 -SiteName "Default Web Site" -SidecarUrl "http://127.0.0.1:9081" -TimeoutMs 10
 ```
 
 ---

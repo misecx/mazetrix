@@ -205,7 +205,7 @@ func TestFakeLoginLayoutConsistencyAdminNavInsideMainAndEscapeLink(t *testing.T)
 }
 
 func TestDecoyOPSECZeroBrandOrHardcodedLeakage(t *testing.T) {
-	forbidden := []string{"mazetrix", "misoft", "phuongna", "metran", "corp.example", "svc-deploy"}
+	forbidden := []string{"mazetrix", "misecx", "phuongna", "metran", "corp.example", "svc-deploy"}
 	paths := []string{
 		"/.env", "/.aws/credentials", "/.git/config", "/.git/HEAD", "/.ssh/id_rsa",
 		"/actuator/env", "/debug/vars", "/config.php.bak", "/wp-config.php.bak",

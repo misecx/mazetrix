@@ -67,3 +67,28 @@ mazetrix selftest -tells
 راجع [CONTRIBUTING.md](../../CONTRIBUTING.md) و [SECURITY.md](../../SECURITY.md).
 
 </div>
+
+
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/console-overview-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="../../assets/screenshots/console-overview-light.png" />
+    <img alt="Mazetrix CE Command Console" src="../../assets/screenshots/console-overview-light.png" width="900" />
+  </picture>
+</div>
+
+| تحليل جلسات الذكاء الاصطناعي واستنزاف التوكن | موصلات Windows Server و IIS 10+ |
+| :---: | :---: |
+| ![Forensics](../../assets/screenshots/console-forensics-dark.png) | ![Windows IIS](../../assets/screenshots/console-iis-connectors-light.png) |
+| **درع Prompt Shield واختبار السياسات** | **نظرة عامة بالوضع الداكن** |
+| ![Prompt Shield](../../assets/screenshots/console-policies-shield-light.png) | ![Console Dark](../../assets/screenshots/console-overview-dark.png) |
+
+
+### Windows IIS وتسجيل الدخول والترقية
+
+راجع [دليل التشغيل الكامل (التثبيت، الدخول :9090، الترقية بدون توقف)](../OPERATIONS-GUIDE.md) و[دليل Windows Server و IIS 10+](../WINDOWS-IIS.md):
+
+```powershell
+.\deploy\Install-MazetrixWindows.ps1 -BinaryPath .\dist\mazetrix-windows-amd64.exe -Mode sidecar -Profile ai-shield
+.\connectors\iis\Install-MazetrixIIS.ps1 -SiteName "Default Web Site" -SidecarUrl "http://127.0.0.1:9081" -TimeoutMs 10
+```

@@ -212,6 +212,7 @@ func run(path string) error {
 	tok := token.New(cfg.Secret)
 
 	dashboard.HydratePolicyOverrides(cfg)
+	dashboard.HydratePromptShieldConfig(cfg)
 
 	var (
 		hostsMu   sync.RWMutex
@@ -321,6 +322,7 @@ func run(path string) error {
 
 	dash := dashboard.New(cfg, store, tp)
 	dash.SetQuietModeHooks(quietGet, quietSet)
+	dash.SetAuditHook(node.RecordAudit)
 	wireDashboardSessionValidator(node, dash)
 
 	if router != nil {
@@ -584,6 +586,7 @@ func reloadSidecarCE(ctx context.Context, dash *dashboard.Dashboard, b *gateway.
 	)
 	dash.WithPolicyLock(func() {
 		dashboard.HydratePolicyOverrides(nc)
+		dashboard.HydratePromptShieldConfig(nc)
 		var (
 			defSite  sidecar.SiteHandler
 			handlers []sidecar.SiteHandler
@@ -618,6 +621,7 @@ func reloadGatewaysCE(ctx context.Context, dash *dashboard.Dashboard, b *gateway
 	)
 	dash.WithPolicyLock(func() {
 		dashboard.HydratePolicyOverrides(nc)
+		dashboard.HydratePromptShieldConfig(nc)
 		ng, err = b.Build(nc)
 		if err != nil {
 			return
@@ -630,6 +634,7 @@ func reloadGatewaysCE(ctx context.Context, dash *dashboard.Dashboard, b *gateway
 			}
 			c := g.Config()
 			dashboard.LoadPolicyOverridesForSite(g.Store(), c)
+			dashboard.LoadPromptShieldForSite(g.Store(), c)
 			g.RefreshRuntimeConfig()
 			if b != nil {
 				if t := b.Tarpit(c.SiteName); t != nil {

@@ -241,7 +241,7 @@ func TestFakeBcryptAndFakeOpenSSHKey(t *testing.T) {
 		t.Fatalf("FakeOpenSSHKey missing ssh-ed25519 key type")
 	}
 	lower := strings.ToLower(key + string(raw))
-	for _, forbidden := range []string{"mazetrix", "misoft", "phuongna", "metran", "corp.example"} {
+	for _, forbidden := range []string{"mazetrix", "misecx", "phuongna", "metran", "corp.example"} {
 		if strings.Contains(lower, forbidden) {
 			t.Fatalf("OPSEC leak %q in FakeOpenSSHKey", forbidden)
 		}

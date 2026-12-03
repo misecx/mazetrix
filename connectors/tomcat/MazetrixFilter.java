@@ -15,7 +15,7 @@
 //   - Direct /__mt/ delegation for PoW escape (POST /__mt/pow), pow.js, and Ring-3 beacons.
 //   - Strips all internal X-Mazetrix-* headers from responses before returning to clients (OPSEC).
 
-package com.misoft.mazetrix.connector;
+package io.github.misecx.mazetrix.connector;
 
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;

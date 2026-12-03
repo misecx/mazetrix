@@ -1,6 +1,6 @@
-/* Copyright (c) 2026 PhuongNA (Misoft). All rights reserved. */
-/* Misoft Mazetrix 1.0 — Institutional Tonal Design System (Option C: Unified Top-Nav) */
-/* Aligned with cert.misoft.vn v7.5 + Self-Hosted Be Vietnam Pro (OFL-1.1, 100% Air-Gapped) */
+/* Copyright (c) 2026 PhuongNA (@misecx). Licensed under GNU AGPL-3.0. */
+/* Mazetrix CE — Institutional Tonal Design System (Option C: Unified Top-Nav) */
+/* Aligned with OSS Community v7.5 + Self-Hosted Be Vietnam Pro (OFL-1.1, 100% Air-Gapped) */
 
 /* Self-Hosted Be Vietnam Pro (Vietnamese + Latin subsets, 0 external CDN requests) */
 @font-face {
@@ -90,8 +90,8 @@ html[data-theme="light"] {
 
   --brand-navy: #262262;
   --brand-navy-hover: #191746;
-  --brand-misoft-navy: #2E3192;
-  --brand-misoft-red: #E1261C;
+  --brand-oss-navy: #2E3192;
+  --brand-oss-red: #E1261C;
   --brand-tint: #F3F5FC;
   --brand-soft: #EEF1FA;
   --brand-border: rgba(38, 34, 98, 0.20);
@@ -101,7 +101,7 @@ html[data-theme="light"] {
   --ink-secondary: #475569;
   --ink-muted: #64748B;
 
-  /* Whisper-Tinted Semantic Tokens (WCAG AAA 7:1+ contrast, cert.misoft.vn standard) */
+  /* Whisper-Tinted Semantic Tokens (WCAG AAA 7:1+ contrast, OSS Community standard) */
   --ok-bg: #F2FBF9;
   --ok-ink: #0F5E56;
   --ok-dot: #0D9488;
@@ -167,8 +167,8 @@ html[data-theme="dark"] {
 
   --brand-navy: #7C8CEB;
   --brand-navy-hover: #95A3F3;
-  --brand-misoft-navy: #A5B4FC;
-  --brand-misoft-red: #F05248;
+  --brand-oss-navy: #A5B4FC;
+  --brand-oss-red: #F05248;
   --brand-tint: #1B2030;
   --brand-soft: #22283C;
   --brand-border: rgba(124, 140, 235, 0.26);
@@ -247,7 +247,7 @@ html, body {
 .col-right { text-align: right; }
 .border-top { border-top: 1px solid var(--border-light); }
 
-/* Crisp Minimalist Outline Icons (Apple SF Symbols / cert.misoft.vn stroke style) */
+/* Crisp Minimalist Outline Icons (Apple SF Symbols / OSS Community stroke style) */
 .ic {
   width: 16px;
   height: 16px;
@@ -261,8 +261,8 @@ html, body {
 .ic-sm { width: 14px; height: 14px; stroke-width: 1.8; }
 .panel-ic { color: var(--brand-navy); }
 
-/* MISOFT Corporate Wordmark */
-.misoft-wordmark {
+/* Mazetrix Corporate Wordmark */
+.oss-wordmark {
   display: inline-flex;
   align-items: baseline;
   font-weight: 800;
@@ -271,13 +271,26 @@ html, body {
   line-height: 1;
   user-select: none;
 }
-.misoft-mi { color: var(--brand-misoft-red); }
-.misoft-soft { color: var(--brand-misoft-navy); }
+.oss-mi { color: var(--brand-oss-red); }
+.oss-soft { color: var(--brand-oss-navy); }
 .brand-divider {
   width: 1px;
   height: 22px;
   background: var(--border);
   flex-shrink: 0;
+}
+.ce-mark {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.ce-mark svg {
+  width: 24px;
+  height: 24px;
+  display: block;
 }
 
 /* Semantic 6px Status Dots — ZERO Neon Glow */
@@ -421,7 +434,7 @@ html, body {
   flex-direction: column;
 }
 
-/* Sticky 60px Institutional Topbar (cert.misoft.vn pattern) */
+/* Sticky 60px Institutional Topbar (OSS Community pattern) */
 .site-header {
   position: sticky;
   top: 0;
@@ -771,7 +784,7 @@ html, body {
   line-height: 1.35;
 }
 
-/* ==================== WHISPER-TINTED BADGES (cert.misoft.vn SIGNATURE) ==================== */
+/* ==================== WHISPER-TINTED BADGES (OSS Community SIGNATURE) ==================== */
 .badge,
 .pill,
 .chip {
@@ -932,7 +945,7 @@ html, body {
   display: block;
 }
 
-/* Three-Ring Posture — cert.misoft.vn Step-Row Pattern (ZERO Left Color Stripes!) */
+/* Three-Ring Posture — OSS Community Step-Row Pattern (ZERO Left Color Stripes!) */
 .ring-list {
   display: flex;
   flex-direction: column;

@@ -211,7 +211,7 @@ func TestStrictOPSECNoVendorStrings(t *testing.T) {
 		"ClientJS":        string(ClientJS()),
 		"WorkerJS":        string(WorkerJS()),
 	}
-	forbidden := []string{"mazetrix", "misoft", "phuongna", "metran", "mê trận"}
+	forbidden := []string{"mazetrix", "misecx", "phuongna", "metran", "mê trận"}
 	for name, content := range surfaces {
 		low := strings.ToLower(content)
 		for _, bad := range forbidden {

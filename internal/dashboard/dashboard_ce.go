@@ -2,34 +2,9 @@
 
 package dashboard
 
-import (
-	"net/http"
-
-	"github.com/misecx/mazetrix/internal/config"
-	"github.com/misecx/mazetrix/internal/core"
-)
+import "net/http"
 
 type enterpriseDashboardState struct{}
-
-func clonePromptShield(ps config.PromptShield) config.PromptShield { return ps }
-
-func (d *Dashboard) loadPromptShieldFromDisk()                      {}
-func (d *Dashboard) loadSitePromptShield(*core.Store, *config.Config) {}
-
-// WithPromptShieldLock runs fn under the dashboard policy lock (no-op prompt shield in CE).
-func (d *Dashboard) WithPromptShieldLock(fn func()) {
-	if d == nil {
-		if fn != nil {
-			fn()
-		}
-		return
-	}
-	d.psMu.Lock()
-	defer d.psMu.Unlock()
-	if fn != nil {
-		fn()
-	}
-}
 
 func (d *Dashboard) licenseStatus() any {
 	return map[string]any{

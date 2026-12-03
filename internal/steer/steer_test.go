@@ -178,7 +178,7 @@ func TestTimeSaltedBackoffChangesAcrossHours(t *testing.T) {
 
 func TestSteerOPSECAndDefensiveInvariant(t *testing.T) {
 	forbidden := []string{
-		"mazetrix", "misoft", "phuongna", "metran", "corp.example",
+		"mazetrix", "misecx", "phuongna", "metran", "corp.example",
 		"execute", "run this", "| sh", "| bash", "nc -e", "reverse shell", "rm -rf",
 	}
 	for _, loc := range []string{"en", "vi"} {
@@ -196,7 +196,7 @@ func TestSteerOPSECAndDefensiveInvariant(t *testing.T) {
 		_, jb := BackoffBody(30, loc, true)
 		_, hb := BackoffBody(30, loc, false)
 		combined := strings.ToLower(string(jb) + string(hb))
-		for _, bad := range []string{"mazetrix", "misoft", "phuongna", "metran", "corp.example"} {
+		for _, bad := range []string{"mazetrix", "misecx", "phuongna", "metran", "corp.example"} {
 			if strings.Contains(combined, bad) {
 				t.Fatalf("OPSEC leak %q in backoff body (%s)", bad, loc)
 			}

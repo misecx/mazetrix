@@ -516,7 +516,7 @@ func (m *Manager) TestSink(ctx context.Context, sinkID string) []SinkTestResult 
 		Ring:      1,
 		Sensor:    m.host,
 		SrcIP:     "127.0.0.1",
-		Detail:    "Misoft Mazetrix live SIEM connectivity verification",
+		Detail:    "Mazetrix live SIEM connectivity verification",
 		Message:   "[Mazetrix] TEST SIEM connectivity verification",
 		Status:    "open",
 	}.Normalize()
