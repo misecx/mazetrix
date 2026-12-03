@@ -1,5 +1,5 @@
-// Copyright (c) 2026 PhuongNA (Misoft). All rights reserved.
-// Misoft Mazetrix 1.2.0 — Model 1 (Add-on) Pure Java Servlet Filter for Apache Tomcat / Jetty / WebLogic
+// Copyright (c) 2026 PhuongNA (@misecx). Licensed under GNU AGPL-3.0.
+// Mazetrix — Model 1 (Add-on) Pure Java Servlet Filter for Apache Tomcat / Jetty / WebLogic
 //
 // Zero external dependencies (JDK 8+ stdlib + Servlet API only).
 // Compatibility:

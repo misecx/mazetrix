@@ -1,5 +1,5 @@
-// Copyright (c) 2026 PhuongNA (Misoft). All rights reserved.
-// Misoft Mazetrix 1.2.0 — Model 1 (Add-on) Cloudflare Worker Thin Connector
+// Copyright (c) 2026 PhuongNA (@misecx). Licensed under GNU AGPL-3.0.
+// Mazetrix — Model 1 (Add-on) Cloudflare Worker Thin Connector
 // Forwards verified Cloudflare JA4 + CF-Connecting-IP + WAF/routing/browser headers and
 // bounded POST/PUT/PATCH bodies (<=8 KB on non-static routes) to Mazetrix Decision API
 // with WAN-realistic Fail-Open timeout (default 200ms).

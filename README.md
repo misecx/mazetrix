@@ -1,7 +1,8 @@
 <div align="center">
   <p><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/mazetrix-logo-dark.svg" /><source media="(prefers-color-scheme: light)" srcset="./assets/mazetrix-logo-light.svg" /><img alt="Mazetrix Logo" src="./assets/mazetrix-logo-light.svg" width="320" height="64" /></picture></p>
   <p>Zero-dependency Go cyber deception proxy, RFC 9421 Web Bot Auth, AI Labyrinth, and Web-Worker PoW shield (<code>0.36 ms</code> sidecar inspection, sub-10 ms Fail-Open, single static binary).</p>
-  <p><a href="https://mazetrix.pages.dev">Website</a> | <a href="./README.vi.md">Tiếng Việt</a> | <a href="https://mazetrix.pages.dev/#quickstart">Quickstart</a> | <a href="https://mazetrix.pages.dev/#donate">Sponsor</a></p>
+  <p><a href="https://mazetrix.pages.dev">Website</a> | <a href="#30-second-quickstart">Quickstart</a> | <a href="#author-and-voluntary-support">Sponsor</a></p>
+  <p><a href="./docs/i18n/README.ar.md">Arabic (العربية)</a> &middot; <a href="./docs/i18n/README.zh-CN.md">Chinese (简体中文)</a> &middot; <a href="./docs/i18n/README.de.md">Deutsch</a> &middot; <strong>English</strong> &middot; <a href="./docs/i18n/README.es.md">Español</a> &middot; <a href="./docs/i18n/README.fr.md">Français</a> &middot; <a href="./docs/i18n/README.ja.md">Japanese (日本語)</a> &middot; <a href="./docs/i18n/README.ko.md">Korean (한국어)</a> &middot; <a href="./docs/i18n/README.pt-BR.md">Português</a> &middot; <a href="./docs/i18n/README.ru.md">Russian (Русский)</a> &middot; <a href="./docs/i18n/README.vi.md">Tiếng Việt</a></p>
 </div>
 
 [![Go Version](https://img.shields.io/badge/Go-1.24%2B-00ADD8?style=flat-square&logo=go)](./go.mod) [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue?style=flat-square)](./LICENSE) [![Zero Dependencies](https://img.shields.io/badge/Dependencies-0%20external-success?style=flat-square)](./go.mod) [![RFC 9421](https://img.shields.io/badge/Web%20Bot%20Auth-RFC%209421-orange?style=flat-square)](#5-anti-ai-pillars) [![Sidecar RTT](https://img.shields.io/badge/Sidecar%20p50-0.36%20ms-informational?style=flat-square)](#deployment-modes) [![Agentic Defense](https://img.shields.io/badge/Pentest%20Agents-Artex%20%7C%20Strix%20%7C%20PentAGI-critical?style=flat-square)](#5-anti-ai-pillars)
@@ -45,7 +46,7 @@ mazetrix selftest -tells
 
 ## 5 Anti-AI Pillars
 
-| Pillar | What It Defends Against | How Community Edition Works |
+| Pillar | What It Defends Against | How It Works |
 | :--- | :--- | :--- |
 | 1. RFC 9421 Web Bot Auth & SEO Guard | Blocking Googlebot/Bingbot by mistake, or bots spoofing search UAs | Verifies Ed25519/HTTP Message Signatures (`Signature` / `Signature-Input`) plus reverse DNS/ASN checks for search engines and ACME. |
 | 2. AI Labyrinth & HTTP Tarpit | Blind LLM scrapers (`Bytespider`, `CCBot`, `GPTBot`) ignoring `robots.txt` | Injects CSP-compliant hidden trap links into HTML; unauthorized crawlers hit an infinite Markov corpus throttled with small RAM-light byte drips. |
@@ -71,7 +72,7 @@ mazetrix doctor -config mazetrix.json
 
 ## Comparison with Related Tools
 
-| Capability | Mazetrix CE | Anubis | Endlessh | Fail2ban | CrowdSec |
+| Capability | Mazetrix | Anubis | Endlessh | Fail2ban | CrowdSec |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | Language & Runtime Deps | Go 1.24 (0 external) | Go | C | Python | Go + SQLite/Hub |
 | RFC 9421 + rDNS Good-Bot Guard | Built-in | Partial / manual | No | No | AppSec / Bouncer |
@@ -90,19 +91,17 @@ All trap paths (`internal_prefix`), polymorphic credential prefixes (`internal/t
 
 ---
 
-## Author, Voluntary Support & Commercial Services
+## Author and Voluntary Support
 
-Mazetrix Community Edition is published under GNU AGPL-3.0 by PhuongNA (`@misecx`).
+Mazetrix is free and open-source software published under GNU AGPL-3.0 by PhuongNA (`@misecx`). All features in this repository are available cleanly without license keys or paywalls.
 
-If Mazetrix saves bandwidth or blocks automated noise on your infrastructure, voluntary personal sponsorship helps fund maintenance and new open-source stack profiles via [GitHub Sponsors](https://github.com/sponsors/misecx), [mazetrix.pages.dev/#donate](https://mazetrix.pages.dev/#donate), or personal VietQR below. Sponsorship is purely voluntary and carries no feature gates or support SLAs.
+If Mazetrix saves bandwidth or blocks automated noise on your servers, voluntary personal sponsorship helps fund maintenance and new open-source stack profiles via [GitHub Sponsors](https://github.com/sponsors/misecx), [mazetrix.pages.dev/#donate](https://mazetrix.pages.dev/#donate), or the personal VietQR card below. Sponsorship is purely voluntary and carries no feature gates or support obligations.
 
 <details>
 <summary>Personal VietQR / Napas 247 (SACOMBANK - Nguyen Anh Phuong)</summary>
 <p><img src="./assets/vietqr-donate.png" alt="VietQR Napas 247 - Nguyen Anh Phuong - SACOMBANK 68989" width="240" /></p>
 <p>Bank: SACOMBANK (Napas 247) | Account Holder: NGUYEN ANH PHUONG | Account No.: <code>68989</code> | Memo: <code>CHUYEN TIEN NHANH QUA QR</code></p>
 </details>
-
-Organizations requiring managed cyber-defense operations, signed `.mzpack` threat-intelligence feeds, cross-IP 64-shard `authHash` correlation, stateful `HoneySQLi` / MCP decoys, Firewall/WAF EDL sync, multi-node mTLS Hub, or SLA-backed service certificates can explore managed plans at [mazetrixpro.pages.dev](https://mazetrixpro.pages.dev).
 
 ## Contributing
 

@@ -9,7 +9,7 @@
   "steering": {
     "mode": "engage",
     "canary": true,
-    "organization": "Enterprise Organization"
+    "organization": "Example Organization"
   },
   "content": {
     "generator": "algorithmic",

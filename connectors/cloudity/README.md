@@ -1,6 +1,6 @@
-# Misoft Mazetrix 1.2.0 — Cloudity / Cloudrity WAF & CDN Integration Guide
+# Mazetrix — Cloudity / Cloudrity WAF & CDN Integration Guide
 
-This guide covers deploying **Misoft Mazetrix** (Model 1 Sidecar or Model 2 Gateway) behind **Cloudity / Cloudrity WAF & CDN** so real client IPs, HTTPS schemes, PoW challenges, and deception responses operate cleanly with zero false positives.
+This guide covers deploying **Mazetrix** (Model 1 Sidecar or Model 2 Gateway) behind **Cloudity / Cloudrity WAF & CDN** so real client IPs, HTTPS schemes, PoW challenges, and deception responses operate cleanly with zero false positives.
 
 ## 1. Recommended Mazetrix Profile & Network Settings
 

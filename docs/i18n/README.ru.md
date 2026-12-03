@@ -1,0 +1,67 @@
+<div align="center">
+  <p><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/mazetrix-logo-dark.svg" /><source media="(prefers-color-scheme: light)" srcset="../../assets/mazetrix-logo-light.svg" /><img alt="Mazetrix Logo" src="../../assets/mazetrix-logo-light.svg" width="320" height="64" /></picture></p>
+  <p>Прокси киберобмана на чистом Go без внешних зависимостей: RFC 9421 Web Bot Auth, AI-лабиринт и Web-Worker PoW (sidecar <code>0,36 мс</code>, Fail-Open &lt;= 10 мс, единый статический бинарник).</p>
+  <p><a href="https://mazetrix.pages.dev">Сайт</a> | <a href="#быстрый-старт-за-30-секунд">Быстрый старт</a> | <a href="#автор-и-добровольная-поддержка">Поддержать</a></p>
+  <p><a href="./README.ar.md">Arabic (العربية)</a> &middot; <a href="./README.zh-CN.md">Chinese (简体中文)</a> &middot; <a href="./README.de.md">Deutsch</a> &middot; <a href="../../README.md">English</a> &middot; <a href="./README.es.md">Español</a> &middot; <a href="./README.fr.md">Français</a> &middot; <a href="./README.ja.md">Japanese (日本語)</a> &middot; <a href="./README.ko.md">Korean (한국어)</a> &middot; <a href="./README.pt-BR.md">Português</a> &middot; <strong>Russian (Русский)</strong> &middot; <a href="./README.vi.md">Tiếng Việt</a></p>
+</div>
+
+[![Go Version](https://img.shields.io/badge/Go-1.24%2B-00ADD8?style=flat-square&logo=go)](../../go.mod) [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue?style=flat-square)](../../LICENSE) [![Zero Dependencies](https://img.shields.io/badge/Dependencies-0%20external-success?style=flat-square)](../../go.mod) [![RFC 9421](https://img.shields.io/badge/Web%20Bot%20Auth-RFC%209421-orange?style=flat-square)](#5-уровней-защиты-от-ии)
+
+AI-скраперы и автономные пентест-агенты (`Artex`, `Strix`, `PentAGI`) игнорируют `robots.txt` и постоянно меняют прокси. Простая блокировка кодом `403` нарушает SEO-индексацию или заставляет скрапер сменить IP.
+
+Mazetrix пропускает реальных пользователей и проверенные поисковые системы за `0,36 мс`, направляя неавторизованных ИИ-ботов в бесконечный Марковский лабиринт, HTTP-тарпит и к полиморфным приманкам учётных данных.
+
+---
+
+## Быстрый старт за 30 секунд
+
+```bash
+git clone https://github.com/misecx/mazetrix.git
+cd mazetrix
+docker compose up -d
+```
+
+- Защищённый порт: `http://127.0.0.1:8080`
+- Локальная консоль (`127.0.0.1`): `http://127.0.0.1:9090`
+- Проверка ловушки `/.env`: `curl -i http://127.0.0.1:8080/.env`
+
+Либо сборка через Go 1.24+:
+
+```bash
+go install github.com/misecx/mazetrix/cmd/mazetrix@latest
+mazetrix init -mode gateway -upstream http://127.0.0.1:8081 -profile balanced -stack wordpress -out mazetrix.json
+set -a; . ./mazetrix.env; set +a
+mazetrix run -config mazetrix.json
+mazetrix selftest -tells
+```
+
+---
+
+## 5 уровней защиты от ИИ
+
+| Уровень | Цель защиты | Принцип работы |
+| :--- | :--- | :--- |
+| 1. RFC 9421 и защита SEO | Ошибочная блокировка Googlebot/Bingbot | Проверяет подписи Ed25519 (`Signature` / `Signature-Input`) и rDNS/ASN поисковиков. |
+| 2. ИИ-лабиринт и HTTP-тарпит | LLM-скраперы (`Bytespider`, `CCBot`) | Внедряет скрытые CSP-совместимые ссылки и удерживает ботов в Марковском корпусе. |
+| 3. JA4 + Детект агентов + 8 CMS | `Artex`, `Strix`, `PentAGI` | Выявляет несоответствие `JA4`/UA, OAST, IMDS SSRF и включает `wordpress`, `joomla`, `drupal`, `ghost`, `strapi`, `laravel`, `nextjs-spa`, `generic`. |
+| 4. Адаптивный Web-Worker PoW и Honeycreds | Сканирование `/.env`, `/.git/config`, `/backup.sql` | Настоящие браузеры не видят задержек; скомпрометированные HMAC-токены мгновенно вызывают тревогу. |
+| 5. SSH Slow-Banner Tarpit | Перебор паролей на 22 порту | Задерживает SSH-сканеры и учитывает потраченные часы злоумышленников в `:9090`. |
+
+## Режимы развертывания
+
+- **Sidecar (`mode: sidecar`)**: Подключается к Nginx, Apache, IIS, Envoy, HAProxy или Traefik через `mazetrix attach` с Fail-Open `<= 10 мс`.
+- **Gateway (`mode: gateway`)**: Автономный TLS 1.2+/HTTP/2 обратный прокси со сбором `JA4` и горячей перезагрузкой по `SIGHUP`.
+
+## Автор и добровольная поддержка
+
+Mazetrix распространяется бесплатно по лицензии GNU AGPL-3.0 автором PhuongNA (`@misecx`) без платных ограничений. Добровольное некоммерческое пожертвование через [GitHub Sponsors](https://github.com/sponsors/misecx), [mazetrix.pages.dev/#donate](https://mazetrix.pages.dev/#donate) или личный VietQR ниже помогает поддерживать проект.
+
+<details>
+<summary>Personal VietQR / Napas 247 (SACOMBANK - Nguyen Anh Phuong)</summary>
+<p><img src="../../assets/vietqr-donate.png" alt="VietQR Napas 247 - Nguyen Anh Phuong - SACOMBANK 68989" width="240" /></p>
+<p>Bank: SACOMBANK (Napas 247) | Account Holder: NGUYEN ANH PHUONG | Account No.: <code>68989</code> | Memo: <code>CHUYEN TIEN NHANH QUA QR</code></p>
+</details>
+
+## Участие в разработке
+
+Правила и политика безопасности описаны в [CONTRIBUTING.md](../../CONTRIBUTING.md) и [SECURITY.md](../../SECURITY.md).

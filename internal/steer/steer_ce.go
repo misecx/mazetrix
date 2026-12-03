@@ -1,4 +1,4 @@
-// Copyright (c) 2026 PhuongNA (@misecx). All rights reserved.
+// Copyright (c) 2026 PhuongNA (@misecx). Licensed under GNU AGPL-3.0.
 
 package steer
 

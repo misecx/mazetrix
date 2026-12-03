@@ -13,8 +13,8 @@ import (
 )
 
 const (
-	attachBegin = "# >>> MISOFT MAZETRIX ADD-ON BEGIN (managed by mazetrix attach) >>>"
-	attachEnd   = "# <<< MISOFT MAZETRIX ADD-ON END <<<"
+	attachBegin = "# >>> MAZETRIX ADD-ON BEGIN (managed by mazetrix attach) >>>"
+	attachEnd   = "# <<< MAZETRIX ADD-ON END <<<"
 )
 
 // readEnvValue extracts KEY=VAL from a dotenv file (e.g. mazetrix.env) if present.

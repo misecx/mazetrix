@@ -1,4 +1,4 @@
-// Copyright (c) 2026 PhuongNA (@misecx). All rights reserved.
+// Copyright (c) 2026 PhuongNA (@misecx). Licensed under GNU AGPL-3.0.
 
 // Package version holds product branding and copyright metadata for Mazetrix.
 // OPSEC RULE: Metadata from this package must NEVER be emitted on attacker-facing

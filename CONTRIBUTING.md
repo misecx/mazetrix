@@ -14,8 +14,8 @@ CGO_ENABLED=0 go build -o /tmp/mazetrix ./cmd/mazetrix
 rm -f /tmp/mazetrix
 ```
 
-## Contributor License Agreement (CLA)
+## Contribution Guidelines
 
 By submitting a Pull Request or patch to `github.com/misecx/mazetrix`, you confirm that:
 1. Your contribution is original work that you have the legal right to submit.
-2. You grant the repository maintainer, PhuongNA (`@misecx`), a perpetual, irrevocable, worldwide, non-exclusive, royalty-free right to use, modify, sublicense, and distribute your contribution under both GNU AGPL-3.0 and commercial licensing terms.
+2. Your contribution is licensed under GNU AGPL-3.0 as part of this open-source project.

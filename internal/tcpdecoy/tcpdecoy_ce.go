@@ -1,4 +1,4 @@
-// Copyright (c) 2026 PhuongNA (@misecx). All rights reserved.
+// Copyright (c) 2026 PhuongNA (@misecx). Licensed under GNU AGPL-3.0.
 
 package tcpdecoy
 
@@ -12,17 +12,17 @@ import (
 )
 
 // Listen in Community Edition binds the slow-banner SSH tarpit when sv.Type == "ssh".
-// Enterprise-only multi-protocol service decoys require Enterprise Edition.
+// Enterprise-only multi-protocol service decoys are disabled in this build.
 func (d *Decoys) Listen(ctx context.Context, sv config.Service) (net.Addr, error) {
 	if sv.Type == "ssh" {
 		return d.ListenSSH(ctx, sv.Listen)
 	}
-	return nil, fmt.Errorf("tcpdecoy service %q requires Enterprise Edition", sv.Type)
+	return nil, fmt.Errorf("tcpdecoy service %q is not enabled in this build", sv.Type)
 }
 
-// ListenShell requires Enterprise Edition; in Community Edition it returns an explicit notice.
+// ListenShell is not enabled in this build; in Community Edition it returns an explicit notice.
 func (d *Decoys) ListenShell(context.Context, string) (net.Addr, error) {
-	return nil, fmt.Errorf("fake interactive shell requires Enterprise Edition")
+	return nil, fmt.Errorf("fake interactive shell is not enabled in this build")
 }
 
 // Start launches the Community Edition SSH tarpit listener if configured.

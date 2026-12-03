@@ -1,5 +1,5 @@
-﻿# Copyright (c) 2026 PhuongNA (Misoft). All rights reserved.
-# Misoft Mazetrix 1.2.0 — Windows Server IIS 10.0+ Add-on Installer & Uninstaller
+﻿# Copyright (c) 2026 PhuongNA (@misecx). Licensed under GNU AGPL-3.0.
+# Mazetrix — Windows Server IIS 10.0+ Add-on Installer & Uninstaller
 #
 # Features:
 #   - Compiles MazetrixHttpModule.cs directly with built-in .NET Framework 4.x csc.exe (no Visual Studio needed).
@@ -202,14 +202,14 @@ if ($PSCmdlet.ShouldProcess($SiteName, "Compile Misoft.Mazetrix.IIS.dll and regi
         $binCmd = "`"$MazetrixExe`" run -config `"$ConfigPath`""
         $existingSvc = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
         if ($null -eq $existingSvc) {
-            New-Service -Name $ServiceName -BinaryPathName $binCmd -DisplayName "Misoft Mazetrix 1.2.0 Sidecar" -StartupType Automatic | Out-Null
+            New-Service -Name $ServiceName -BinaryPathName $binCmd -DisplayName "Mazetrix Sidecar" -StartupType Automatic | Out-Null
         } else {
             if ($existingSvc.Status -ne "Stopped") {
                 Stop-Service -Name $ServiceName -Force
             }
             sc.exe delete $ServiceName | Out-Null
             Start-Sleep -Seconds 1
-            New-Service -Name $ServiceName -BinaryPathName $binCmd -DisplayName "Misoft Mazetrix 1.2.0 Sidecar" -StartupType Automatic | Out-Null
+            New-Service -Name $ServiceName -BinaryPathName $binCmd -DisplayName "Mazetrix Sidecar" -StartupType Automatic | Out-Null
         }
         sc.exe failure $ServiceName reset= 60 actions= restart/3000/restart/5000/restart/10000 | Out-Null
         Start-Service -Name $ServiceName

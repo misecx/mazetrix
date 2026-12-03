@@ -1,5 +1,5 @@
--- Copyright (c) 2026 PhuongNA (Misoft). All rights reserved.
--- Misoft Mazetrix 1.2.0 — Model 1 (Add-on) Apache HTTP Server mod_lua Thin Bouncer (Fail-Open <= 10ms)
+-- Copyright (c) 2026 PhuongNA (@misecx). Licensed under GNU AGPL-3.0.
+-- Mazetrix — Model 1 (Add-on) Apache HTTP Server mod_lua Thin Bouncer (Fail-Open <= 10ms)
 --
 -- Features:
 --   - Hard Fail-Open (default 10ms timeout): any sidecar outage lets Apache serve real app untouched.

@@ -1,5 +1,5 @@
-# Copyright (c) 2026 PhuongNA (Misoft). All rights reserved.
-# Misoft Mazetrix 1.2.0 — F5 BIG-IP LTM / AWAF (ASM) Production iRule
+# Copyright (c) 2026 PhuongNA (@misecx). Licensed under GNU AGPL-3.0.
+# Mazetrix — F5 BIG-IP LTM / AWAF (ASM) Production iRule
 #
 # PURPOSE:
 #   1. Safely propagates real client IP via trusted X-Forwarded-For + X-Client-IP.

@@ -153,8 +153,6 @@ func main() {
 		}
 	case "version":
 		fmt.Println(version.Banner())
-	case "ca", "siem", "archive", "license", "bait":
-		log.Fatalf("%s requires Enterprise Edition (Misoft Mazetrix Service Plan)", os.Args[1])
 	default:
 		usage()
 		os.Exit(2)
@@ -170,7 +168,7 @@ func run(path string) error {
 		return err
 	}
 	if cfg.Mode != "gateway" && cfg.Mode != "sidecar" {
-		return fmt.Errorf("mode %q requires Enterprise Edition; Community Edition supports mode=gateway and mode=sidecar", cfg.Mode)
+		return fmt.Errorf("unsupported mode %q (supported: gateway, sidecar)", cfg.Mode)
 	}
 	tokenWasSet := config.EnvFirst("MAZETRIX_ADMIN_TOKEN", "METRAN_ADMIN_TOKEN") != ""
 	secretWasSet := config.EnvFirst("MAZETRIX_SECRET", "METRAN_SECRET") != ""

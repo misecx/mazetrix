@@ -1,7 +1,7 @@
 // Copyright (c) 2026 PhuongNA (@misecx). Licensed under GNU AGPL-3.0.
 
 // Package runtimegate decouples core inspection, gateway, sidecar, SIEM, and
-// control packages from commercial extensions, egress gate, and
+// control packages from optional extensions, egress gate, and
 // ring-3 bait packages so Mazetrix Community Edition builds without any
 // licensing or enterprise code on disk.
 package runtimegate

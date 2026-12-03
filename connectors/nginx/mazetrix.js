@@ -1,5 +1,5 @@
-// Copyright (c) 2026 PhuongNA (Misoft). All rights reserved.
-// Misoft Mazetrix 1.2.0 — Model 1 (Add-on) Nginx njs Fail-Open Thin Bouncer
+// Copyright (c) 2026 PhuongNA (@misecx). Licensed under GNU AGPL-3.0.
+// Mazetrix — Model 1 (Add-on) Nginx njs Fail-Open Thin Bouncer
 //
 // Guarantees:
 //   - F01: Explicit r.error() alert on 401/403 misconfigured connector token (never silent fail-open).

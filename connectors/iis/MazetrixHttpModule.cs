@@ -1,5 +1,5 @@
-// Copyright (c) 2026 PhuongNA (Misoft). All rights reserved.
-// Misoft Mazetrix 1.2.0 — Model 1 (Customer Server Add-on) Thin Connector for Windows Server IIS 10.0+
+// Copyright (c) 2026 PhuongNA (@misecx). Licensed under GNU AGPL-3.0.
+// Mazetrix — Model 1 (Customer Server Add-on) Thin Connector for Windows Server IIS 10.0+
 //
 // Targets .NET Framework 4.5–4.8+ (C# 5.0 compatible with built-in Windows Server csc.exe, zero external deps).
 // Guarantees:
@@ -622,7 +622,7 @@ namespace Misoft.Mazetrix.IIS
                             int code = (int)res.StatusCode;
                             if (code == 401 || code == 403)
                             {
-                                Trace.TraceError("Misoft Mazetrix MISCONFIG: sidecar rejected connector auth (HTTP " + code + ") — verify Mazetrix:ConnectorToken");
+                                Trace.TraceError("Mazetrix MISCONFIG: sidecar rejected connector auth (HTTP " + code + ") — verify Mazetrix:ConnectorToken");
                                 return;
                             }
                             if (code >= 500)

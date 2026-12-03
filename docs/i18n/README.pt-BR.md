@@ -1,0 +1,67 @@
+<div align="center">
+  <p><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/mazetrix-logo-dark.svg" /><source media="(prefers-color-scheme: light)" srcset="../../assets/mazetrix-logo-light.svg" /><img alt="Mazetrix Logo" src="../../assets/mazetrix-logo-light.svg" width="320" height="64" /></picture></p>
+  <p>Proxy de decepção cibernética em Go sem dependências externas, com RFC 9421 Web Bot Auth, Labirinto IA e escudo PoW em Web Worker (sidecar <code>0,36 ms</code>, Fail-Open &lt;= 10 ms).</p>
+  <p><a href="https://mazetrix.pages.dev">Site</a> | <a href="#início-rápido-em-30-segundos">Início Rápido</a> | <a href="#autor-e-apoio-voluntário">Apoiar</a></p>
+  <p><a href="./README.ar.md">Arabic (العربية)</a> &middot; <a href="./README.zh-CN.md">Chinese (简体中文)</a> &middot; <a href="./README.de.md">Deutsch</a> &middot; <a href="../../README.md">English</a> &middot; <a href="./README.es.md">Español</a> &middot; <a href="./README.fr.md">Français</a> &middot; <a href="./README.ja.md">Japanese (日本語)</a> &middot; <a href="./README.ko.md">Korean (한국어)</a> &middot; <strong>Português</strong> &middot; <a href="./README.ru.md">Russian (Русский)</a> &middot; <a href="./README.vi.md">Tiếng Việt</a></p>
+</div>
+
+[![Go Version](https://img.shields.io/badge/Go-1.24%2B-00ADD8?style=flat-square&logo=go)](../../go.mod) [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue?style=flat-square)](../../LICENSE) [![Zero Dependencies](https://img.shields.io/badge/Dependencies-0%20external-success?style=flat-square)](../../go.mod) [![RFC 9421](https://img.shields.io/badge/Web%20Bot%20Auth-RFC%209421-orange?style=flat-square)](#5-pilares-anti-ia)
+
+Raspadores de IA e agentes autônomos de pentest (`Artex`, `Strix`, `PentAGI`) ignoram `robots.txt` e alternam proxies continuamente. Responder com `403` pode prejudicar a indexação SEO ou apenas fazer o atacante trocar de IP.
+
+O Mazetrix encaminha visitantes reais e buscadores verificados em `0,36 ms`, enquanto desvia bots não autorizados para um labirinto Markov infinito, tarpits lentos e credenciais falsas polimórficas.
+
+---
+
+## Início rápido em 30 segundos
+
+```bash
+git clone https://github.com/misecx/mazetrix.git
+cd mazetrix
+docker compose up -d
+```
+
+- Origem protegida: `http://127.0.0.1:8080`
+- Console local (`127.0.0.1`): `http://127.0.0.1:9090`
+- Testar isca `/.env`: `curl -i http://127.0.0.1:8080/.env`
+
+Ou instalar via Go 1.24+:
+
+```bash
+go install github.com/misecx/mazetrix/cmd/mazetrix@latest
+mazetrix init -mode gateway -upstream http://127.0.0.1:8081 -profile balanced -stack wordpress -out mazetrix.json
+set -a; . ./mazetrix.env; set +a
+mazetrix run -config mazetrix.json
+mazetrix selftest -tells
+```
+
+---
+
+## 5 Pilares Anti-IA
+
+| Pilar | O que bloqueia | Como funciona |
+| :--- | :--- | :--- |
+| 1. RFC 9421 e Proteção SEO | Bloqueio acidental de Googlebot/Bingbot | Valida assinaturas Ed25519 HTTP (`Signature` / `Signature-Input`) e rDNS/ASN oficial. |
+| 2. Labirinto IA e Tarpit HTTP | Scrapers LLM (`Bytespider`, `CCBot`) | Injeta links ocultos compatíveis com CSP para prender crawlers em um corpus Markov leve. |
+| 3. JA4 + Assinaturas Agênticas + 8 CMS | `Artex`, `Strix`, `PentAGI` | Detecta divergência `JA4`/UA, OAST, IMDS SSRF e inclui `wordpress`, `joomla`, `drupal`, `ghost`, `strapi`, `laravel`, `nextjs-spa` e `generic`. |
+| 4. Web-Worker PoW e Honeycreds | Varreduras em `/.env`, `/.git/config`, `/backup.sql` | Navegadores reais nunca esperam; tokens derivados via HMAC disparam alerta ao serem reutilizados. |
+| 5. SSH Slow-Banner Tarpit | Força bruta na porta 22 | Mantém conexões SSH presas e contabiliza horas retidas no console `:9090`. |
+
+## Modos de implantação
+
+- **Sidecar (`mode: sidecar`)**: Integra-se ao Nginx, Apache, IIS, Envoy, HAProxy ou Traefik com `mazetrix attach` e Fail-Open `<= 10 ms`.
+- **Gateway (`mode: gateway`)**: Proxy reverso TLS 1.2+/HTTP/2 com captura `JA4` e recarga sem queda via `SIGHUP`.
+
+## Autor e apoio voluntário
+
+O Mazetrix é software livre sob licença GNU AGPL-3.0 mantido por PhuongNA (`@misecx`), sem chaves de licença ou recursos bloqueados. Apoios pessoais voluntários via [GitHub Sponsors](https://github.com/sponsors/misecx), [mazetrix.pages.dev/#donate](https://mazetrix.pages.dev/#donate) ou VietQR abaixo ajudam na manutenção contínua.
+
+<details>
+<summary>Personal VietQR / Napas 247 (SACOMBANK - Nguyen Anh Phuong)</summary>
+<p><img src="../../assets/vietqr-donate.png" alt="VietQR Napas 247 - Nguyen Anh Phuong - SACOMBANK 68989" width="240" /></p>
+<p>Bank: SACOMBANK (Napas 247) | Account Holder: NGUYEN ANH PHUONG | Account No.: <code>68989</code> | Memo: <code>CHUYEN TIEN NHANH QUA QR</code></p>
+</details>
+
+## Contribuir
+
+Veja [CONTRIBUTING.md](../../CONTRIBUTING.md) e [SECURITY.md](../../SECURITY.md).

@@ -1,0 +1,67 @@
+<div align="center">
+  <p><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/mazetrix-logo-dark.svg" /><source media="(prefers-color-scheme: light)" srcset="../../assets/mazetrix-logo-light.svg" /><img alt="Mazetrix Logo" src="../../assets/mazetrix-logo-light.svg" width="320" height="64" /></picture></p>
+  <p>外部依存ゼロの Go 製サイバーデセプション・プロキシ、RFC 9421 Web Bot Auth、AI ラビリンス、Web-Worker PoW 防御（サイドカー <code>0.36 ms</code>、10 ms 未満の Fail-Open、単一静的バイナリ）。</p>
+  <p><a href="https://mazetrix.pages.dev">公式サイト</a> | <a href="#30-秒クイックスタート">クイックスタート</a> | <a href="#作者と任意スポンサーシップ">スポンサー</a></p>
+  <p><a href="./README.ar.md">Arabic (العربية)</a> &middot; <a href="./README.zh-CN.md">Chinese (简体中文)</a> &middot; <a href="./README.de.md">Deutsch</a> &middot; <a href="../../README.md">English</a> &middot; <a href="./README.es.md">Español</a> &middot; <a href="./README.fr.md">Français</a> &middot; <strong>Japanese (日本語)</strong> &middot; <a href="./README.ko.md">Korean (한국어)</a> &middot; <a href="./README.pt-BR.md">Português</a> &middot; <a href="./README.ru.md">Russian (Русский)</a> &middot; <a href="./README.vi.md">Tiếng Việt</a></p>
+</div>
+
+[![Go Version](https://img.shields.io/badge/Go-1.24%2B-00ADD8?style=flat-square&logo=go)](../../go.mod) [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue?style=flat-square)](../../LICENSE) [![Zero Dependencies](https://img.shields.io/badge/Dependencies-0%20external-success?style=flat-square)](../../go.mod) [![RFC 9421](https://img.shields.io/badge/Web%20Bot%20Auth-RFC%209421-orange?style=flat-square)](#5つの反-ai-防壁)
+
+AI スクレイパーや自律型ペネトレーションテストエージェント（`Artex`、`Strix`、`PentAGI`）は `robots.txt` を無視し、プロキシ IP を頻繁に切り替えます。一律に `403` を返すと検索エンジンのクロール（SEO）を損ねたり、即座に別 IP から再試行されたりします。
+
+Mazetrix は正当なブラウザや検証済み検索クローラーを `0.36 ms` でオリジンへ通しつつ、未許可の AI クローラーと攻撃エージェントを無限 Markov ラビリンス、低負荷 HTTP Tarpit、動的ハニーポット認証情報へ誘導します。
+
+---
+
+## 30 秒クイックスタート
+
+```bash
+git clone https://github.com/misecx/mazetrix.git
+cd mazetrix
+docker compose up -d
+```
+
+- 保護対象オリジン：`http://127.0.0.1:8080`
+- ローカルコンソール（`127.0.0.1`）：`http://127.0.0.1:9090`
+- おとりエンドポイント確認：`curl -i http://127.0.0.1:8080/.env`
+
+Go 1.24+ での直接ビルド・検証手順：
+
+```bash
+go install github.com/misecx/mazetrix/cmd/mazetrix@latest
+mazetrix init -mode gateway -upstream http://127.0.0.1:8081 -profile balanced -stack wordpress -out mazetrix.json
+set -a; . ./mazetrix.env; set +a
+mazetrix run -config mazetrix.json
+mazetrix selftest -tells
+```
+
+---
+
+## 5つの反 AI 防壁
+
+| 防壁 | 対象 | 仕組み |
+| :--- | :--- | :--- |
+| 1. RFC 9421 認証 & SEO 保護 | Googlebot/Bingbot の誤遮断 | Ed25519 HTTP 署名（`Signature` / `Signature-Input`）および rDNS/ASN を検証します。 |
+| 2. AI ラビリンス & HTTP Tarpit | LLM クローラー（`Bytespider`、`CCBot`） | CSP 準拠の隠しトラップを埋め込み、省メモリな低速 Markov 迷路へ誘導します。 |
+| 3. JA4 + エージェント検知 + 8 CMS プリセット | `Artex`、`Strix`、`PentAGI` | `JA4` 不一致や OAST 通信を検知し、`wordpress`、`joomla`、`drupal`、`ghost`、`strapi`、`laravel`、`nextjs-spa`、`generic` を内蔵します。 |
+| 4. 適応型 Web-Worker PoW & ハニークレデンシャル | `/.env`、`/.git/config`、`/backup.sql` 探索 | 正規ブラウザに待機画面を出さず、HMAC 由来の偽認証情報の再利用を即座に検知します。 |
+| 5. SSH スローバナー Tarpit | ポート 22 の総当たり攻撃 | SSH スキャナーを遅延させ、消費した時間とトークン量を `:9090` に記録します。 |
+
+## デプロイモード
+
+- **Sidecar モード (`mode: sidecar`)**：Nginx、Apache、IIS、Envoy、HAProxy、Traefik に `mazetrix attach` で接続し、`10 ms` 以内の Fail-Open を保証します。
+- **Gateway モード (`mode: gateway`)**：`JA4` フィンガープリント取得と `SIGHUP` 無停止リロードを備えたスタンドアロン TLS 1.2+/HTTP/2 リバースプロキシです。
+
+## 作者と任意スポンサーシップ
+
+Mazetrix は PhuongNA（`@misecx`）によって GNU AGPL-3.0 ライセンスで公開されている完全無料のオープンソースソフトウェアです。維持・開発への任意のご支援は [GitHub Sponsors](https://github.com/sponsors/misecx)、[mazetrix.pages.dev/#donate](https://mazetrix.pages.dev/#donate)、または下記の個人向け VietQR より受け付けています。
+
+<details>
+<summary>Personal VietQR / Napas 247 (SACOMBANK - Nguyen Anh Phuong)</summary>
+<p><img src="../../assets/vietqr-donate.png" alt="VietQR Napas 247 - Nguyen Anh Phuong - SACOMBANK 68989" width="240" /></p>
+<p>Bank: SACOMBANK (Napas 247) | Account Holder: NGUYEN ANH PHUONG | Account No.: <code>68989</code> | Memo: <code>CHUYEN TIEN NHANH QUA QR</code></p>
+</details>
+
+## コントリビューション
+
+プルリクエストや脆弱性報告のガイドラインは [CONTRIBUTING.md](../../CONTRIBUTING.md) と [SECURITY.md](../../SECURITY.md) をご覧ください。

@@ -1,6 +1,6 @@
-# Misoft Mazetrix 1.2.0 — Imperva WAF (Cloud WAF / Incapsula & SecureSphere) Integration Guide
+# Mazetrix — Imperva WAF (Cloud WAF / Incapsula & SecureSphere) Integration Guide
 
-This guide explains how to deploy **Misoft Mazetrix** (Model 1 Sidecar or Model 2 Gateway) behind **Imperva Cloud WAF (Incapsula)** or **Imperva SecureSphere (On-Premises)** with zero false positives and full deception fidelity.
+This guide explains how to deploy **Mazetrix** (Model 1 Sidecar or Model 2 Gateway) behind **Imperva Cloud WAF (Incapsula)** or **Imperva SecureSphere (On-Premises)** with zero false positives and full deception fidelity.
 
 ## 1. Recommended Mazetrix Profile & Network Settings
 

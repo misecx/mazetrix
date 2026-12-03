@@ -1,10 +1,11 @@
 <div align="center">
-  <p><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/mazetrix-logo-dark.svg" /><source media="(prefers-color-scheme: light)" srcset="./assets/mazetrix-logo-light.svg" /><img alt="Mazetrix Logo" src="./assets/mazetrix-logo-light.svg" width="320" height="64" /></picture></p>
+  <p><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/mazetrix-logo-dark.svg" /><source media="(prefers-color-scheme: light)" srcset="../../assets/mazetrix-logo-light.svg" /><img alt="Mazetrix Logo" src="../../assets/mazetrix-logo-light.svg" width="320" height="64" /></picture></p>
   <p>Proxy phòng thủ đánh lừa bằng Go không phụ thuộc ngoài, xác thực RFC 9421, mê cung AI và lá chắn PoW trên Web Worker (Sidecar <code>0.36 ms</code>, Fail-Open dưới 10 ms, một tệp thực thi tĩnh).</p>
-  <p><a href="https://mazetrix.pages.dev/vi/">Trang chủ</a> | <a href="./README.md">English</a> | <a href="https://mazetrix.pages.dev/vi/#quickstart">Chạy nhanh</a> | <a href="https://mazetrix.pages.dev/vi/#donate">Ủng hộ tác giả</a></p>
+  <p><a href="https://mazetrix.pages.dev/vi/">Trang chủ</a> | <a href="#chạy-thử-trong-30-giây">Chạy nhanh</a> | <a href="#tác-giả-và-ủng-hộ-tự-nguyện">Ủng hộ tác giả</a></p>
+  <p><a href="./README.ar.md">Arabic (العربية)</a> &middot; <a href="./README.zh-CN.md">Chinese (简体中文)</a> &middot; <a href="./README.de.md">Deutsch</a> &middot; <a href="../../README.md">English</a> &middot; <a href="./README.es.md">Español</a> &middot; <a href="./README.fr.md">Français</a> &middot; <a href="./README.ja.md">Japanese (日本語)</a> &middot; <a href="./README.ko.md">Korean (한국어)</a> &middot; <a href="./README.pt-BR.md">Português</a> &middot; <a href="./README.ru.md">Russian (Русский)</a> &middot; <strong>Tiếng Việt</strong></p>
 </div>
 
-[![Go Version](https://img.shields.io/badge/Go-1.24%2B-00ADD8?style=flat-square&logo=go)](./go.mod) [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue?style=flat-square)](./LICENSE) [![Zero Dependencies](https://img.shields.io/badge/Dependencies-0%20external-success?style=flat-square)](./go.mod) [![RFC 9421](https://img.shields.io/badge/Web%20Bot%20Auth-RFC%209421-orange?style=flat-square)](#5-tru-cot-chong-ai) [![Sidecar RTT](https://img.shields.io/badge/Sidecar%20p50-0.36%20ms-informational?style=flat-square)](#hai-mo-hinh-trien-khai)
+[![Go Version](https://img.shields.io/badge/Go-1.24%2B-00ADD8?style=flat-square&logo=go)](../../go.mod) [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue?style=flat-square)](../../LICENSE) [![Zero Dependencies](https://img.shields.io/badge/Dependencies-0%20external-success?style=flat-square)](../../go.mod) [![RFC 9421](https://img.shields.io/badge/Web%20Bot%20Auth-RFC%209421-orange?style=flat-square)](#5-trụ-cột-chống-ai) [![Sidecar RTT](https://img.shields.io/badge/Sidecar%20p50-0.36%20ms-informational?style=flat-square)](#hai-mô-hình-triển-khai)
 
 Các trình thu thập AI và công cụ kiểm thử tự hành (`Artex`, `Strix`, `PentAGI`, `Shannon`) thường bỏ qua `robots.txt`, tự giải cổng JS sơ sài và đổi địa chỉ proxy liên tục. Nếu máy chủ chỉ trả mã `403`, trình cào sẽ đổi IP ngay lập tức hoặc hệ thống vô tình chặn nhầm máy tìm kiếm làm tụt thứ hạng SEO.
 
@@ -45,7 +46,7 @@ mazetrix selftest -tells
 
 ## 5 Trụ cột Chống AI
 
-| Trụ cột | Vấn đề xử lý | Cơ chế trong bản Cộng đồng (CE) |
+| Trụ cột | Vấn đề xử lý | Cơ chế hoạt động |
 | :--- | :--- | :--- |
 | 1. Xác thực Bot hợp lệ RFC 9421 & Bảo vệ SEO | Chặn nhầm Googlebot/Bingbot hoặc bot giả danh User-Agent | Xác thực chữ ký HTTP `Signature` / `Signature-Input` (Ed25519) kèm rDNS/ASN ngược cho công cụ tìm kiếm và Let's Encrypt ACME. |
 | 2. Mê cung AI & Nhả gói tin nhỏ giọt | Trình cào LLM bất tuân `robots.txt` | Gắn liên kết bẫy vô hình chuẩn CSP trong HTML; trình cào tự động đi vào mê cung văn bản Markov vô tận kèm cơ chế nhỏ giọt tiết kiệm RAM. |
@@ -69,7 +70,7 @@ mazetrix doctor -config mazetrix.json
 
 ## So sánh với các Công cụ Phổ biến
 
-| Tính năng | Mazetrix CE | Anubis | Endlessh | Fail2ban | CrowdSec |
+| Tính năng | Mazetrix | Anubis | Endlessh | Fail2ban | CrowdSec |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | Ngôn ngữ & Thư viện ngoài | Go 1.24 (0 ngoài) | Go | C | Python | Go + SQLite/Hub |
 | RFC 9421 + Kiểm tra ngược DNS | Sẵn có | Thủ công | Không | Không | Bouncer riêng |
@@ -82,20 +83,18 @@ mazetrix doctor -config mazetrix.json
 
 ---
 
-## Tác giả, Ủng hộ Tự nguyện & Dịch vụ Doanh nghiệp
+## Tác giả và Ủng hộ Tự nguyện
 
-Mazetrix bản Cộng đồng được phát hành miễn phí theo giấy phép GNU AGPL-3.0 bởi PhuongNA (`@misecx`).
+Mazetrix được phát hành miễn phí theo giấy phép GNU AGPL-3.0 bởi PhuongNA (`@misecx`). Toàn bộ tính năng đều mở sẵn, không có khóa bản quyền hay rào cản thương mại.
 
-Nếu Mazetrix giúp giảm tải cho máy chủ của bạn, tác giả trân trọng mọi khoản ủng hộ cá nhân hoàn toàn tự nguyện qua [GitHub Sponsors](https://github.com/sponsors/misecx), [mazetrix.pages.dev/vi/#donate](https://mazetrix.pages.dev/vi/#donate) hoặc mã VietQR cá nhân bên dưới. Việc ủng hộ không kèm theo cam kết dịch vụ hay mở khóa tính năng.
+Nếu Mazetrix giúp giảm tải cho máy chủ của bạn, tác giả trân trọng mọi khoản ủng hộ cá nhân hoàn toàn tự nguyện qua [GitHub Sponsors](https://github.com/sponsors/misecx), [mazetrix.pages.dev/vi/#donate](https://mazetrix.pages.dev/vi/#donate) hoặc mã VietQR bên dưới. Việc ủng hộ không kèm theo cam kết dịch vụ hay ràng buộc thương mại.
 
 <details>
 <summary>Mã VietQR cá nhân / Napas 247 (SACOMBANK - Nguyễn Anh Phương)</summary>
-<p><img src="./assets/vietqr-donate.png" alt="VietQR Napas 247 - Nguyễn Anh Phương - SACOMBANK 68989" width="240" /></p>
+<p><img src="../../assets/vietqr-donate.png" alt="VietQR Napas 247 - Nguyen Anh Phuong - SACOMBANK 68989" width="240" /></p>
 <p>Ngân hàng: SACOMBANK (Napas 247) | Chủ tài khoản: NGUYEN ANH PHUONG | Số tài khoản: <code>68989</code> | Nội dung: <code>CHUYEN TIEN NHANH QUA QR</code></p>
 </details>
 
-Các tổ chức cần dịch vụ giám sát vận hành tập trung, nguồn cấp tri thức mối đe dọa ký số `.mzpack`, theo dõi liên IP 64 phân đoạn, `HoneySQLi` / giả lập `MCP`, đồng bộ EDL với tường lửa/WAF, cụm điều khiển Hub mTLS hoặc chứng thư dịch vụ có SLA có thể tham khảo tại [mazetrixpro.pages.dev](https://mazetrixpro.pages.dev/vi/).
-
 ## Đóng góp mã nguồn
 
-Xem quy trình kiểm thử và Thỏa thuận Đóng góp (CLA) tại [CONTRIBUTING.md](./CONTRIBUTING.md) và chính sách báo lỗi bảo mật tại [SECURITY.md](./SECURITY.md).
+Xem quy trình kiểm thử và hướng dẫn gửi Pull Request tại [CONTRIBUTING.md](../../CONTRIBUTING.md) cùng chính sách báo lỗi bảo mật tại [SECURITY.md](../../SECURITY.md).
