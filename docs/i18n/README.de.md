@@ -13,6 +13,7 @@ Mazetrix leitet verifizierte Suchmaschinen-Crawler und reguläre Nutzer in `0,06
 
 
 <div align="center">
+  <p><img alt="Mazetrix Active Deception 15s Demo" src="../../assets/mazetrix-demo.gif" width="900" /></p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/console-overview-dark.png" />
     <source media="(prefers-color-scheme: light)" srcset="../../assets/screenshots/console-overview-light.png" />

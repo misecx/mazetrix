@@ -12,6 +12,7 @@ AI scrapers and autonomous pentest frameworks (`Artex`, `Strix`, `PentAGI`, `Sha
 Mazetrix routes verified search engines and real visitors straight to your origin in `0.06–0.17 ms` median Sidecar latency (`0.025 ms` in-process `Inspect`; measured on Apple M3 Max 14-core, `profile=balanced`, `enforce=full`), providing self-hosted anti-bot protection, LLM crawler tarpits, WAF-compatible decoys, and autonomous prompt-injection defense across Linux, macOS, Windows/IIS, and Docker without sacrificing SEO.
 
 <div align="center">
+  <p><img alt="Mazetrix Active Deception 15s Demo" src="./assets/mazetrix-demo.gif" width="920" /></p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./assets/screenshots/console-overview-dark.png" />
     <source media="(prefers-color-scheme: light)" srcset="./assets/screenshots/console-overview-light.png" />

@@ -13,6 +13,7 @@ Mazetrix 让验证通过的搜索引擎与真实访客在 `0.06-0.17 ms p50` 内
 
 
 <div align="center">
+  <p><img alt="Mazetrix Active Deception 15s Demo" src="../../assets/mazetrix-demo.gif" width="900" /></p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/console-overview-dark.png" />
     <source media="(prefers-color-scheme: light)" srcset="../../assets/screenshots/console-overview-light.png" />
