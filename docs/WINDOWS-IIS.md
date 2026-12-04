@@ -1,6 +1,15 @@
 # Mazetrix Community Edition: Windows Server & IIS 10+ Guide
 
-Production deployment guide for Microsoft Windows Server 2019, 2022, and 2025 with IIS 10.0+, covering service installation, in-box native `HttpModule` compilation, Command Console login (`:9090`), ASP.NET and CMS safe routes, non-destructive binary upgrades, and clean 1-command rollback.
+Production deployment guide for Microsoft Windows Server 2016, 2019, 2022, and 2025 (native local `mazetrix.exe` + IIS 10.0+) as well as legacy Windows Server 2012 / 2012 R2 (IIS 8.0/8.5 Thin Connector forwarding to a remote sidecar), covering service installation, in-box native `HttpModule` compilation, Command Console login (`:9090`), ASP.NET and CMS safe routes, non-destructive binary upgrades, and clean 1-command rollback.
+
+## Windows Server Compatibility Matrix (2012–2025)
+
+| Windows Server | NT Kernel & IIS | Native `mazetrix.exe` Agent (Win32 SCM) | IIS `MazetrixHttpModule.cs` (.NET 4.5+, C# 5.0) | Recommended Architecture |
+| :--- | :--- | :--- | :--- | :--- |
+| **Server 2025** | NT 10.0 · IIS 10.0 | Supported (verified on `windows-2025` / PS 7) | Supported (`csc.exe /langversion:5`) | Local Sidecar + IIS Module or DMZ Gateway |
+| **Server 2022** | NT 10.0 · IIS 10.0 | Supported (verified on `windows-2022` / WinPS 5.1) | Supported (`csc.exe /langversion:5`) | Local Sidecar + IIS Module or DMZ Gateway |
+| **Server 2019 / 2016** | NT 10.0 · IIS 10.0 | Supported (PE Subsystem `10.0`, WinPS 5.1+) | Supported (`csc.exe /langversion:5`) | Local Sidecar + IIS Module or DMZ Gateway |
+| **Server 2012 R2 / 2012** *(EOL)* | NT 6.3 / 6.2 · IIS 8.5 / 8.0 | Not supported (Go 1.24+ binaries enforce `MajorSubsystemVersion=10.0` + `bcryptprimitives.dll!ProcessPrng`) | Supported via Remote Sidecar (`Install-MazetrixIIS.ps1` only, `.NET 4.5+`) | Install `MazetrixHttpModule` on IIS 8.0/8.5 pointing `-SidecarUrl` to a Linux or Server 2016+ Mazetrix node |
 
 ---
 

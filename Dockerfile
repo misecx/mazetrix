@@ -1,12 +1,12 @@
 # Copyright (c) 2026 PhuongNA (@misecx). Licensed under GNU AGPL-3.0.
 ARG GO_IMAGE=golang:1.24-alpine
 ARG RUNTIME_IMAGE=gcr.io/distroless/static-debian12:nonroot
-ARG VERSION=1.3.0
+ARG VERSION=1.3.1
 ARG COMMIT=dev
 ARG BUILD_DATE=unknown
 
 FROM ${GO_IMAGE} AS build
-ARG VERSION=1.3.0
+ARG VERSION=1.3.1
 ARG COMMIT=dev
 ARG BUILD_DATE=unknown
 WORKDIR /src
@@ -18,7 +18,7 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X github.com/misecx/mazetr
  && mkdir -p /out/data /out/run
 
 FROM ${RUNTIME_IMAGE}
-ARG VERSION=1.3.0
+ARG VERSION=1.3.1
 LABEL org.opencontainers.image.title="Mazetrix Community Edition" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.authors="PhuongNA (@misecx)" \

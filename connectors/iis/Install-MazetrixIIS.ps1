@@ -1,5 +1,6 @@
 ﻿# Copyright (c) 2026 PhuongNA (@misecx). Licensed under GNU AGPL-3.0.
-# Mazetrix — Windows Server IIS 10.0+ Add-on Installer & Uninstaller
+# Mazetrix — Windows Server IIS 8.0/8.5/10.0+ Add-on Installer & Uninstaller
+# Supports local/remote sidecar on Server 2016/2019/2022/2025 (IIS 10.0+) and Remote Sidecar on Server 2012/2012 R2 (IIS 8.0/8.5, .NET 4.5+).
 #
 # Features:
 #   - Compiles MazetrixHttpModule.cs directly with built-in .NET Framework 4.x csc.exe (no Visual Studio needed).
@@ -86,7 +87,7 @@ if (-not (Test-Path $sourceCs)) {
     throw "MazetrixHttpModule.cs not found beside script at: $sourceCs"
 }
 
-# 1. Locate built-in .NET Framework 4.x C# compiler (present on all Windows Server 2016/2019/2022 IIS hosts).
+# 1. Locate built-in .NET Framework 4.x C# compiler (present on Windows Server 2012/2012 R2/2016/2019/2022/2025 IIS hosts with .NET 4.5+).
 $cscCandidates = @(
     (Join-Path $env:WINDIR "Microsoft.NET\Framework64\v4.0.30319\csc.exe"),
     (Join-Path $env:WINDIR "Microsoft.NET\Framework\v4.0.30319\csc.exe")

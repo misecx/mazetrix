@@ -499,3 +499,19 @@ func TestAdminPathPrefixValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadStripsUTF8BOM(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "bom-config.json")
+	jsonBody := `{"secret":"bom-test-secret-0123456789abcdef","upstream":"http://127.0.0.1:8081"}`
+	payload := append([]byte{0xEF, 0xBB, 0xBF}, []byte(jsonBody)...)
+	if err := os.WriteFile(p, payload, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(p)
+	if err != nil {
+		t.Fatalf("Load with UTF-8 BOM failed: %v", err)
+	}
+	if cfg.Secret != "bom-test-secret-0123456789abcdef" {
+		t.Fatalf("unexpected secret after BOM load: %q", cfg.Secret)
+	}
+}

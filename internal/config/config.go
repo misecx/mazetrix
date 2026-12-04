@@ -7,6 +7,7 @@
 package config
 
 import (
+	"bytes"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -1023,7 +1024,7 @@ func Load(path string) (*Config, error) {
 		if err != nil {
 			return nil, err
 		}
-		raw = b
+		raw = bytes.TrimPrefix(b, []byte{0xEF, 0xBB, 0xBF})
 	}
 	if err := c.decodeWithProfile(raw); err != nil {
 		return nil, fmt.Errorf("config %s: %w", path, err)

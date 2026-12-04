@@ -1,5 +1,5 @@
 // Copyright (c) 2026 PhuongNA (@misecx). Licensed under GNU AGPL-3.0.
-// Mazetrix — Model 1 (Customer Server Add-on) Thin Connector for Windows Server IIS 10.0+
+// Mazetrix — Model 1 Thin Connector for Windows Server IIS 8.0/8.5 (Server 2012/2012 R2 Remote Sidecar) & IIS 10.0+ (Server 2016/2019/2022/2025)
 //
 // Targets .NET Framework 4.5–4.8+ (C# 5.0 compatible with built-in Windows Server csc.exe, zero external deps).
 // Guarantees:

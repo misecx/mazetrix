@@ -1,6 +1,7 @@
 ﻿# Copyright (c) 2026 PhuongNA (@misecx). Licensed under GNU AGPL-3.0.
 # Mazetrix Community Edition — Production Windows Service Installer / Uninstaller
-# Installs MazetrixAgent (Model 1 Sidecar or Model 2 Gateway/Sensor) cleanly on Windows Server 2019/2022/2025.
+# Installs MazetrixAgent (Model 1 Sidecar or Model 2 Gateway/Sensor) cleanly on Windows Server 2016/2019/2022/2025 (NT 10.0+).
+# Legacy Windows Server 2012/2012 R2 IIS 8.0/8.5 hosts should use connectors\iis\Install-MazetrixIIS.ps1 targeting a remote sidecar.
 
 [CmdletBinding()]
 param(
@@ -31,6 +32,11 @@ if ($Uninstall) {
     return
 }
 
+$osVer = [System.Environment]::OSVersion.Version
+if ($osVer.Major -lt 10) {
+    throw "Mazetrix agent binary (Go 1.24+, PE Subsystem 10.0) requires Windows Server 2016+ (NT 10.0). Detected Windows $($osVer.Major).$($osVer.Minor). For Windows Server 2012/2012 R2 IIS 8.0/8.5, install only connectors\iis\Install-MazetrixIIS.ps1 pointing to a remote Linux or Windows Server 2016+ Mazetrix sidecar."
+}
+
 if (-not (Test-Path $BinaryPath)) {
     throw "Mazetrix Windows binary not found at: $BinaryPath"
 }
@@ -54,12 +60,16 @@ if (-not (Test-Path $CfgPath)) {
     if ($LASTEXITCODE -ne 0) { throw "mazetrix init failed with exit code $LASTEXITCODE" }
 }
 
-# Ensure absolute data_dir so Windows SCM (whose CWD is C:\Windows\System32) persists WAL/SQLite in $DataDir\data
+# Ensure absolute data_dir so Windows SCM (whose CWD is C:\Windows\System32) persists WAL/SQLite in $DataDir\data.
+# Always write UTF-8 WITHOUT BOM so native parsers on PowerShell 5.1+ remain clean.
 if (Test-Path $CfgPath) {
     $cfgObj = Get-Content -Raw -Encoding UTF8 $CfgPath | ConvertFrom-Json
-    if ([string]::IsNullOrWhiteSpace($cfgObj.data_dir) -or $cfgObj.data_dir -eq "data") {
-        $cfgObj.data_dir = $DataSubDir
-        $cfgObj | ConvertTo-Json -Depth 12 | Set-Content -Path $CfgPath -Encoding UTF8
+    $hasDataDir = $null -ne $cfgObj.PSObject.Properties["data_dir"]
+    $curDataDir = if ($hasDataDir) { [string]$cfgObj.data_dir } else { "" }
+    if ([string]::IsNullOrWhiteSpace($curDataDir) -or $curDataDir -eq "data") {
+        $cfgObj | Add-Member -NotePropertyName data_dir -NotePropertyValue $DataSubDir -Force
+        $jsonOut = $cfgObj | ConvertTo-Json -Depth 12
+        [System.IO.File]::WriteAllText($CfgPath, $jsonOut + "`n", (New-Object System.Text.UTF8Encoding($false)))
         Write-Host "[OK] Set absolute data_dir='$DataSubDir' in $CfgPath"
     }
 }
@@ -107,10 +117,10 @@ if ($LASTEXITCODE -ne 0) { throw "mazetrix check-config failed; refusing to regi
 $binCmd = "`"$ExeDest`" run -config `"$CfgPath`""
 if (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue) {
     Stop-Service -Name $ServiceName -Force -ErrorAction SilentlyContinue
-    & sc.exe config $ServiceName binPath= $binCmd start= auto | Out-Null
+    Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\$ServiceName" -Name ImagePath -Value $binCmd
+    Set-Service -Name $ServiceName -StartupType Automatic
 } else {
-    & sc.exe create $ServiceName binPath= $binCmd start= auto DisplayName= "Mazetrix Community Edition Security Agent" | Out-Null
-    & sc.exe description $ServiceName "Mazetrix Community Edition Active Cyber Defense & Anti-AI Deception Agent (PhuongNA @misecx)" | Out-Null
+    New-Service -Name $ServiceName -BinaryPathName $binCmd -DisplayName "Mazetrix Community Edition Security Agent" -Description "Mazetrix Community Edition Active Cyber Defense & Anti-AI Deception Agent (PhuongNA @misecx)" -StartupType Automatic | Out-Null
     & sc.exe failure $ServiceName reset= 86400 actions= restart/3000/restart/5000/restart/10000 | Out-Null
 }
 
