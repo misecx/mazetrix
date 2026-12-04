@@ -31,6 +31,7 @@ func TestFirstRunBootstrapUserCRUDLastSuperAdminAndAPIKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	store, _ := core.NewStore(cfg)
+	t.Cleanup(store.Close)
 	d := New(cfg, store, tarpit.New(cfg.Tarpit))
 
 	call := func(method, path, bearer string, cookie *http.Cookie, csrf string, body any) *httptest.ResponseRecorder {

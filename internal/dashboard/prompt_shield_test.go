@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -41,6 +42,7 @@ func TestPromptShieldCRUDPersistenceRBACAndLiveHotReload(t *testing.T) {
 	}
 
 	store, _ := core.NewStore(cfg)
+	t.Cleanup(store.Close)
 	tok := token.New(cfg.Secret)
 	mz := maze.New(cfg, tok, nil)
 	mz.SetConfigProvider(store.Config)
@@ -188,13 +190,14 @@ func TestPromptShieldCRUDPersistenceRBACAndLiveHotReload(t *testing.T) {
 	psPath := filepath.Join(dir, promptShieldFilename)
 	if st, err := os.Stat(psPath); err != nil {
 		t.Fatalf("persisted prompt_shield.json missing: %v", err)
-	} else if st.Mode().Perm() != 0o600 {
+	} else if runtime.GOOS != "windows" && st.Mode().Perm() != 0o600 {
 		t.Fatalf("prompt_shield.json mode = %v, want 0600", st.Mode().Perm())
 	}
 	cfg2 := config.Default()
 	cfg2.DataDir = dir
 	cfg2.Secret = cfg.Secret
 	store2, _ := core.NewStore(cfg2)
+	t.Cleanup(store2.Close)
 	d2 := New(cfg2, store2, tarpit.New(cfg2.Tarpit))
 	_ = d2
 	if !store2.Config().Steering.PromptShield.Enabled {
@@ -266,6 +269,7 @@ func TestPromptShieldMultiSitePersistenceAndStatusCodes(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		t.Cleanup(st.Close)
 		return c, st
 	}
 
@@ -451,6 +455,7 @@ func TestHydratePromptShieldConfigSingleAndMultiSiteAndLock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(store.Close)
 	d := New(cfgSingle, store, tarpit.New(cfgSingle.Tarpit))
 	var wg sync.WaitGroup
 	wg.Add(2)

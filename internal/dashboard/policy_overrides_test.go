@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -43,6 +44,7 @@ func TestProfilesCatalogAndSitePolicyOverridesRBACPersistence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(store.Close)
 	d := New(cfg, store, tarpit.New(cfg.Tarpit))
 	var refreshCalls atomic.Int32
 	var lastRefreshedSite atomic.Value
@@ -208,7 +210,7 @@ func TestProfilesCatalogAndSitePolicyOverridesRBACPersistence(t *testing.T) {
 	if err != nil {
 		t.Fatalf("policy_overrides.json missing: %v", err)
 	}
-	if st.Mode().Perm() != 0o600 {
+	if runtime.GOOS != "windows" && st.Mode().Perm() != 0o600 {
 		t.Fatalf("policy_overrides.json mode=%v, want 0600", st.Mode().Perm())
 	}
 
@@ -322,6 +324,7 @@ func TestPolicyPreviewDryRunScenarios(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(store.Close)
 	d := New(cfg, store, tarpit.New(cfg.Tarpit))
 
 	runPreview := func(payload map[string]any) gateway.DryRunResult {

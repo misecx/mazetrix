@@ -1531,6 +1531,11 @@ func ValidateSafeFileSinkPath(raw string) error {
 					return fmt.Errorf("file sink path %q points inside restricted system directory %q", p, winPfx)
 				}
 			}
+			for _, pfx := range blockedSinkPrefixes {
+				if strings.HasPrefix(pfx, "/") && (rest == pfx || strings.HasPrefix(rest, pfx+"/")) {
+					return fmt.Errorf("file sink path %q points inside restricted system directory %q", p, pfx)
+				}
+			}
 		}
 		return nil
 	}

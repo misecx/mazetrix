@@ -25,6 +25,7 @@ func TestDashboardCommunityMetaAndOPSEC(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(store.Close)
 	d := New(cfg, store, nil)
 
 	// 1. /healthz returns ok with zero product/version tells.

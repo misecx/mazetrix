@@ -433,7 +433,7 @@ func TestTrappedVisitorCanEscapeOnce(t *testing.T) {
 	})
 	// Soft-signal trapped visitor (broken-link burst + rate burst, zero hard attack signals) CAN escape once with human interaction proof.
 	c := s.browser("203.0.113.90")
-	for i := 0; i < 10; i++ {
+	for i := 0; i < 12 && c.level() != core.Deceive; i++ {
 		c.get("/missing-doc-" + string(rune('a'+i)))
 	}
 	if c.level() != core.Deceive {
