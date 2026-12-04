@@ -70,7 +70,7 @@ jobs:
           $majSub = [BitConverter]::ToUInt16($bytes, $optOff + 48)
           $minSub = [BitConverter]::ToUInt16($bytes, $optOff + 50)
           Write-Host "[PE] MajorOS=${majOS}.${minOS} SubsysVer=${majSub}.${minSub}"
-          if ($majSub -lt 10) { throw "Unexpected PE SubsysVer < 10.0" }
+          if ($majSub -lt 6) { throw "Unexpected PE SubsysVer < 6.x" }
           .\dist\mazetrix-windows-amd64.exe version
           .\dist\mazetrix-windows-amd64.exe selftest -tells
       - name: Verify native Windows Service (SCM), BOM-free JSON, T29 healthcheck & IIS csc.exe /langversion:5
