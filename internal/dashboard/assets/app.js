@@ -70,6 +70,11 @@
       kpi_honeytokens_badge: 'Bằng chứng thực',
       kpi_honeytokens_sub: 'Bằng chứng xâm nhập xác thực',
       kpi_held: 'Thời gian giữ chân & Chi phí',
+      hero_kicker: 'TELEMETRY TỨC THỜI · MAZETRIX',
+      hero_lbl_dec: 'Đánh lừa',
+      hero_lbl_asym: 'Tiêu hao',
+      hero_summary_mid: 'lưu lượng hợp lệ đi thẳng',
+      hero_summary_tail: 'phiên đang bị đánh lừa',
       chart_title: 'Lưu lượng & Hoạt động đánh lừa',
       leg_real: 'Hợp lệ',
       leg_chal: 'Thử thách',
@@ -353,6 +358,11 @@
       kpi_honeytokens_badge: 'Verified Evidence',
       kpi_honeytokens_sub: 'Confirmed intrusion evidence',
       kpi_held: 'Attacker Time Held',
+      hero_kicker: 'LIVE TELEMETRY · MAZETRIX',
+      hero_lbl_dec: 'Deceived',
+      hero_lbl_asym: 'Cost Ratio',
+      hero_summary_mid: 'legitimate traffic passed',
+      hero_summary_tail: 'sessions held in deception',
       chart_title: 'Traffic & Deception Activity',
       leg_real: 'Legitimate',
       leg_chal: 'Challenged',
@@ -796,10 +806,12 @@
     document.querySelectorAll('#domain-nav .domain-tab').forEach((b) => {
       b.classList.toggle('active', b.dataset.domain === dom);
     });
+    const isCE = state.meta && state.meta.edition_build === 'community';
     document.querySelectorAll('#sub-tabs .sub-tab').forEach((b) => {
       const sameDomain = b.dataset.domain === dom;
-      b.classList.toggle('hidden', !sameDomain);
-      b.classList.toggle('active', sameDomain && b.dataset.view === v);
+      const ceHidden = isCE && (b.dataset.view === 'license' || b.dataset.view === 'bait' || b.dataset.view === 'ring3');
+      b.classList.toggle('hidden', !sameDomain || ceHidden);
+      b.classList.toggle('active', sameDomain && !ceHidden && b.dataset.view === v);
     });
     document.querySelectorAll('.view-pane').forEach((p) => {
       p.classList.toggle('hidden', p.id !== 'view-' + v);
@@ -814,22 +826,62 @@
     if (v === 'bait' || v === 'ring3') loadPlacements();
   }
 
+  function setRingProgress(elId, pct, r) {
+    const el = $(elId);
+    if (!el) return;
+    const circ = 2 * Math.PI * r;
+    const clamped = Math.max(4, Math.min(100, pct));
+    const dash = (circ * clamped) / 100;
+    el.setAttribute('stroke-dasharray', dash.toFixed(1) + ' ' + circ.toFixed(1));
+  }
+
+  function renderDotMatrix(realPct, chalPct, decPct) {
+    const specs = [
+      ['dm-grid-real', 'dm-pct-real', 'dm-ok', realPct],
+      ['dm-grid-chal', 'dm-pct-chal', 'dm-chal', chalPct],
+      ['dm-grid-dec', 'dm-pct-dec', 'dm-dec', decPct],
+    ];
+    specs.forEach(([gridId, pctId, cls, pctVal]) => {
+      const grid = $(gridId);
+      const lbl = $(pctId);
+      if (lbl) lbl.textContent = Math.round(pctVal) + '%';
+      if (!grid) return;
+      while (grid.firstChild) grid.removeChild(grid.firstChild);
+      const rows = 5;
+      const cols = 7;
+      const onRows = pctVal <= 0 ? 0 : Math.max(1, Math.round((pctVal / 100) * rows));
+      for (let r = rows; r >= 1; r--) {
+        for (let c = 0; c < cols; c++) {
+          const dot = document.createElement('span');
+          dot.className = 'dm-dot' + (r <= onRows ? ' on ' + cls : '');
+          grid.appendChild(dot);
+        }
+      }
+    });
+  }
+
   function renderKPIs() {
     if (!state.summary) return;
     const s = state.summary.summary || {};
     const totalReq = s.requests || 0;
-    const realPct = totalReq > 0 ? (((s.proxied || 0) / totalReq) * 100).toFixed(1) : '100.0';
+    const proxied = s.proxied || 0;
+    const decCount = (s.levels && s.levels.deceive) || 0;
+    const chalCount = (s.levels && s.levels.challenge) || 0;
+    const realPctNum = totalReq > 0 ? Math.min(100, (proxied / totalReq) * 100) : 100;
+    const chalPctNum = totalReq > 0 ? Math.min(100, (chalCount / totalReq) * 100) : 0;
+    const decPctNum = totalReq > 0 ? Math.min(100, (decCount / totalReq) * 100) : 0;
+    const realPct = realPctNum.toFixed(1);
+
     $('kpi-requests').textContent = fmtNum(totalReq);
     if ($('kpi-requests-pill')) $('kpi-requests-pill').textContent = realPct + '% ' + t('leg_real');
     $('kpi-requests-sub').textContent = (state.summary.profile || 'balanced') + ' · ' + (state.summary.enforce || 'full');
 
-    const decCount = (s.levels && s.levels.deceive) || 0;
-    const chalCount = (s.levels && s.levels.challenge) || 0;
     $('kpi-trapped').textContent = fmtNum(decCount);
     if ($('kpi-trapped-pill')) $('kpi-trapped-pill').textContent = fmtNum(s.ai_agents || 0) + ' ' + t('lbl_ai_agents');
     $('kpi-trapped-sub').textContent = fmtNum(s.trapped_sessions || 0) + ' ' + t('lbl_total_short') + ' · ' + fmtNum(chalCount) + ' ' + t('leg_chal') + ' · ' + fmtNum(s.decoy_requests || 0) + ' ' + t('lbl_decoy_req');
 
-    $('kpi-honeytokens').textContent = fmtNum(s.honeytoken_uses || 0);
+    const htUses = s.honeytoken_uses || 0;
+    $('kpi-honeytokens').textContent = fmtNum(htUses);
 
     const held = (s.held_sec || 0) + (s.tcp_held_sec || 0);
     $('kpi-held').textContent = fmtDur(held);
@@ -839,6 +891,27 @@
     const asym = Math.round(s.time_asymmetry || 0);
     $('kpi-asym').textContent = fmtNum(asym) + 'x ' + t('cost_ratio_lbl');
     $('kpi-asym-sub').textContent = 'CPU ' + (s.defender_cpu_sec || 0).toFixed(2) + 's';
+
+    // Update Liquid-Glass Hero 3-Ring Telemetry Strip & KPI mini-rings
+    const asymPct = asym > 0 ? Math.min(100, Math.max(12, Math.log10(asym + 1) * 40)) : 8;
+    const trappedShare = totalReq > 0 ? Math.min(100, ((decCount + chalCount) / totalReq) * 100) : 0;
+    if ($('hero-summary-line')) {
+      $('hero-summary-line').textContent =
+        realPct + '% ' + t('hero_summary_mid') + ' · ' +
+        fmtNum(decCount) + ' ' + t('hero_summary_tail');
+    }
+    if ($('hero-val-real')) $('hero-val-real').textContent = Math.round(realPctNum) + '%';
+    if ($('hero-val-dec')) $('hero-val-dec').textContent = Math.round(decPctNum) + '%';
+    if ($('hero-val-asym')) $('hero-val-asym').textContent = fmtNum(asym) + 'x';
+    setRingProgress('hero-ring-real', realPctNum, 24);
+    setRingProgress('hero-ring-dec', Math.max(6, decPctNum + chalPctNum), 24);
+    setRingProgress('hero-ring-asym', asymPct, 24);
+
+    setRingProgress('kpi-ring-requests', realPctNum, 18);
+    setRingProgress('kpi-ring-trapped', Math.max(8, trappedShare > 0 ? Math.max(18, trappedShare * 2) : 6), 18);
+    setRingProgress('kpi-ring-honeytokens', htUses > 0 ? Math.min(100, 20 + htUses * 12) : 8, 18);
+    setRingProgress('kpi-ring-held', asymPct, 18);
+    renderDotMatrix(realPctNum, chalPctNum, decPctNum);
 
     const modeName = (state.summary.mode || 'gateway');
     $('mode-summary-pill').textContent =
@@ -885,47 +958,28 @@
     if (state.chartHistory.length > 24) state.chartHistory.shift();
   }
 
-  // Smooth Catmull-Rom -> Cubic Bezier SVG curve builder (zero external chart library)
-  function smoothPath(coords) {
-    if (!coords.length) return '';
-    if (coords.length === 1) return 'M' + coords[0][0] + ',' + coords[0][1];
-    let d = 'M' + coords[0][0].toFixed(1) + ',' + coords[0][1].toFixed(1);
-    for (let i = 0; i < coords.length - 1; i++) {
-      const p0 = coords[i === 0 ? i : i - 1];
-      const p1 = coords[i];
-      const p2 = coords[i + 1];
-      const p3 = coords[i + 2 < coords.length ? i + 2 : i + 1];
-      const cp1x = p1[0] + (p2[0] - p0[0]) / 6;
-      const cp1y = p1[1] + (p2[1] - p0[1]) / 6;
-      const cp2x = p2[0] - (p3[0] - p1[0]) / 6;
-      const cp2y = p2[1] - (p3[1] - p1[1]) / 6;
-      d += ' C' + cp1x.toFixed(1) + ',' + cp1y.toFixed(1) +
-           ' ' + cp2x.toFixed(1) + ',' + cp2y.toFixed(1) +
-           ' ' + p2[0].toFixed(1) + ',' + p2[1].toFixed(1);
-    }
-    return d;
-  }
-
   function renderChart() {
     const svg = $('traffic-chart');
     if (!svg) return;
     while (svg.firstChild) svg.removeChild(svg.firstChild);
 
     const cs = getComputedStyle(document.documentElement);
-    const gridCol = cs.getPropertyValue('--chart-grid').trim() || '#EDF1F7';
-    const axisCol = cs.getPropertyValue('--chart-axis').trim() || '#64748B';
-    const okCol = cs.getPropertyValue('--chart-ok').trim() || '#0D9488';
-    const okFill = cs.getPropertyValue('--chart-ok-fill').trim() || 'rgba(13,148,136,0.10)';
-    const warnCol = cs.getPropertyValue('--chart-warn').trim() || '#D97706';
-    const warnFill = cs.getPropertyValue('--chart-warn-fill').trim() || 'rgba(217,119,6,0.08)';
-    const critCol = cs.getPropertyValue('--chart-crit').trim() || '#DC2626';
-    const critFill = cs.getPropertyValue('--chart-crit-fill').trim() || 'rgba(220,38,38,0.09)';
+    const gridCol = cs.getPropertyValue('--chart-grid').trim() || 'rgba(0,0,0,0.06)';
+    const axisCol = cs.getPropertyValue('--chart-axis').trim() || '#6E6E73';
+    const okCol = cs.getPropertyValue('--chart-ok').trim() || '#248A3D';
+    const chalCol = cs.getPropertyValue('--chart-warn').trim() || '#0066FF';
+    const critCol = cs.getPropertyValue('--chart-crit').trim() || '#D70015';
 
-    const pts = state.chartHistory.length >= 2 ? state.chartHistory : [
-      { label: '', real: 0, chal: 0, dec: 0 },
-      { label: '', real: 0, chal: 0, dec: 0 },
-    ];
-    const rawMax = Math.max(4, ...pts.map((p) => Math.max(p.real, p.chal, p.dec)));
+    const maxCols = 20;
+    const rawPts = state.chartHistory.slice(-maxCols);
+    const pts = [];
+    for (let i = 0; i < maxCols - rawPts.length; i++) {
+      pts.push({ label: '', real: 0, chal: 0, dec: 0, empty: true });
+    }
+    rawPts.forEach((p) => pts.push(p));
+
+    const totals = pts.map((p) => (p.real || 0) + (p.chal || 0) + (p.dec || 0));
+    const rawMax = Math.max(4, ...totals);
     const step = Math.ceil(rawMax / 4);
     const maxV = step * 4;
 
@@ -933,6 +987,7 @@
     const padL = 48, padR = 14, padT = 14, padB = 26;
     const plotW = W - padL - padR;
     const plotH = H - padT - padB;
+    const baselineY = padT + plotH;
 
     const mkNS = (tag, attrs, text) => {
       const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
@@ -955,39 +1010,73 @@
       }, fmtNum(val)));
     }
 
-    // Sparse X-axis time ticks
-    const tickIdxs = pts.length <= 4
-      ? pts.map((_, i) => i)
-      : [0, Math.floor((pts.length - 1) / 3), Math.floor(((pts.length - 1) * 2) / 3), pts.length - 1];
-    tickIdxs.forEach((idx) => {
-      const lbl = pts[idx] && pts[idx].label;
-      if (!lbl) return;
-      const x = padL + (idx / (pts.length - 1)) * plotW;
-      svg.appendChild(mkNS('text', {
-        x: x.toFixed(1), y: H - 6,
-        'text-anchor': idx === 0 ? 'start' : (idx === pts.length - 1 ? 'end' : 'middle'),
-        fill: axisCol, 'font-size': 10.5, 'font-family': 'var(--font-mono)',
-      }, lbl));
+    // Option A: Multi-Band Rounded Stepped Bars (Real base -> Challenge Cobalt -> Deceive Crimson)
+    const slotW = plotW / maxCols;
+    const barW = Math.max(10, slotW * 0.62);
+    const gap = 2.5;
+
+    pts.forEach((p, idx) => {
+      const x = padL + idx * slotW + (slotW - barW) / 2;
+      if (p.empty) {
+        svg.appendChild(mkNS('rect', {
+          x: x.toFixed(1), y: (baselineY - 4).toFixed(1),
+          width: barW.toFixed(1), height: 4, rx: 2,
+          fill: gridCol, opacity: 0.7,
+        }));
+        return;
+      }
+
+      const vReal = Math.max(0, p.real || 0);
+      const vChal = Math.max(0, p.chal || 0);
+      const vDec = Math.max(0, p.dec || 0);
+
+      let cursorY = baselineY;
+      const pushSeg = (val, col) => {
+        if (val <= 0) return;
+        const rawH = (val / maxV) * plotH;
+        const h = Math.max(4, rawH);
+        const y = Math.max(padT, cursorY - h);
+        const actualH = Math.max(3, cursorY - y);
+        svg.appendChild(mkNS('rect', {
+          x: x.toFixed(1), y: y.toFixed(1),
+          width: barW.toFixed(1), height: actualH.toFixed(1),
+          rx: 4, fill: col, opacity: 0.92,
+        }));
+        cursorY = y - gap;
+      };
+
+      pushSeg(vReal, okCol);
+      pushSeg(vChal, chalCol);
+      pushSeg(vDec, critCol);
     });
 
-    const baselineY = padT + plotH;
-    const drawSeries = (key, color, fill) => {
-      const coords = pts.map((p, i) => {
-        const x = padL + (i / (pts.length - 1)) * plotW;
-        const clamped = Math.max(0, Math.min(maxV, p[key] || 0));
-        const y = baselineY - (clamped / maxV) * plotH;
-        return [x, y];
+    // Sparse X-axis time ticks aligned with populated bar centers (min 3-slot gap prevents overlap)
+    const nonEmptyIdxs = [];
+    pts.forEach((p, i) => { if (!p.empty && p.label) nonEmptyIdxs.push(i); });
+    const pickTicks = [];
+    if (nonEmptyIdxs.length > 0) {
+      const candidates = nonEmptyIdxs.length <= 4
+        ? nonEmptyIdxs
+        : [
+            nonEmptyIdxs[0],
+            nonEmptyIdxs[Math.floor((nonEmptyIdxs.length - 1) / 3)],
+            nonEmptyIdxs[Math.floor(((nonEmptyIdxs.length - 1) * 2) / 3)],
+            nonEmptyIdxs[nonEmptyIdxs.length - 1],
+          ];
+      candidates.forEach((idx) => {
+        if (!pickTicks.length || idx - pickTicks[pickTicks.length - 1] >= 3) {
+          pickTicks.push(idx);
+        }
       });
-      const dLine = smoothPath(coords);
-      const dArea = dLine + ' L' + (padL + plotW).toFixed(1) + ',' + baselineY.toFixed(1) +
-        ' L' + padL.toFixed(1) + ',' + baselineY.toFixed(1) + ' Z';
-      svg.appendChild(mkNS('path', { d: dArea, fill: fill }));
-      svg.appendChild(mkNS('path', { d: dLine, fill: 'none', stroke: color, 'stroke-width': 2, 'stroke-linecap': 'round' }));
-    };
-
-    drawSeries('real', okCol, okFill);
-    drawSeries('chal', warnCol, warnFill);
-    drawSeries('dec', critCol, critFill);
+    }
+    pickTicks.forEach((idx) => {
+      const cx = padL + idx * slotW + slotW / 2;
+      svg.appendChild(mkNS('text', {
+        x: cx.toFixed(1), y: H - 6,
+        'text-anchor': 'middle',
+        fill: axisCol, 'font-size': 10.5, 'font-family': 'var(--font-mono)',
+      }, pts[idx].label));
+    });
   }
 
   function mkCell(text, cls) {

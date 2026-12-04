@@ -13,11 +13,11 @@
     <div class="login-card">
       <div class="login-brand">
         <span class="ce-mark" aria-hidden="true">
-          <svg viewBox="0 0 28 28" fill="none">
-            <polygon points="14,2 25,8 14,14 3,8" fill="#3544BE"/>
-            <polygon points="3,8 14,14 14,26 3,20" fill="#262262"/>
-            <polygon points="25,8 14,14 14,26 25,20" fill="#1B184A"/>
-            <circle cx="14" cy="14" r="2.6" fill="#E1261C"/>
+          <svg viewBox="0 0 32 32" fill="none">
+            <path class="mz-p1" d="M11.56 4.71L16 2.14L28 9.07V14.2H23.2V11.84L16 7.69L13.96 8.86L11.56 4.71Z"/>
+            <path class="mz-p2" d="M8.44 25.49L4 22.93V9.07L8.44 6.51L10.84 10.66L8.8 11.84V20.16L10.84 21.34L8.44 25.49Z"/>
+            <path class="mz-p3" d="M28 17.8V22.93L16 29.86L11.56 27.29L13.96 23.14L16 24.31L23.2 20.16V17.8H28Z"/>
+            <path class="mz-core" d="M16 12.4L19.12 14.2V17.8L16 19.6L12.88 17.8V14.2L16 12.4Z"/>
           </svg>
         </span>
         <div>
@@ -95,11 +95,11 @@
       <div class="header-inner">
         <a href="#command" class="brand-lockup" id="brand-home" aria-label="Mazetrix CE Home">
           <span class="ce-mark" aria-hidden="true">
-            <svg viewBox="0 0 28 28" fill="none">
-              <polygon points="14,2 25,8 14,14 3,8" fill="#3544BE"/>
-              <polygon points="3,8 14,14 14,26 3,20" fill="#262262"/>
-              <polygon points="25,8 14,14 14,26 25,20" fill="#1B184A"/>
-              <circle cx="14" cy="14" r="2.6" fill="#E1261C"/>
+            <svg viewBox="0 0 32 32" fill="none">
+              <path class="mz-p1" d="M11.56 4.71L16 2.14L28 9.07V14.2H23.2V11.84L16 7.69L13.96 8.86L11.56 4.71Z"/>
+              <path class="mz-p2" d="M8.44 25.49L4 22.93V9.07L8.44 6.51L10.84 10.66L8.8 11.84V20.16L10.84 21.34L8.44 25.49Z"/>
+              <path class="mz-p3" d="M28 17.8V22.93L16 29.86L11.56 27.29L13.96 23.14L16 24.31L23.2 20.16V17.8H28Z"/>
+              <path class="mz-core" d="M16 12.4L19.12 14.2V17.8L16 19.6L12.88 17.8V14.2L16 12.4Z"/>
             </svg>
           </span>
         <span class="brand-text">
@@ -203,64 +203,116 @@
         <button type="button" id="btn-goto-license" class="btn btn-sm btn-tinted" data-i18n="btn_manage_lic">Quản lý License</button>
       </div>
 
-      <!-- VIEW 1: Command Center (3-Ring Overview) -->
+      <!-- VIEW 1: Command Center (Apple Cobalt Studio + 3-Ring Telemetry + Option A Bars/Posture) -->
       <section id="view-command" class="view-pane">
-        <!-- 4 Flat KPI Cards — Zero Top/Left Color Stripes, Whisper-Tinted Badges -->
+        <!-- Option C: Apple Liquid-Glass Telemetry 3-Ring Strip -->
+        <div class="telemetry-hero">
+          <div class="hero-copy">
+            <div class="hero-kicker" data-i18n="hero_kicker">TELEMETRY TỨC THỜI · MAZETRIX</div>
+            <div class="hero-heading" id="hero-summary-line">100.0% lưu lượng hợp lệ đi thẳng · 0 phiên đang bị đánh lừa</div>
+          </div>
+          <div class="hero-rings">
+            <div class="hero-ring-card">
+              <div class="hero-ring-wrap">
+                <svg viewBox="0 0 60 60" aria-hidden="true">
+                  <circle class="ring-bg-track" cx="30" cy="30" r="24"/>
+                  <circle id="hero-ring-real" class="ring-fg-ok" cx="30" cy="30" r="24" stroke-dasharray="150.8 150.8" transform="rotate(-90 30 30)"/>
+                </svg>
+                <div class="hero-ring-val" id="hero-val-real">100%</div>
+              </div>
+              <div class="hero-ring-lbl" data-i18n="leg_real">Hợp lệ</div>
+            </div>
+            <div class="hero-ring-card">
+              <div class="hero-ring-wrap">
+                <svg viewBox="0 0 60 60" aria-hidden="true">
+                  <circle class="ring-bg-track" cx="30" cy="30" r="24"/>
+                  <circle id="hero-ring-dec" class="ring-fg-chal" cx="30" cy="30" r="24" stroke-dasharray="15 150.8" transform="rotate(-90 30 30)"/>
+                </svg>
+                <div class="hero-ring-val" id="hero-val-dec">0%</div>
+              </div>
+              <div class="hero-ring-lbl" data-i18n="hero_lbl_dec">Đánh lừa</div>
+            </div>
+            <div class="hero-ring-card">
+              <div class="hero-ring-wrap">
+                <svg viewBox="0 0 60 60" aria-hidden="true">
+                  <circle class="ring-bg-track" cx="30" cy="30" r="24"/>
+                  <circle id="hero-ring-asym" class="ring-fg-warn" cx="30" cy="30" r="24" stroke-dasharray="24 150.8" transform="rotate(-90 30 30)"/>
+                </svg>
+                <div class="hero-ring-val" id="hero-val-asym">0x</div>
+              </div>
+              <div class="hero-ring-lbl" data-i18n="hero_lbl_asym">Tiêu hao</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4 Squircle KPI Cards with Circular Progress Rings -->
         <div class="kpi-grid">
           <div class="kpi-card">
-            <div class="kpi-head">
-              <span class="kpi-label" data-i18n="kpi_requests">Yêu cầu đã xử lý</span>
-              <span class="kpi-icon-box tint-navy" aria-hidden="true">
-                <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M22 12h-4l-3 8-6-16-3 8H2"/></svg>
-              </span>
+            <div class="kpi-top">
+              <div class="kpi-meta">
+                <div class="kpi-label" data-i18n="kpi_requests">Yêu cầu đã xử lý</div>
+                <div class="kpi-value" id="kpi-requests">0</div>
+              </div>
+              <svg class="kpi-ring" viewBox="0 0 44 44" aria-hidden="true">
+                <circle class="kpi-ring-track" cx="22" cy="22" r="18"/>
+                <circle id="kpi-ring-requests" class="kpi-ring-arc arc-ok" cx="22" cy="22" r="18" stroke-dasharray="113.1 113.1" transform="rotate(-90 22 22)"/>
+              </svg>
             </div>
-            <div class="kpi-metric-row">
-              <div class="kpi-value" id="kpi-requests">0</div>
+            <div class="kpi-foot">
               <span class="badge badge-ok" id="kpi-requests-pill">100%</span>
+              <span class="kpi-sub" id="kpi-requests-sub">0% hợp lệ</span>
             </div>
-            <div class="kpi-sub" id="kpi-requests-sub">0% hợp lệ</div>
           </div>
 
           <div class="kpi-card">
-            <div class="kpi-head">
-              <span class="kpi-label" data-i18n="kpi_trapped">Phiên bị cô lập đánh lừa</span>
-              <span class="kpi-icon-box tint-crimson" aria-hidden="true">
-                <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M12 3l7 3v5.5c0 4.6-3 8.1-7 9.5-4-1.4-7-4.9-7-9.5V6l7-3z"/><path d="M12 8v4m0 4h.01"/></svg>
-              </span>
+            <div class="kpi-top">
+              <div class="kpi-meta">
+                <div class="kpi-label" data-i18n="kpi_trapped">Phiên bị cô lập đánh lừa</div>
+                <div class="kpi-value" id="kpi-trapped">0</div>
+              </div>
+              <svg class="kpi-ring" viewBox="0 0 44 44" aria-hidden="true">
+                <circle class="kpi-ring-track" cx="22" cy="22" r="18"/>
+                <circle id="kpi-ring-trapped" class="kpi-ring-arc arc-crit" cx="22" cy="22" r="18" stroke-dasharray="18 113.1" transform="rotate(-90 22 22)"/>
+              </svg>
             </div>
-            <div class="kpi-metric-row">
-              <div class="kpi-value" id="kpi-trapped">0</div>
+            <div class="kpi-foot">
               <span class="badge badge-crimson" id="kpi-trapped-pill">0 AI</span>
+              <span class="kpi-sub" id="kpi-trapped-sub">0 AI Agents · 0 Thử thách</span>
             </div>
-            <div class="kpi-sub" id="kpi-trapped-sub">0 AI Agents · 0 Thử thách</div>
           </div>
 
           <div class="kpi-card">
-            <div class="kpi-head">
-              <span class="kpi-label" data-i18n="kpi_honeytokens">Honeytoken kích hoạt</span>
-              <span class="kpi-icon-box tint-amber" aria-hidden="true">
-                <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M12 2L4 6.5v11L12 22l8-4.5v-11L12 2z"/><circle cx="12" cy="12" r="2.5"/></svg>
-              </span>
+            <div class="kpi-top">
+              <div class="kpi-meta">
+                <div class="kpi-label" data-i18n="kpi_honeytokens">Honeytoken kích hoạt</div>
+                <div class="kpi-value" id="kpi-honeytokens">0</div>
+              </div>
+              <svg class="kpi-ring" viewBox="0 0 44 44" aria-hidden="true">
+                <circle class="kpi-ring-track" cx="22" cy="22" r="18"/>
+                <circle id="kpi-ring-honeytokens" class="kpi-ring-arc arc-warn" cx="22" cy="22" r="18" stroke-dasharray="14 113.1" transform="rotate(-90 22 22)"/>
+              </svg>
             </div>
-            <div class="kpi-metric-row">
-              <div class="kpi-value" id="kpi-honeytokens">0</div>
+            <div class="kpi-foot">
               <span class="badge badge-amber" data-i18n="kpi_honeytokens_badge">Bằng chứng thực</span>
+              <span class="kpi-sub" id="kpi-honeytokens-sub" data-i18n="kpi_honeytokens_sub">Bằng chứng xâm nhập xác thực</span>
             </div>
-            <div class="kpi-sub" id="kpi-honeytokens-sub" data-i18n="kpi_honeytokens_sub">Bằng chứng xâm nhập xác thực</div>
           </div>
 
           <div class="kpi-card">
-            <div class="kpi-head">
-              <span class="kpi-label" data-i18n="kpi_held">Thời gian giữ chân &amp; Chi phí</span>
-              <span class="kpi-icon-box tint-sky" aria-hidden="true">
-                <svg class="ic ic-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>
-              </span>
+            <div class="kpi-top">
+              <div class="kpi-meta">
+                <div class="kpi-label" data-i18n="kpi_held">Thời gian giữ chân &amp; Chi phí</div>
+                <div class="kpi-value" id="kpi-held">0s</div>
+              </div>
+              <svg class="kpi-ring" viewBox="0 0 44 44" aria-hidden="true">
+                <circle class="kpi-ring-track" cx="22" cy="22" r="18"/>
+                <circle id="kpi-ring-held" class="kpi-ring-arc arc-navy" cx="22" cy="22" r="18" stroke-dasharray="22 113.1" transform="rotate(-90 22 22)"/>
+              </svg>
             </div>
-            <div class="kpi-metric-row">
-              <div class="kpi-value" id="kpi-held">0s</div>
+            <div class="kpi-foot">
               <span class="badge badge-navy" id="kpi-asym">0x</span>
+              <span class="kpi-sub"><span id="kpi-held-sub">~0 tokens · $0.00</span> &middot; <span id="kpi-asym-sub">CPU 0.00s</span></span>
             </div>
-            <div class="kpi-sub"><span id="kpi-held-sub">~0 tokens · $0.00</span> &middot; <span id="kpi-asym-sub">CPU 0.00s</span></div>
           </div>
         </div>
 
@@ -274,7 +326,7 @@
               </div>
               <div class="legend">
                 <span><i class="s-dot dot-ok"></i><span data-i18n="leg_real">Hợp lệ</span></span>
-                <span><i class="s-dot dot-warn"></i><span data-i18n="leg_chal">Thử thách</span></span>
+                <span><i class="s-dot dot-chal-bar"></i><span data-i18n="leg_chal">Thử thách</span></span>
                 <span><i class="s-dot dot-crit"></i><span data-i18n="leg_dec">Đánh lừa / AI</span></span>
               </div>
             </div>
@@ -291,31 +343,51 @@
               </div>
               <span class="panel-caption" data-i18n="posture_sub">Nhấp để xem chi tiết</span>
             </div>
-            <div class="ring-list">
-              <button type="button" class="ring-row" data-jump-view="ring1">
-                <span class="step-chip">01</span>
-                <div class="ring-row-body">
-                  <div class="ring-title" data-i18n="nav_ring1">Vòng 1 · Web &amp; API</div>
-                  <div class="ring-meta" id="ring1-meta">Gateway / Add-on · 0 phiên</div>
+            <div class="posture-body">
+              <div class="ring-list">
+                <button type="button" class="ring-row" data-jump-view="ring1">
+                  <span class="step-chip">01</span>
+                  <div class="ring-row-body">
+                    <div class="ring-title" data-i18n="nav_ring1">Vòng 1 · Web &amp; API</div>
+                    <div class="ring-meta" id="ring1-meta">Gateway / Add-on · 0 phiên</div>
+                  </div>
+                  <span class="badge badge-ok" id="ring1-badge" data-i18n="st_active">Hoạt động</span>
+                </button>
+                <button type="button" class="ring-row" data-jump-view="ring2">
+                  <span class="step-chip">02</span>
+                  <div class="ring-row-body">
+                    <div class="ring-title" data-i18n="nav_ring2">Vòng 2 · Cảm biến biên</div>
+                    <div class="ring-meta" id="ring2-meta">VPN / Mail / Git / TCP · 0 kết nối</div>
+                  </div>
+                  <span class="badge badge-amber" id="ring2-badge" data-i18n="st_listening">Giám sát</span>
+                </button>
+                <button type="button" class="ring-row" data-jump-view="ring3">
+                  <span class="step-chip">03</span>
+                  <div class="ring-row-body">
+                    <div class="ring-title" data-i18n="nav_ring3">Vòng 3 · Nội bộ &amp; AD</div>
+                    <div class="ring-meta" id="ring3-meta">Tệp mồi / AD / DNS Canary · 0 cảnh báo</div>
+                  </div>
+                  <span class="badge badge-navy" id="ring3-badge" data-i18n="st_armed">Sẵn sàng</span>
+                </button>
+              </div>
+              <!-- Option A: Bevel Proportional Dot-Matrix Signal Mix -->
+              <div class="dm-wrap" id="posture-dot-matrix">
+                <div class="dm-col">
+                  <div class="dm-grid" id="dm-grid-real"></div>
+                  <div class="dm-pct" id="dm-pct-real">100%</div>
+                  <div class="dm-lbl dm-lbl-ok" data-i18n="leg_real">Hợp lệ</div>
                 </div>
-                <span class="badge badge-ok" id="ring1-badge" data-i18n="st_active">Hoạt động</span>
-              </button>
-              <button type="button" class="ring-row" data-jump-view="ring2">
-                <span class="step-chip">02</span>
-                <div class="ring-row-body">
-                  <div class="ring-title" data-i18n="nav_ring2">Vòng 2 · Cảm biến biên</div>
-                  <div class="ring-meta" id="ring2-meta">VPN / Mail / Git / TCP · 0 kết nối</div>
+                <div class="dm-col">
+                  <div class="dm-grid" id="dm-grid-chal"></div>
+                  <div class="dm-pct" id="dm-pct-chal">0%</div>
+                  <div class="dm-lbl dm-lbl-chal" data-i18n="leg_chal">Thử thách</div>
                 </div>
-                <span class="badge badge-amber" id="ring2-badge" data-i18n="st_listening">Giám sát</span>
-              </button>
-              <button type="button" class="ring-row" data-jump-view="ring3">
-                <span class="step-chip">03</span>
-                <div class="ring-row-body">
-                  <div class="ring-title" data-i18n="nav_ring3">Vòng 3 · Nội bộ &amp; AD</div>
-                  <div class="ring-meta" id="ring3-meta">Tệp mồi / AD / DNS Canary · 0 cảnh báo</div>
+                <div class="dm-col">
+                  <div class="dm-grid" id="dm-grid-dec"></div>
+                  <div class="dm-pct" id="dm-pct-dec">0%</div>
+                  <div class="dm-lbl dm-lbl-dec" data-i18n="leg_dec">Đánh lừa / AI</div>
                 </div>
-                <span class="badge badge-navy" id="ring3-badge" data-i18n="st_armed">Sẵn sàng</span>
-              </button>
+              </div>
             </div>
           </div>
         </div>
