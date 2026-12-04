@@ -164,6 +164,12 @@ func main() {
 }
 
 func run(path string) error {
+	return runServiceOrConsole(func(ctx context.Context) error {
+		return runWithContext(ctx, path)
+	})
+}
+
+func runWithContext(ctx context.Context, path string) error {
 	if lim, ok := netutil.ApplyAutoMemLimit(); ok {
 		log.Printf("cgroup memory limit detected: GOMEMLIMIT=%d MiB", lim>>20)
 	}
@@ -195,9 +201,6 @@ func run(path string) error {
 	if !secretWasSet {
 		log.Printf("warning: no MAZETRIX_SECRET configured; honeytokens issued now cannot be recognized after a restart")
 	}
-
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
 
 	b := gateway.NewBuilder(time.Duration(cfg.Detection.GoodBotDNSTimeoutMs) * time.Millisecond)
 	b.Shared.Prose = func(c *config.Config) maze.Prose {

@@ -23,3 +23,41 @@ jobs:
           CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /tmp/mazetrix ./cmd/mazetrix
           /tmp/mazetrix selftest -tells
           rm -f /tmp/mazetrix
+
+  verify-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+      - name: Go vet & test suite (Windows)
+        shell: pwsh
+        run: |
+          go vet ./...
+          go test ./...
+      - name: Build Windows binary & verify CLI + 28-point selftest
+        shell: pwsh
+        run: |
+          $env:CGO_ENABLED = "0"
+          $ver = (Get-Content VERSION -Raw).Trim()
+          $mod = (go list -m).Trim()
+          $sha = $env:GITHUB_SHA.Substring(0, 12)
+          $ld = "-s -w -X $mod/internal/version.Version=$ver -X $mod/internal/version.Commit=$sha"
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          go build -trimpath -buildvcs=false -ldflags="$ld" -o dist\mazetrix-windows-amd64.exe .\cmd\mazetrix
+          .\dist\mazetrix-windows-amd64.exe version
+          .\dist\mazetrix-windows-amd64.exe selftest -tells
+      - name: Verify native Windows Service (SCM), T29 healthcheck & IIS csc.exe
+        shell: pwsh
+        run: |
+          .\deploy\Install-MazetrixWindows.ps1 -BinaryPath .\dist\mazetrix-windows-amd64.exe -Mode sidecar -Profile balanced
+          $svc = Get-Service -Name MazetrixAgent
+          if ($svc.Status -ne "Running") { throw "Expected MazetrixAgent Running, got $($svc.Status)" }
+          .\dist\mazetrix-windows-amd64.exe healthcheck
+          $h = (Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:9090/healthz").Content
+          if ($h -match "mazetrix|1\.3") { throw "T29 leak in /healthz: $h" }
+          .\deploy\Install-MazetrixWindows.ps1 -Uninstall
+          $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          & $csc /nologo /target:library /optimize+ /out:dist\MazetrixHttpModule.dll /r:System.Web.dll connectors\iis\MazetrixHttpModule.cs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
