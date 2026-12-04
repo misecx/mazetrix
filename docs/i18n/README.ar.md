@@ -1,6 +1,6 @@
 <div align="center">
   <p><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/mazetrix-logo-dark.svg" /><source media="(prefers-color-scheme: light)" srcset="../../assets/mazetrix-logo-light.svg" /><img alt="Mazetrix Logo" src="../../assets/mazetrix-logo-light.svg" width="320" height="64" /></picture></p>
-  <p>وكيل خداع سيبراني بلغة Go دون تبعيات خارجية، مع توثيق RFC 9421، ومتاهة ذكاء اصطناعي، ودرع Web-Worker PoW (فحص جانبي <code>0.36 ms</code> وآلية Fail-Open أقل من 10 ms).</p>
+  <p>وكيل خداع سيبراني بلغة Go دون تبعيات خارجية، مع توثيق RFC 9421، ومتاهة ذكاء اصطناعي، ودرع Web-Worker PoW (فحص جانبي <code>0.06-0.17 ms p50</code> وآلية Fail-Open أقل من 10 ms).</p>
   <p><a href="https://mazetrix.pages.dev">الموقع</a> | <a href="#التشغيل-السريع-في-30-ثانية">التشغيل السريع</a> | <a href="#المؤلف-والدعم-التطوعي">الدعم التطوعي</a></p>
   <p><strong>Arabic (العربية)</strong> &middot; <a href="./README.zh-CN.md">Chinese (简体中文)</a> &middot; <a href="./README.de.md">Deutsch</a> &middot; <a href="../../README.md">English</a> &middot; <a href="./README.es.md">Español</a> &middot; <a href="./README.fr.md">Français</a> &middot; <a href="./README.ja.md">Japanese (日本語)</a> &middot; <a href="./README.ko.md">Korean (한국어)</a> &middot; <a href="./README.pt-BR.md">Português</a> &middot; <a href="./README.ru.md">Russian (Русский)</a> &middot; <a href="./README.vi.md">Tiếng Việt</a></p>
 </div>
@@ -11,16 +11,7 @@
 
 تتجاهل برامج زحف الذكاء الاصطناعي وأدوات الاختبار المؤتمتة (`Artex`، `Strix`، `PentAGI`) ملف `robots.txt` وتبدّل عناوين البروكسي باستمرار. يؤدي الرد برمز `403` مباشرة إلى كسر فهرسة محركات البحث أو دفع المهاجمين لتدوير العناوين.
 
-يمرر Mazetrix محركات البحث الموثقة والزوار الحقيقيين إلى الخادم الأصلي خلال `0.36 ms`، بينما يوجه الزاحفات غير المصرح لها ووكلاء الاختراق الآليين إلى متاهة نصوص Markov لا نهائية ومصائد بطيئة ومفاتيح وهمية متعددة الأشكال لاستنزاف وقت المهاجم وميزانية الـ Token لديه.
-
-</div>
-
-<div align="center">
-  <img alt="Mazetrix Active Deception Demo" src="../../assets/mazetrix-demo.gif" width="900" />
-  <p><em>عرض حي خلال 15 ثانية: مرور الزوار الحقيقيين (0.36 ms) &larr; تقييد الزاحف في متاهة Markov &larr; فحص تخفي 28/28.</em></p>
-</div>
-
-<div dir="rtl">
+يمرر Mazetrix محركات البحث الموثقة والزوار الحقيقيين إلى الخادم الأصلي خلال `0.06-0.17 ms p50`، بينما يوجه الزاحفات غير المصرح لها ووكلاء الاختراق الآليين إلى متاهة نصوص Markov لا نهائية ومصائد بطيئة ومفاتيح وهمية متعددة الأشكال لاستنزاف وقت المهاجم وميزانية الـ Token لديه.
 
 ## التشغيل السريع في 30 ثانية
 

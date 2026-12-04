@@ -151,26 +151,75 @@ func isValueTok(t sqlTok) bool {
 	return t.kind == tokNum || t.kind == tokStr
 }
 
+func hasSQLIdentWord(s, lowerWord string) bool {
+	wlen := len(lowerWord)
+	if wlen == 0 || len(s) < wlen {
+		return false
+	}
+	first := lowerWord[0]
+	firstUpper := first - ('a' - 'A')
+	for i := 0; i <= len(s)-wlen; i++ {
+		c := s[i]
+		if c != first && c != firstUpper {
+			continue
+		}
+		if i > 0 && isIdentByte(s[i-1]) {
+			continue
+		}
+		end := i + wlen
+		if end < len(s) && isIdentByte(s[end]) {
+			continue
+		}
+		matched := true
+		for j := 1; j < wlen; j++ {
+			b := s[i+j]
+			if b != lowerWord[j] && b != lowerWord[j]-('a'-'A') {
+				matched = false
+				break
+			}
+		}
+		if matched {
+			return true
+		}
+	}
+	return false
+}
+
 // detectLexicalSQL evaluates tokenized input per line/segment to recognize structured SQL
 // probes while keeping natural prose ("1 and 2", "order by price") at zero false positives.
 func detectLexicalSQL(text string) (string, bool) {
-	low := strings.ToLower(text)
-	if !strings.Contains(low, "and") && !strings.Contains(low, "or") &&
-		!strings.Contains(low, "select") && !strings.Contains(low, "sleep") &&
-		!strings.Contains(low, "order") && !strings.Contains(low, "rlike") &&
-		!strings.Contains(low, "'") {
+	return detectLexicalSQLWithLow(text, foldLower(text))
+}
+
+func detectLexicalSQLWithLow(text, low string) (string, bool) {
+	if !hasSQLIdentWord(text, "and") && !hasSQLIdentWord(text, "or") &&
+		!hasSQLIdentWord(text, "order") && !hasSQLIdentWord(text, "sleep") &&
+		!strings.Contains(low, "pg_sleep") && !strings.Contains(low, "benchmark") &&
+		!strings.Contains(low, "select") && strings.IndexByte(text, '\'') < 0 {
 		return "", false
 	}
-	for _, line := range strings.Split(text, "\n") {
-		// Inspect query-parameter values or path segments individually.
-		segments := splitCandidateSegments(line)
-		for _, seg := range segments {
-			if m, ok := evalSQLSegment(seg); ok {
-				if len(m) > 80 {
-					m = m[:80]
+	rest := text
+	for {
+		line := rest
+		hasNL := false
+		if nl := strings.IndexByte(rest, '\n'); nl >= 0 {
+			line = rest[:nl]
+			rest = rest[nl+1:]
+			hasNL = true
+		}
+		if line != "" {
+			// Inspect query-parameter values or path segments individually.
+			for _, seg := range splitCandidateSegments(line) {
+				if m, ok := evalSQLSegment(seg); ok {
+					if len(m) > 80 {
+						m = m[:80]
+					}
+					return m, true
 				}
-				return m, true
 			}
+		}
+		if !hasNL {
+			break
 		}
 	}
 	return "", false
@@ -249,7 +298,16 @@ func evalSQLSegment(seg string) (string, bool) {
 
 // detectLexicalHTML scans for HTML tag attributes carrying event handlers (on*=) or iframe srcdoc.
 func detectLexicalHTML(text string) (string, bool) {
-	low := strings.ToLower(text)
+	if strings.IndexByte(text, '<') < 0 {
+		return "", false
+	}
+	return detectLexicalHTMLWithLow(text, strings.ToLower(text))
+}
+
+func detectLexicalHTMLWithLow(text, low string) (string, bool) {
+	if strings.IndexByte(low, '<') < 0 {
+		return "", false
+	}
 	idx := strings.IndexByte(low, '<')
 	for idx >= 0 {
 		rest := low[idx:]
@@ -301,7 +359,16 @@ var awsIMDSv6Addr = netip.MustParseAddr("fd00:ec2::254")
 // detectEncodedSSRF catches hexadecimal (0xA9FEA9FE), decimal (2852039166), octal,
 // protocol-relative (//2852039166/), and IPv6-mapped / non-canonical cloud-metadata or loopback URLs.
 func detectEncodedSSRF(text string) (string, bool) {
-	low := strings.ToLower(text)
+	if !strings.Contains(text, "//") {
+		return "", false
+	}
+	return detectEncodedSSRFWithLow(text, strings.ToLower(text))
+}
+
+func detectEncodedSSRFWithLow(text, low string) (string, bool) {
+	if !strings.Contains(low, "//") {
+		return "", false
+	}
 	for _, scheme := range [3]string{"http://", "https://", "//"} {
 		search := low
 		offset := 0

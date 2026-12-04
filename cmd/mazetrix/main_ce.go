@@ -15,7 +15,6 @@ import (
 	"flag"
 	"fmt"
 	"log"
-	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -34,6 +33,7 @@ import (
 	"github.com/misecx/mazetrix/internal/gateway"
 	"github.com/misecx/mazetrix/internal/llmgen"
 	"github.com/misecx/mazetrix/internal/maze"
+	"github.com/misecx/mazetrix/internal/netutil"
 	"github.com/misecx/mazetrix/internal/sidecar"
 	"github.com/misecx/mazetrix/internal/tarpit"
 	"github.com/misecx/mazetrix/internal/tcpdecoy"
@@ -164,6 +164,9 @@ func main() {
 }
 
 func run(path string) error {
+	if lim, ok := netutil.ApplyAutoMemLimit(); ok {
+		log.Printf("cgroup memory limit detected: GOMEMLIMIT=%d MiB", lim>>20)
+	}
 	if path == "" {
 		path = config.EnvFirst("MAZETRIX_CONFIG", "METRAN_CONFIG")
 	}
@@ -326,6 +329,16 @@ func run(path string) error {
 
 	dash := dashboard.New(cfg, store, tp)
 	dash.SetQuietModeHooks(quietGet, quietSet)
+	dash.SetRing2ListenersProvider(func() []dashboard.Ring2Listener {
+		raw := td.ActiveListeners()
+		out := make([]dashboard.Ring2Listener, len(raw))
+		for i, ln := range raw {
+			out[i] = dashboard.Ring2Listener{
+				Type: ln.Type, Label: ln.Label, Listen: ln.Listen, Listening: ln.Listening, Error: ln.Error,
+			}
+		}
+		return out
+	})
 	dash.SetAuditHook(node.RecordAudit)
 	wireDashboardSessionValidator(node, dash)
 
@@ -390,7 +403,7 @@ func run(path string) error {
 	errc := make(chan error, 3)
 	if front != nil {
 		go func() {
-			ln, err := net.Listen("tcp", cfg.Listen)
+			ln, err := netutil.Listen("tcp", cfg.Listen, netutil.WantReusePort())
 			if err != nil {
 				errc <- err
 				return

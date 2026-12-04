@@ -77,6 +77,13 @@ type runtimeNets struct {
 }
 
 // Gateway handles Ring 1 traffic inspection, proxying, PoW, and deception.
+type dailyPrefixEntry struct {
+	tok   *token.Maker
+	day   int64
+	today string
+	prev  string
+}
+
 type Gateway struct {
 	cfg    *config.Config
 	store  *core.Store
@@ -88,18 +95,19 @@ type Gateway struct {
 	proxy  *httputil.ReverseProxy
 	nets   atomic.Pointer[runtimeNets]
 
-	transport   *http.Transport
-	wsTransport *http.Transport
-	hellos      *fingerprint.Registry
-	bots        *detect.BotVerifier
-	wba         *botauth.Verifier
-	mimic       *mimic
-	hosts      atomic.Pointer[[]string] // Normalized hostnames routed here (multi-site)
-	quietMode  atomic.Bool
-	upMeta     upstreamProfile
-	sensorMu   sync.Mutex
-	sensorUsed map[string]int64
-	sensorSeq  atomic.Uint64
+	transport        *http.Transport
+	wsTransport      *http.Transport
+	hellos           *fingerprint.Registry
+	bots             *detect.BotVerifier
+	wba              *botauth.Verifier
+	mimic            *mimic
+	hosts            atomic.Pointer[[]string] // Normalized hostnames routed here (multi-site)
+	quietMode        atomic.Bool
+	upMeta           upstreamProfile
+	sensorMu         sync.Mutex
+	sensorUsed       map[string]int64
+	sensorSeq        atomic.Uint64
+	dailyPrefixCache atomic.Pointer[dailyPrefixEntry]
 	enterpriseGatewayState
 }
 
@@ -510,9 +518,46 @@ type ipKey struct{}
 // /./.env, /.env;x=1, //%2e%2e/admin, backslashes, Windows/IIS NTFS ADS ::$DATA /
 // ::$INDEX_ALLOCATION and trailing dots/spaces) BEFORE bypass, trap, and decoy matching
 // while preserving literal '+' inside URL path segments (P0-01, P1-4, P2-1, P3-4).
+func canSkipCanonicalPath(raw string) bool {
+	if len(raw) == 0 || raw[0] != '/' {
+		return false
+	}
+	for i := 0; i < len(raw); i++ {
+		c := raw[i]
+		switch c {
+		case '%', '\\', ';':
+			return false
+		case '/':
+			if i+1 < len(raw) {
+				next := raw[i+1]
+				if next == '/' {
+					return false
+				}
+				if next == '.' {
+					if i+2 == len(raw) || raw[i+2] == '/' || raw[i+2] == '.' {
+						return false
+					}
+				}
+			}
+		case ':':
+			if i+2 < len(raw) && raw[i+1] == ':' && raw[i+2] == '$' {
+				return false
+			}
+		case '.', ' ':
+			if i+1 == len(raw) || raw[i+1] == '/' {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 func CanonicalPath(raw string) string {
 	if raw == "" {
 		return "/"
+	}
+	if canSkipCanonicalPath(raw) {
+		return raw
 	}
 	p := detect.TolerantPathUnescape(raw)
 	p = strings.ReplaceAll(p, "\\", "/")
@@ -1313,6 +1358,15 @@ func isDisallowedProxyRequest(r *http.Request) (int, string) {
 
 // InspectRequest runs full transport-agnostic Mazetrix evaluation for Model 1 (Sidecar) and Model 2 (Gateway).
 func (g *Gateway) InspectRequest(w http.ResponseWriter, r *http.Request) DecisionResult {
+	start := time.Now()
+	res := g.inspectRequest(w, r)
+	if g.store != nil {
+		g.store.ObserveInspectLatency(time.Since(start))
+	}
+	return res
+}
+
+func (g *Gateway) inspectRequest(w http.ResponseWriter, r *http.Request) DecisionResult {
 	cfg := g.Config()
 	ip := g.ClientIP(r)
 	sharedIP := g.IsSharedIP(ip)

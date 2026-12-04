@@ -1,6 +1,6 @@
 <div align="center">
   <p><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/mazetrix-logo-dark.svg" /><source media="(prefers-color-scheme: light)" srcset="../../assets/mazetrix-logo-light.svg" /><img alt="Mazetrix Logo" src="../../assets/mazetrix-logo-light.svg" width="320" height="64" /></picture></p>
-  <p>外部依存ゼロの Go 製サイバーデセプション・プロキシ、RFC 9421 Web Bot Auth、AI ラビリンス、Web-Worker PoW 防御（サイドカー <code>0.36 ms</code>、10 ms 未満の Fail-Open、単一静的バイナリ）。</p>
+  <p>外部依存ゼロの Go 製サイバーデセプション・プロキシ、RFC 9421 Web Bot Auth、AI ラビリンス、Web-Worker PoW 防御（サイドカー <code>0.06-0.17 ms p50</code>、10 ms 未満の Fail-Open、単一静的バイナリ）。</p>
   <p><a href="https://mazetrix.pages.dev">公式サイト</a> | <a href="#30-秒クイックスタート">クイックスタート</a> | <a href="#作者と任意スポンサーシップ">スポンサー</a></p>
   <p><a href="./README.ar.md">Arabic (العربية)</a> &middot; <a href="./README.zh-CN.md">Chinese (简体中文)</a> &middot; <a href="./README.de.md">Deutsch</a> &middot; <a href="../../README.md">English</a> &middot; <a href="./README.es.md">Español</a> &middot; <a href="./README.fr.md">Français</a> &middot; <strong>Japanese (日本語)</strong> &middot; <a href="./README.ko.md">Korean (한국어)</a> &middot; <a href="./README.pt-BR.md">Português</a> &middot; <a href="./README.ru.md">Russian (Русский)</a> &middot; <a href="./README.vi.md">Tiếng Việt</a></p>
 </div>
@@ -9,13 +9,8 @@
 
 AI スクレイパーや自律型ペネトレーションテストエージェント（`Artex`、`Strix`、`PentAGI`）は `robots.txt` を無視し、プロキシ IP を頻繁に切り替えます。一律に `403` を返すと検索エンジンのクロール（SEO）を損ねたり、即座に別 IP から再試行されたりします。
 
-Mazetrix は正当なブラウザや検証済み検索クローラーを `0.36 ms` でオリジンへ通しつつ、未許可の AI クローラーと攻撃エージェントを無限 Markov ラビリンス、低負荷 HTTP Tarpit、動的ハニーポット認証情報へ誘導します。
+Mazetrix は正当なブラウザや検証済み検索クローラーを `0.06-0.17 ms p50` でオリジンへ通しつつ、未許可の AI クローラーと攻撃エージェントを無限 Markov ラビリンス、低負荷 HTTP Tarpit、動的ハニーポット認証情報へ誘導します。
 
-
-<div align="center">
-  <img alt="Mazetrix Active Deception Demo" src="../../assets/mazetrix-demo.gif" width="900" />
-  <p><em>15秒デモ: 0.36 ms 正規パススルー &rarr; Markov ラビリンス誘導 &rarr; ハニーポット認証検知 &rarr; 28/28 ステルス検証。</em></p>
-</div>
 
 <div align="center">
   <picture>

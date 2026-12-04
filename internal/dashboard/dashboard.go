@@ -61,6 +61,50 @@ type HubBridge interface {
 	RecordAudit(actor, role, action, target, detail string)
 }
 
+// Ring1Status summarizes Ring 1 protection state.
+type Ring1Status struct {
+	State      string `json:"state"` // active | quiet | monitor_only
+	Mode       string `json:"mode"`
+	Enforce    string `json:"enforce"`
+	QuietMode  bool   `json:"quiet_mode"`
+	SitesCount int    `json:"sites_count"`
+}
+
+// Ring2Listener mirrors one active or failed Ring 2 TCP decoy listener.
+type Ring2Listener struct {
+	Type      string `json:"type"`
+	Label     string `json:"label,omitempty"`
+	Listen    string `json:"listen"`
+	Listening bool   `json:"listening"`
+	Error     string `json:"error,omitempty"`
+}
+
+// Ring2Status summarizes actual Ring 2 edge listeners and decoy hosts.
+type Ring2Status struct {
+	State      string          `json:"state"` // active | degraded | disabled
+	Configured int             `json:"configured"`
+	Listening  int             `json:"listening"`
+	Protocols  []string        `json:"protocols"`
+	Listeners  []Ring2Listener `json:"listeners,omitempty"`
+	DecoyHosts int             `json:"decoy_hosts"`
+}
+
+// Ring3Status summarizes Ring 3 deception readiness and bait telemetry.
+type Ring3Status struct {
+	State            string `json:"state"` // active | armed | alert | disabled
+	EnabledInEdition bool   `json:"enabled_in_edition"`
+	BaitCount        int    `json:"bait_count"`
+	ADAccounts       int    `json:"ad_accounts"`
+	DNSCanaryActive  bool   `json:"dns_canary_active"`
+}
+
+// RingsStatus provides authoritative live posture for all three rings.
+type RingsStatus struct {
+	Ring1 Ring1Status `json:"ring1"`
+	Ring2 Ring2Status `json:"ring2"`
+	Ring3 Ring3Status `json:"ring3"`
+}
+
 type Dashboard struct {
 	cfg           *config.Config
 	store         *core.Store
@@ -71,6 +115,7 @@ type Dashboard struct {
 	hub           HubBridge
 	quietGet      func() bool
 	quietSet      func(bool)
+	ring2Fn       func() []Ring2Listener
 	policyRefresh func(siteName string)
 	auditHook     func(actor, role, action, target, detail string)
 	enterpriseDashboardState
@@ -224,6 +269,103 @@ func (d *Dashboard) SetAuditHook(fn func(actor, role, action, target, detail str
 func (d *Dashboard) SetQuietModeHooks(get func() bool, set func(bool)) {
 	d.quietGet = get
 	d.quietSet = set
+}
+
+// SetRing2ListenersProvider wires live Ring 2 TCP decoy listener states into Console telemetry.
+func (d *Dashboard) SetRing2ListenersProvider(fn func() []Ring2Listener) {
+	d.ring2Fn = fn
+}
+
+func (d *Dashboard) computeRingsStatus(cfg *config.Config, sum core.Summary) RingsStatus {
+	if cfg == nil {
+		cfg = d.cfg
+	}
+	quiet := d.isQuietMode()
+	sitesCnt := 1
+	if d.sites != nil {
+		if n := len(d.sites()); n > 0 {
+			sitesCnt = n
+		}
+	}
+	r1State := "active"
+	if quiet {
+		r1State = "quiet"
+	} else if cfg != nil && cfg.Scoring.Enforce == "log_only" {
+		r1State = "monitor_only"
+	}
+	r1 := Ring1Status{
+		State:      r1State,
+		Mode:       cfg.Mode,
+		Enforce:    cfg.Scoring.Enforce,
+		QuietMode:  quiet,
+		SitesCount: sitesCnt,
+	}
+
+	var lns []Ring2Listener
+	if d.ring2Fn != nil {
+		lns = d.ring2Fn()
+	}
+	configured := 0
+	if cfg != nil {
+		if cfg.TCP.SSHTarpit != "" {
+			configured++
+		}
+		if !d.isCommunityEdition() && cfg.TCP.FakeShell != "" {
+			configured++
+		}
+		for _, sv := range cfg.Services {
+			if d.isCommunityEdition() && sv.Type != "ssh" {
+				continue
+			}
+			configured++
+		}
+	}
+	listening := 0
+	seenProto := map[string]bool{}
+	var protos []string
+	for _, ln := range lns {
+		if ln.Listening {
+			listening++
+			pName := ln.Type
+			if ln.Label != "" {
+				pName += ":" + ln.Label
+			}
+			if !seenProto[pName] {
+				seenProto[pName] = true
+				protos = append(protos, pName)
+			}
+		}
+	}
+	decoyHosts := 0
+	if cfg != nil {
+		decoyHosts = len(cfg.DecoyHosts)
+	}
+	r2State := "disabled"
+	if d.ring2Fn != nil {
+		switch {
+		case listening > 0 && listening >= configured:
+			r2State = "active"
+		case configured > 0 && listening < configured:
+			r2State = "degraded"
+		case decoyHosts > 0:
+			r2State = "active"
+		}
+	} else if configured > 0 || decoyHosts > 0 {
+		r2State = "active"
+	}
+	r2 := Ring2Status{
+		State:      r2State,
+		Configured: configured,
+		Listening:  listening,
+		Protocols:  protos,
+		Listeners:  lns,
+		DecoyHosts: decoyHosts,
+	}
+	return RingsStatus{
+		Ring1: r1,
+		Ring2: r2,
+		Ring3: d.ring3Status(cfg, sum),
+	}
 }
 
 func (d *Dashboard) isQuietMode() bool {
@@ -536,6 +678,7 @@ func (d *Dashboard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			"license":       d.licenseStatus(),
 			"services":      d.cfg.Services,
 			"decoy_hosts":   d.cfg.DecoyHosts,
+			"rings_status":  d.computeRingsStatus(d.cfg, core.Summary{}),
 			"internal": map[string]any{
 				"decoy_accounts":    d.cfg.Internal.DecoyAccounts,
 				"dns_canary_listen": d.cfg.Internal.DNSCanaryListen,
@@ -559,6 +702,7 @@ func (d *Dashboard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			"profile":       cfg.Profile,
 			"enforce":       cfg.Scoring.Enforce,
 			"mode":          cfg.Mode,
+			"rings_status":  d.computeRingsStatus(cfg, sum),
 		})
 	case path == "/api/sessions":
 		store, _, _ := d.pick(r)
@@ -1294,7 +1438,13 @@ func (d *Dashboard) handleConnectorInstall(w http.ResponseWriter, r *http.Reques
 			note = "Traefik v2/v3 forwardAuth middleware + /__mt/ bypass (connectors/traefik/mazetrix_forwardauth.yaml)."
 		default:
 			cmd = fmt.Sprintf(`sudo mazetrix init -mode sidecar -profile %s%s -out /etc/mazetrix/sidecar.json && sudo mazetrix attach -stack nginx -target /etc/nginx/snippets/mazetrix_addon.conf -sidecar unix:/run/mazetrix/sidecar.sock -timeout-ms 10`, profile, extraFlags)
-			note = "Nginx / OpenResty Unix Socket connector (0.36ms measured RTT, Fail-Open <= 10ms, rollback via `mazetrix detach`)."
+			if d.store != nil {
+				if sl := d.store.Summary().SidecarLatency; sl.Count > 0 {
+					note = fmt.Sprintf("Nginx / OpenResty Unix Socket connector (live p50=%.2fms RTT, Fail-Open <= 10ms, rollback via `mazetrix detach`).", sl.P50Ms)
+					break
+				}
+			}
+			note = "Nginx / OpenResty Unix Socket connector (Fail-Open <= 10ms, verify local RTT via `mazetrix doctor`, rollback via `mazetrix detach`)."
 		}
 	} else {
 		cmd = fmt.Sprintf(`sudo mazetrix init -mode gateway -upstream http://10.0.0.5:8080 -profile %s%s -out /etc/mazetrix/gateway.json && sudo mazetrix doctor -config /etc/mazetrix/gateway.json && sudo mazetrix run -config /etc/mazetrix/gateway.json`, profile, extraFlags)

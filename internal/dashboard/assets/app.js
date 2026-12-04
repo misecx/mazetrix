@@ -70,12 +70,12 @@
       kpi_honeytokens_badge: 'Bằng chứng thực',
       kpi_honeytokens_sub: 'Bằng chứng xâm nhập xác thực',
       kpi_held: 'Thời gian giữ chân & Chi phí',
-      hero_kicker: 'TELEMETRY TỨC THỜI · MAZETRIX',
+      hero_kicker: 'TELEMETRY TỨC THỜI · Mazetrix CE',
       hero_lbl_dec: 'Đánh lừa',
       hero_lbl_asym: 'Tiêu hao',
       hero_summary_mid: 'lưu lượng hợp lệ đi thẳng',
       hero_summary_tail: 'phiên đang bị đánh lừa',
-      chart_title: 'Lưu lượng & Hoạt động đánh lừa',
+      chart_title: 'Lưu lượng & Hoạt động đánh lừa (mỗi 5s)',
       leg_real: 'Hợp lệ',
       leg_chal: 'Thử thách',
       leg_dec: 'Đánh lừa / AI',
@@ -85,6 +85,10 @@
       st_listening: 'Giám sát',
       st_armed: 'Sẵn sàng',
       st_alert: 'Cảnh báo',
+      st_disabled: 'Chưa bật',
+      st_degraded: 'Suy giảm',
+      st_quiet: 'Quiet Shield',
+      st_monitor: 'Log Only',
       live_alerts_title: 'Cảnh báo trực tiếp & Sự kiện đánh lừa',
       flt_all: 'Tất cả',
       flt_crit: 'Nghiêm trọng',
@@ -358,12 +362,12 @@
       kpi_honeytokens_badge: 'Verified Evidence',
       kpi_honeytokens_sub: 'Confirmed intrusion evidence',
       kpi_held: 'Attacker Time Held',
-      hero_kicker: 'LIVE TELEMETRY · MAZETRIX',
+      hero_kicker: 'LIVE TELEMETRY · Mazetrix CE',
       hero_lbl_dec: 'Deceived',
       hero_lbl_asym: 'Cost Ratio',
       hero_summary_mid: 'legitimate traffic passed',
       hero_summary_tail: 'sessions held in deception',
-      chart_title: 'Traffic & Deception Activity',
+      chart_title: 'Traffic & Deception Activity (5s delta)',
       leg_real: 'Legitimate',
       leg_chal: 'Challenged',
       leg_dec: 'Deceived & AI',
@@ -373,6 +377,10 @@
       st_listening: 'Monitoring',
       st_armed: 'Armed',
       st_alert: 'Alert',
+      st_disabled: 'Disabled',
+      st_degraded: 'Degraded',
+      st_quiet: 'Quiet Shield',
+      st_monitor: 'Log Only',
       live_alerts_title: 'Live Alerts & Deception Events',
       flt_all: 'All',
       flt_crit: 'Critical',
@@ -830,7 +838,12 @@
     const el = $(elId);
     if (!el) return;
     const circ = 2 * Math.PI * r;
-    const clamped = Math.max(4, Math.min(100, pct));
+    const num = Number(pct || 0);
+    if (num <= 0) {
+      el.setAttribute('stroke-dasharray', '0 ' + circ.toFixed(1));
+      return;
+    }
+    const clamped = Math.max(3, Math.min(100, num));
     const dash = (circ * clamped) / 100;
     el.setAttribute('stroke-dasharray', dash.toFixed(1) + ' ' + circ.toFixed(1));
   }
@@ -860,25 +873,36 @@
     });
   }
 
+  function fmtLatMs(ms) {
+    const v = Number(ms || 0);
+    return v < 1 ? v.toFixed(3) + 'ms' : v.toFixed(2) + 'ms';
+  }
+
   function renderKPIs() {
     if (!state.summary) return;
     const s = state.summary.summary || {};
     const totalReq = s.requests || 0;
     const proxied = s.proxied || 0;
-    const decCount = (s.levels && s.levels.deceive) || 0;
-    const chalCount = (s.levels && s.levels.challenge) || 0;
-    const realPctNum = totalReq > 0 ? Math.min(100, (proxied / totalReq) * 100) : 100;
-    const chalPctNum = totalReq > 0 ? Math.min(100, (chalCount / totalReq) * 100) : 0;
-    const decPctNum = totalReq > 0 ? Math.min(100, (decCount / totalReq) * 100) : 0;
+    const chalReq = s.challenged || 0;
+    const decReq = s.decoy_requests || 0;
+    const decSess = (s.levels && s.levels.deceive) || 0;
+    const chalSess = (s.levels && s.levels.challenge) || 0;
+
+    // M1: Compute traffic share strictly in request units (never mix sessions / requests).
+    const classified = proxied + chalReq + decReq;
+    const denom = classified > 0 ? classified : totalReq;
+    const realPctNum = denom > 0 ? Math.min(100, (proxied / denom) * 100) : 100;
+    const chalPctNum = denom > 0 ? Math.min(100, (chalReq / denom) * 100) : 0;
+    const decPctNum = denom > 0 ? Math.min(100, (decReq / denom) * 100) : 0;
     const realPct = realPctNum.toFixed(1);
 
     $('kpi-requests').textContent = fmtNum(totalReq);
     if ($('kpi-requests-pill')) $('kpi-requests-pill').textContent = realPct + '% ' + t('leg_real');
     $('kpi-requests-sub').textContent = (state.summary.profile || 'balanced') + ' · ' + (state.summary.enforce || 'full');
 
-    $('kpi-trapped').textContent = fmtNum(decCount);
+    $('kpi-trapped').textContent = fmtNum(decSess);
     if ($('kpi-trapped-pill')) $('kpi-trapped-pill').textContent = fmtNum(s.ai_agents || 0) + ' ' + t('lbl_ai_agents');
-    $('kpi-trapped-sub').textContent = fmtNum(s.trapped_sessions || 0) + ' ' + t('lbl_total_short') + ' · ' + fmtNum(chalCount) + ' ' + t('leg_chal') + ' · ' + fmtNum(s.decoy_requests || 0) + ' ' + t('lbl_decoy_req');
+    $('kpi-trapped-sub').textContent = fmtNum(s.trapped_sessions || 0) + ' ' + t('lbl_total_short') + ' · ' + fmtNum(chalReq) + ' ' + t('leg_chal') + ' · ' + fmtNum(decReq) + ' ' + t('lbl_decoy_req');
 
     const htUses = s.honeytoken_uses || 0;
     $('kpi-honeytokens').textContent = fmtNum(htUses);
@@ -886,31 +910,60 @@
     const held = (s.held_sec || 0) + (s.tcp_held_sec || 0);
     $('kpi-held').textContent = fmtDur(held);
     const cost = (s.est_token_usd || 0) + (s.est_time_usd || 0);
-    $('kpi-held-sub').textContent = '~' + fmtNum(s.est_tokens || 0) + ' tokens · $' + cost.toFixed(2);
+    const isVI = state.lang === 'vi';
+    $('kpi-held-sub').textContent = '~' + fmtNum(s.est_tokens || 0) + ' tok (est) · $' + cost.toFixed(2);
+    if ($('kpi-card-held')) {
+      $('kpi-card-held').title = s.assumptions || (isVI ? 'Chi phí token/thời gian ước tính theo đơn giá cấu hình.' : 'Estimated from configured unit prices.');
+    }
 
     const asym = Math.round(s.time_asymmetry || 0);
     $('kpi-asym').textContent = fmtNum(asym) + 'x ' + t('cost_ratio_lbl');
-    $('kpi-asym-sub').textContent = 'CPU ' + (s.defender_cpu_sec || 0).toFixed(2) + 's';
+    const cpuPart = 'CPU ' + Number(s.defender_cpu_sec || 0).toFixed(2) + 's';
+    const procPart = Number(s.process_cpu_sec || 0) > 0 ? (' · Proc ' + Number(s.process_cpu_sec).toFixed(1) + 's') : '';
+    $('kpi-asym-sub').textContent = cpuPart + procPart;
 
-    // Update Liquid-Glass Hero 3-Ring Telemetry Strip & KPI mini-rings
-    const asymPct = asym > 0 ? Math.min(100, Math.max(12, Math.log10(asym + 1) * 40)) : 8;
-    const trappedShare = totalReq > 0 ? Math.min(100, ((decCount + chalCount) / totalReq) * 100) : 0;
+    // Update Liquid-Glass Hero 3-Ring Telemetry Strip & KPI mini-rings (M5: 0 = empty ring).
+    const asymPct = asym > 0 ? Math.min(100, Math.max(8, Math.log10(asym + 1) * 40)) : 0;
+    const trappedShare = denom > 0 ? Math.min(100, ((decReq + chalReq) / denom) * 100) : 0;
     if ($('hero-summary-line')) {
       $('hero-summary-line').textContent =
         realPct + '% ' + t('hero_summary_mid') + ' · ' +
-        fmtNum(decCount) + ' ' + t('hero_summary_tail');
+        fmtNum(decSess) + ' ' + t('hero_summary_tail');
     }
+    // M6: Live measured latency readout (never hardcoded 0.36ms).
+    if ($('hero-latency-line')) {
+      const iLat = s.inspect_latency || {};
+      const scLat = s.sidecar_latency || {};
+      const parts = [];
+      if ((iLat.count || 0) > 0) {
+        parts.push((isVI ? 'Inspect (60s): ' : 'Inspect (60s): ') +
+          'p50 ' + fmtLatMs(iLat.p50_ms) + ' · p95 ' + fmtLatMs(iLat.p95_ms) + ' · p99 ' + fmtLatMs(iLat.p99_ms) +
+          ' (n=' + fmtNum(iLat.count) + ')');
+      }
+      if ((scLat.count || 0) > 0) {
+        parts.push('Sidecar (60s): p50 ' + fmtLatMs(scLat.p50_ms) + ' · p99 ' + fmtLatMs(scLat.p99_ms) +
+          ' · max ' + fmtLatMs(scLat.max_ms));
+      }
+      if (parts.length > 0) {
+        $('hero-latency-line').textContent = parts.join('   |   ');
+      } else {
+        $('hero-latency-line').textContent = isVI
+          ? 'Độ trễ thực đo (60s): — (chưa có lưu lượng trong 60s)'
+          : 'Live Latency (60s): — (idle)';
+      }
+    }
+
     if ($('hero-val-real')) $('hero-val-real').textContent = Math.round(realPctNum) + '%';
     if ($('hero-val-dec')) $('hero-val-dec').textContent = Math.round(decPctNum) + '%';
     if ($('hero-val-asym')) $('hero-val-asym').textContent = fmtNum(asym) + 'x';
-    setRingProgress('hero-ring-real', realPctNum, 24);
-    setRingProgress('hero-ring-dec', Math.max(6, decPctNum + chalPctNum), 24);
+    setRingProgress('hero-ring-real', denom > 0 ? realPctNum : 100, 24);
+    setRingProgress('hero-ring-dec', decPctNum + chalPctNum, 24);
     setRingProgress('hero-ring-asym', asymPct, 24);
 
-    setRingProgress('kpi-ring-requests', realPctNum, 18);
-    setRingProgress('kpi-ring-trapped', Math.max(8, trappedShare > 0 ? Math.max(18, trappedShare * 2) : 6), 18);
-    setRingProgress('kpi-ring-honeytokens', htUses > 0 ? Math.min(100, 20 + htUses * 12) : 8, 18);
-    setRingProgress('kpi-ring-held', asymPct, 18);
+    setRingProgress('kpi-ring-requests', totalReq > 0 ? realPctNum : 0, 18);
+    setRingProgress('kpi-ring-trapped', decSess > 0 ? Math.max(8, trappedShare) : 0, 18);
+    setRingProgress('kpi-ring-honeytokens', htUses > 0 ? Math.min(100, 15 + htUses * 12) : 0, 18);
+    setRingProgress('kpi-ring-held', held > 0 ? Math.max(8, asymPct) : 0, 18);
     renderDotMatrix(realPctNum, chalPctNum, decPctNum);
 
     const modeName = (state.summary.mode || 'gateway');
@@ -919,26 +972,68 @@
       ' · ' + (state.summary.profile || 'balanced') +
       ' (' + (state.summary.enforce || 'full') + ')';
 
-    $('ring1-meta').textContent = (state.sites.length || 1) + ' ' + t('lbl_sites_unit') + ' · ' + fmtNum(decCount) + ' ' + t('lbl_deceived_short') + ' · ' + fmtNum(chalCount) + ' ' + t('lbl_challenged_short');
-    $('ring2-meta').textContent = 'VPN / Mail / Git / TCP · ' + fmtNum(s.tcp_conns || 0) + ' TCP · ' + fmtDur(s.tcp_held_sec || 0);
+    // M3: Authoritative Ring 1 / Ring 2 / Ring 3 live posture from backend rings_status.
+    const rs = state.summary.rings_status || {};
+    const r1 = rs.ring1 || {};
+    const r2 = rs.ring2 || {};
+    const r3 = rs.ring3 || {};
+
+    $('ring1-meta').textContent = (r1.sites_count || state.sites.length || 1) + ' ' + t('lbl_sites_unit') + ' · ' + fmtNum(decSess) + ' ' + t('lbl_deceived_short') + ' · ' + fmtNum(chalSess) + ' ' + t('lbl_challenged_short');
+    if ($('ring1-badge')) {
+      if (r1.state === 'quiet') {
+        $('ring1-badge').textContent = t('st_quiet');
+        $('ring1-badge').className = 'badge badge-amber';
+      } else if (r1.state === 'monitor_only') {
+        $('ring1-badge').textContent = t('st_monitor');
+        $('ring1-badge').className = 'badge badge-sky';
+      } else {
+        $('ring1-badge').textContent = t('st_active');
+        $('ring1-badge').className = 'badge badge-ok';
+      }
+    }
+
+    const r2Protos = Array.isArray(r2.protocols) && r2.protocols.length ? r2.protocols.join(', ') : (isVI ? '0 cổng đang mở' : '0 listeners');
+    $('ring2-meta').textContent = r2Protos + ' · ' + fmtNum(s.tcp_conns || 0) + ' TCP · ' + fmtDur(s.tcp_held_sec || 0);
+    if ($('ring2-badge')) {
+      if (r2.state === 'active') {
+        $('ring2-badge').textContent = (r2.listening || 0) + ' ' + t('st_listening');
+        $('ring2-badge').className = 'badge badge-ok';
+      } else if (r2.state === 'degraded') {
+        $('ring2-badge').textContent = t('st_degraded') + ' (' + (r2.listening || 0) + '/' + (r2.configured || 0) + ')';
+        $('ring2-badge').className = 'badge badge-crimson';
+      } else {
+        $('ring2-badge').textContent = t('st_disabled');
+        $('ring2-badge').className = 'badge badge-neutral';
+      }
+    }
 
     const hub = state.hubOverview;
     if (hub) {
       const r3Alerts = (hub.alerts || []).filter((a) => a.ring === 3).length;
-      const baitCount = hub.placements != null ? hub.placements : (hub.placements_count || 0);
+      const baitCount = hub.placements != null ? hub.placements : (hub.placements_count || r3.bait_count || 0);
       $('ring3-meta').textContent = baitCount + ' bait · ' + r3Alerts + ' ' + t('st_alert').toLowerCase();
       if ($('ring3-badge')) {
         $('ring3-badge').textContent = r3Alerts > 0 ? (r3Alerts + ' ' + t('st_alert')) : t('st_armed');
         $('ring3-badge').className = r3Alerts > 0 ? 'badge badge-crimson' : 'badge badge-navy';
       }
+      if ($('hub-status-dot')) $('hub-status-dot').className = 's-dot dot-ok';
       $('hub-status-text').textContent = 'mTLS Hub: Online · ' + (hub.sensors ? hub.sensors.length : 1) + ' Node';
     } else {
       const ht = s.honeytoken_uses || 0;
-      $('ring3-meta').textContent = 'Local node · ' + fmtNum(ht) + ' honeytoken';
-      if ($('ring3-badge')) {
-        $('ring3-badge').textContent = ht > 0 ? (fmtNum(ht) + ' ' + t('st_alert')) : t('st_armed');
-        $('ring3-badge').className = ht > 0 ? 'badge badge-crimson' : 'badge badge-navy';
+      if (r3.enabled_in_edition === false) {
+        $('ring3-meta').textContent = (isVI ? 'Gói Enterprise (CE: đã tắt) · ' : 'Enterprise feature (CE: off) · ') + fmtNum(ht) + ' honeytoken';
+        if ($('ring3-badge')) {
+          $('ring3-badge').textContent = ht > 0 ? (fmtNum(ht) + ' ' + t('st_alert')) : t('st_disabled');
+          $('ring3-badge').className = ht > 0 ? 'badge badge-crimson' : 'badge badge-neutral';
+        }
+      } else {
+        $('ring3-meta').textContent = (r3.bait_count || 0) + ' bait · ' + (r3.ad_accounts || 0) + ' AD · ' + fmtNum(ht) + ' honeytoken';
+        if ($('ring3-badge')) {
+          $('ring3-badge').textContent = ht > 0 ? (fmtNum(ht) + ' ' + t('st_alert')) : (r3.state === 'active' ? t('st_active') : t('st_armed'));
+          $('ring3-badge').className = ht > 0 ? 'badge badge-crimson' : (r3.state === 'active' ? 'badge badge-ok' : 'badge badge-navy');
+        }
       }
+      if ($('hub-status-dot')) $('hub-status-dot').className = 's-dot dot-ok';
       $('hub-status-text').textContent = (state.meta && state.meta.mode ? state.meta.mode.toUpperCase() : 'NODE') + ': Online';
     }
 
@@ -948,12 +1043,28 @@
   function pushChartSample() {
     if (!state.summary) return;
     const s = state.summary.summary || {};
+    if (Array.isArray(s.time_series) && s.time_series.length > 0) {
+      state.chartHistory = s.time_series.map((pt) => ({
+        label: pt.label || '',
+        real: pt.proxied || 0,
+        chal: pt.challenged || 0,
+        dec: pt.decoy || 0,
+      }));
+      return;
+    }
+    // Fallback delta calculation if time_series absent
+    const curReal = s.proxied || 0;
+    const curChal = s.challenged || 0;
+    const curDec = s.decoy_requests || 0;
+    const prev = state._prevTotals;
+    state._prevTotals = { real: curReal, chal: curChal, dec: curDec };
+    if (!prev) return;
     const nowLabel = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
     state.chartHistory.push({
       label: nowLabel,
-      real: s.proxied || 0,
-      chal: s.challenged || 0,
-      dec: s.decoy_requests || 0,
+      real: Math.max(0, curReal - prev.real),
+      chal: Math.max(0, curChal - prev.chal),
+      dec: Math.max(0, curDec - prev.dec),
     });
     if (state.chartHistory.length > 24) state.chartHistory.shift();
   }
@@ -1268,20 +1379,26 @@
 
     const sum = (state.summary && state.summary.summary) || {};
     const meta = state.meta || {};
+    const r2Status = (state.summary && state.summary.rings_status && state.summary.rings_status.ring2) || meta.rings_status?.ring2 || {};
     const services = Array.isArray(meta.services) ? meta.services : [];
     const decoyHosts = meta.decoy_hosts || {};
+    const listeners = Array.isArray(r2Status.listeners) ? r2Status.listeners : [];
     const tcpEvents = (state.events || []).filter((e) => e.type === 'tcp' || e.signal === 'tcp_decoy' || e.signal === 'decoy_host');
+    const listeningCnt = r2Status.listening != null ? r2Status.listening : services.length;
+    const activeProtos = Array.isArray(r2Status.protocols) && r2Status.protocols.length
+      ? r2Status.protocols.join(' · ')
+      : ((state.lang === 'vi') ? 'Chưa có cổng cảm biến nào đang lắng nghe' : 'No active edge decoy listeners');
 
     const g2 = document.createElement('div');
     g2.className = 'sensor-grid';
     g2.append(
       mkMetricCard(t('r2_tcp_conns'), fmtNum(sum.tcp_conns || 0), fmtNum(tcpEvents.length) + ' live events'),
       mkMetricCard(t('r2_held_time'), fmtDur(sum.tcp_held_sec || 0), 'Tarpit & banner slow-drip'),
-      mkMetricCard(t('r2_protocols'), fmtNum(services.length) + ' / ' + Object.keys(decoyHosts).length, t('r2_protocols_sub'))
+      mkMetricCard(t('r2_protocols'), fmtNum(listeningCnt) + ' / ' + fmtNum(Object.keys(decoyHosts).length) + ' hosts', activeProtos)
     );
     r2.appendChild(g2);
 
-    if (services.length > 0 || Object.keys(decoyHosts).length > 0) {
+    if (listeners.length > 0 || services.length > 0 || Object.keys(decoyHosts).length > 0) {
       const box2 = document.createElement('div');
       box2.className = 'compliance-box';
       const lbl = document.createElement('div');
@@ -1289,12 +1406,21 @@
       lbl.textContent = t('r2_configured_lbl');
       const tags = document.createElement('div');
       tags.className = 'tag-list mt-8';
-      services.forEach((sv) => {
-        const b = document.createElement('span');
-        b.className = 'badge badge-amber mono';
-        b.textContent = sv.type + (sv.label ? ':' + sv.label : '') + ' @ ' + sv.listen;
-        tags.appendChild(b);
-      });
+      if (listeners.length > 0) {
+        listeners.forEach((ln) => {
+          const b = document.createElement('span');
+          b.className = 'badge ' + (ln.listening ? 'badge-ok' : 'badge-crimson') + ' mono';
+          b.textContent = ln.type + (ln.label ? ':' + ln.label : '') + ' @ ' + ln.listen + (ln.listening ? ' (listening)' : (' (error: ' + (ln.error || 'stopped') + ')'));
+          tags.appendChild(b);
+        });
+      } else {
+        services.forEach((sv) => {
+          const b = document.createElement('span');
+          b.className = 'badge badge-amber mono';
+          b.textContent = sv.type + (sv.label ? ':' + sv.label : '') + ' @ ' + sv.listen;
+          tags.appendChild(b);
+        });
+      }
       Object.entries(decoyHosts).forEach(([host, persona]) => {
         const b = document.createElement('span');
         b.className = 'badge badge-sky mono';
@@ -1450,7 +1576,11 @@
       renderSessions();
       renderRing2And3();
     } catch (e) {
-      if (e.message !== 'unauthorized') console.warn(e);
+      if (e.message !== 'unauthorized') {
+        console.warn(e);
+        if ($('hub-status-dot')) $('hub-status-dot').className = 's-dot dot-crit';
+        if ($('hub-status-text')) $('hub-status-text').textContent = (state.lang === 'vi') ? 'Mất kết nối API' : 'API Offline';
+      }
     }
   }
 
@@ -1473,9 +1603,11 @@
     });
     es.onerror = () => {
       if ($('live-label')) $('live-label').textContent = t('live_reconn');
+      if ($('hub-status-dot')) $('hub-status-dot').className = 's-dot dot-warn';
     };
     es.onopen = () => {
       if ($('live-label')) $('live-label').textContent = t('live_on');
+      if ($('hub-status-dot')) $('hub-status-dot').className = 's-dot dot-ok';
     };
     state.sse = es;
   }

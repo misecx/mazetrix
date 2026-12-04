@@ -1,6 +1,6 @@
 <div align="center">
   <p><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/mazetrix-logo-dark.svg" /><source media="(prefers-color-scheme: light)" srcset="../../assets/mazetrix-logo-light.svg" /><img alt="Mazetrix Logo" src="../../assets/mazetrix-logo-light.svg" width="320" height="64" /></picture></p>
-  <p>Proxy de déception cybernétique en Go sans dépendance externe, avec RFC 9421 Web Bot Auth, Labyrinthe IA et bouclier PoW Web-Worker (sidecar <code>0,36 ms</code>, Fail-Open &lt;= 10 ms).</p>
+  <p>Proxy de déception cybernétique en Go sans dépendance externe, avec RFC 9421 Web Bot Auth, Labyrinthe IA et bouclier PoW Web-Worker (sidecar <code>0,06-0,17 ms p50</code>, Fail-Open &lt;= 10 ms).</p>
   <p><a href="https://mazetrix.pages.dev">Site Web</a> | <a href="#démarrage-rapide-en-30-secondes">Démarrage rapide</a> | <a href="#auteur-et-soutien-volontaire">Soutenir</a></p>
   <p><a href="./README.ar.md">Arabic (العربية)</a> &middot; <a href="./README.zh-CN.md">Chinese (简体中文)</a> &middot; <a href="./README.de.md">Deutsch</a> &middot; <a href="../../README.md">English</a> &middot; <a href="./README.es.md">Español</a> &middot; <strong>Français</strong> &middot; <a href="./README.ja.md">Japanese (日本語)</a> &middot; <a href="./README.ko.md">Korean (한국어)</a> &middot; <a href="./README.pt-BR.md">Português</a> &middot; <a href="./README.ru.md">Russian (Русский)</a> &middot; <a href="./README.vi.md">Tiếng Việt</a></p>
 </div>
@@ -9,13 +9,8 @@
 
 Les scrapers IA et les agents autonomes de pentest (`Artex`, `Strix`, `PentAGI`) ignorent `robots.txt` et changent constamment de proxy. Répondre par un simple code `403` risque de pénaliser votre référencement SEO ou pousse le robot à changer d'IP.
 
-Mazetrix laisse passer les navigateurs légitimes et moteurs de recherche vérifiés en `0,36 ms`, tout en redirigeant les robots non autorisés vers un labyrinthe Markov infini, un tarpit HTTP et des identifiants leurres polymorphes.
+Mazetrix laisse passer les navigateurs légitimes et moteurs de recherche vérifiés en `0,06-0,17 ms p50`, tout en redirigeant les robots non autorisés vers un labyrinthe Markov infini, un tarpit HTTP et des identifiants leurres polymorphes.
 
-
-<div align="center">
-  <img alt="Mazetrix Active Deception Demo" src="../../assets/mazetrix-demo.gif" width="900" />
-  <p><em>Démo en direct (15 s) : passage légitime en 0,36 ms &rarr; scraper IA piégé dans le labyrinthe Markov &rarr; rejeu d'honeycred &rarr; autotest 28/28.</em></p>
-</div>
 
 <div align="center">
   <picture>

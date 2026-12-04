@@ -16,6 +16,7 @@ import (
 	"math/rand/v2"
 	"net"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -56,6 +57,15 @@ func readLineBounded(r *bufio.Reader, max int) (string, error) {
 	}
 }
 
+// ListenerStatus records the actual runtime bind state of one Ring-2 decoy listener.
+type ListenerStatus struct {
+	Type      string `json:"type"`
+	Label     string `json:"label,omitempty"`
+	Listen    string `json:"listen"`
+	Listening bool   `json:"listening"`
+	Error     string `json:"error,omitempty"`
+}
+
 type Decoys struct {
 	cfg           *config.Config
 	store         *core.Store
@@ -66,6 +76,8 @@ type Decoys struct {
 	mysqlConnID   atomic.Uint32
 	redisClientID atomic.Uint64
 	allow         []*net.IPNet
+	lnMu          sync.RWMutex
+	listeners     []ListenerStatus
 
 	// SSHInterval is the pause between banner lines; ShellDelay slows every
 	// line of console output; ReplyDelay slows every answer of the protocol
@@ -102,6 +114,47 @@ func New(cfg *config.Config, store *core.Store, tok *token.Maker, mz *maze.Maze)
 
 // SetGate attaches the runtime edition gate so decoys suspend cleanly when deactivated.
 func (d *Decoys) SetGate(g runtimegate.Gate) { d.gate = g }
+
+func (d *Decoys) recordListener(kind, label, listen string, listening bool, err error) {
+	if d == nil {
+		return
+	}
+	errMsg := ""
+	if err != nil {
+		errMsg = err.Error()
+	}
+	st := ListenerStatus{
+		Type:      kind,
+		Label:     label,
+		Listen:    listen,
+		Listening: listening,
+		Error:     errMsg,
+	}
+	d.lnMu.Lock()
+	defer d.lnMu.Unlock()
+	for i := range d.listeners {
+		if d.listeners[i].Type == kind && d.listeners[i].Label == label && d.listeners[i].Listen == listen {
+			d.listeners[i] = st
+			return
+		}
+	}
+	d.listeners = append(d.listeners, st)
+}
+
+// ActiveListeners returns a snapshot of configured/bound Ring-2 TCP decoy listeners.
+func (d *Decoys) ActiveListeners() []ListenerStatus {
+	if d == nil {
+		return nil
+	}
+	d.lnMu.RLock()
+	defer d.lnMu.RUnlock()
+	if len(d.listeners) == 0 {
+		return nil
+	}
+	out := make([]ListenerStatus, len(d.listeners))
+	copy(out, d.listeners)
+	return out
+}
 
 func (d *Decoys) domain() string {
 	if dom := strings.TrimSpace(d.cfg.Deception.Domain); dom != "" {
@@ -203,8 +256,10 @@ func (d *Decoys) serve(ctx context.Context, ln net.Listener, kind string, handle
 func (d *Decoys) ListenSSH(ctx context.Context, addr string) (net.Addr, error) {
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
+		d.recordListener("ssh_tarpit", "", addr, false, err)
 		return nil, err
 	}
+	d.recordListener("ssh_tarpit", "", ln.Addr().String(), true, nil)
 	go d.serve(ctx, ln, "ssh_tarpit", d.ssh)
 	return ln.Addr(), nil
 }

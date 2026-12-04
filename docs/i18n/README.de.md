@@ -1,6 +1,6 @@
 <div align="center">
   <p><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/mazetrix-logo-dark.svg" /><source media="(prefers-color-scheme: light)" srcset="../../assets/mazetrix-logo-light.svg" /><img alt="Mazetrix Logo" src="../../assets/mazetrix-logo-light.svg" width="320" height="64" /></picture></p>
-  <p>Abhängigkeitsfreier Go-Cyber-Deception-Proxy mit RFC 9421 Web Bot Auth, AI-Labyrinth und Web-Worker-PoW (<code>0,36 ms</code> Sidecar-Latenz, &lt;=10 ms Fail-Open, eine statische Binärdatei).</p>
+  <p>Abhängigkeitsfreier Go-Cyber-Deception-Proxy mit RFC 9421 Web Bot Auth, AI-Labyrinth und Web-Worker-PoW (<code>0,06-0,17 ms p50</code> Sidecar-Latenz, &lt;=10 ms Fail-Open, eine statische Binärdatei).</p>
   <p><a href="https://mazetrix.pages.dev">Website</a> | <a href="#30-sekunden-schnellstart">Schnellstart</a> | <a href="#autor-und-freiwillige-unterstützung">Unterstützung</a></p>
   <p><a href="./README.ar.md">Arabic (العربية)</a> &middot; <a href="./README.zh-CN.md">Chinese (简体中文)</a> &middot; <strong>Deutsch</strong> &middot; <a href="../../README.md">English</a> &middot; <a href="./README.es.md">Español</a> &middot; <a href="./README.fr.md">Français</a> &middot; <a href="./README.ja.md">Japanese (日本語)</a> &middot; <a href="./README.ko.md">Korean (한국어)</a> &middot; <a href="./README.pt-BR.md">Português</a> &middot; <a href="./README.ru.md">Russian (Русский)</a> &middot; <a href="./README.vi.md">Tiếng Việt</a></p>
 </div>
@@ -9,13 +9,8 @@
 
 KI-Scraper und autonome Pentest-Agenten (`Artex`, `Strix`, `PentAGI`) ignorieren `robots.txt` und rotieren Proxys schneller, als statische WAF-Regeln reagieren. Ein pauschales `403` beschädigt häufig die Suchmaschinen-Indexierung (SEO).
 
-Mazetrix leitet verifizierte Suchmaschinen-Crawler und reguläre Nutzer in `0,36 ms` direkt weiter, während nicht autorisierte KI-Bots in ein endloses Markov-Labyrinth, speicherschonende HTTP-Tarpits und polymorphe Honeycreds geleitet werden.
+Mazetrix leitet verifizierte Suchmaschinen-Crawler und reguläre Nutzer in `0,06-0,17 ms p50` direkt weiter, während nicht autorisierte KI-Bots in ein endloses Markov-Labyrinth, speicherschonende HTTP-Tarpits und polymorphe Honeycreds geleitet werden.
 
-
-<div align="center">
-  <img alt="Mazetrix Active Deception Demo" src="../../assets/mazetrix-demo.gif" width="900" />
-  <p><em>15s Live-Flow: 0,36 ms legitimer Pass-Through &rarr; KI-Scraper im Markov-Labyrinth &rarr; polymorphe Honeycred-Auslösung &rarr; 28/28 Stealth-Selbsttest.</em></p>
-</div>
 
 <div align="center">
   <picture>

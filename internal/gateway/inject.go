@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"bufio"
+	"bytes"
 	"compress/gzip"
 	"io"
 	"net/http"
@@ -49,15 +50,49 @@ var injectReadBufPool = sync.Pool{New: func() any {
 
 const injectTailKeep = 64
 
+var (
+	tagCloseBody = []byte("</body>")
+	tagCloseMain = []byte("</main>")
+	tagCloseHTML = []byte("</html>")
+)
+
+func asciiFoldEqualBytes(a, lowerTag []byte) bool {
+	for i := 0; i < len(lowerTag); i++ {
+		c := a[i]
+		if c >= 'A' && c <= 'Z' {
+			c += 'a' - 'A'
+		}
+		if c != lowerTag[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func lastIndexFoldASCII(buf, lowerTag []byte) int {
+	n := len(lowerTag)
+	if n == 0 || len(buf) < n {
+		return -1
+	}
+	for i := len(buf) - n; i >= 0; i-- {
+		c := buf[i]
+		if c == lowerTag[0] || (c >= 'A' && c <= 'Z' && c+('a'-'A') == lowerTag[0]) {
+			if asciiFoldEqualBytes(buf[i:i+n], lowerTag) {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
 func findCloseTagPos(buf []byte) int {
-	low := strings.ToLower(string(buf))
-	if idx := strings.LastIndex(low, "</body>"); idx >= 0 {
+	if idx := lastIndexFoldASCII(buf, tagCloseBody); idx >= 0 {
 		return idx
 	}
-	if idx := strings.LastIndex(low, "</main>"); idx >= 0 {
+	if idx := lastIndexFoldASCII(buf, tagCloseMain); idx >= 0 {
 		return idx
 	}
-	if idx := strings.LastIndex(low, "</html>"); idx >= 0 {
+	if idx := lastIndexFoldASCII(buf, tagCloseHTML); idx >= 0 {
 		return idx
 	}
 	return -1
@@ -152,7 +187,24 @@ func (b *beforeCloseReader) Close() error {
 	return b.r.Close()
 }
 
-var bwPool = sync.Pool{New: func() any { return bufio.NewWriterSize(nil, 16<<10) }}
+var (
+	bwPool      = sync.Pool{New: func() any { return bufio.NewWriterSize(nil, 16<<10) }}
+	liveBufPool = sync.Pool{New: func() any { b := make([]byte, 32<<10); return &b }}
+	htmlBufPool = sync.Pool{New: func() any { return &bytes.Buffer{} }}
+)
+
+func getHTMLBuf() *bytes.Buffer {
+	b := htmlBufPool.Get().(*bytes.Buffer)
+	b.Reset()
+	return b
+}
+
+func putHTMLBuf(b *bytes.Buffer) {
+	if b != nil && b.Cap() <= 512<<10 {
+		b.Reset()
+		htmlBufPool.Put(b)
+	}
+}
 
 var gzPool = sync.Pool{New: func() any {
 	w, _ := gzip.NewWriterLevel(io.Discard, gzip.BestSpeed)
@@ -241,7 +293,9 @@ func copyLive(zw *gzip.Writer, bw *bufio.Writer, src io.Reader) error {
 	// The flusher has stopped before the caller closes the writers.
 	defer wg.Wait()
 	defer close(done)
-	buf := make([]byte, 32<<10)
+	bufPtr := liveBufPool.Get().(*[]byte)
+	defer liveBufPool.Put(bufPtr)
+	buf := *bufPtr
 	for {
 		n, rerr := src.Read(buf)
 		if n > 0 {
@@ -318,6 +372,63 @@ func isFragment(r *http.Request) bool {
 	return r.Header.Get("X-Requested-With") != "" || r.Header.Get("HX-Request") != ""
 }
 
+const syncInjectMaxBytes = 256 << 10
+
+func (g *Gateway) syncInjectIdentityGzip(resp *http.Response, bait []byte) (handled bool, ok bool) {
+	rawBuf := getHTMLBuf()
+	defer putHTMLBuf(rawBuf)
+	if resp.ContentLength > 0 && resp.ContentLength <= syncInjectMaxBytes {
+		rawBuf.Grow(int(resp.ContentLength))
+	}
+	if _, err := io.Copy(rawBuf, io.LimitReader(resp.Body, syncInjectMaxBytes+1)); err != nil {
+		return false, false
+	}
+	raw := rawBuf.Bytes()
+	if len(raw) > syncInjectMaxBytes {
+		// Exceeded declared Content-Length bound: stitch already-read prefix back cleanly.
+		resp.Body = readCloser{io.MultiReader(bytes.NewReader(append([]byte(nil), raw...)), resp.Body), resp.Body}
+		return false, false
+	}
+	_ = resp.Body.Close()
+	if len(raw) > 0 {
+		lim := len(raw)
+		if lim > 512 {
+			lim = 512
+		}
+		g.observeHTMLPrefix(raw[:lim])
+	}
+	gzOut := getHTMLBuf()
+	defer putHTMLBuf(gzOut)
+	zw := gzPool.Get().(*gzip.Writer)
+	zw.Reset(gzOut)
+	var zerr error
+	if pos := findCloseTagPos(raw); pos >= 0 {
+		if _, zerr = zw.Write(raw[:pos]); zerr == nil {
+			if _, zerr = zw.Write(bait); zerr == nil {
+				_, zerr = zw.Write(raw[pos:])
+			}
+		}
+	} else {
+		if _, zerr = zw.Write(raw); zerr == nil {
+			_, zerr = zw.Write(bait)
+		}
+	}
+	if zerr == nil {
+		zerr = zw.Close()
+	}
+	gzPool.Put(zw)
+	if zerr != nil {
+		return true, false
+	}
+	compressed := append([]byte(nil), gzOut.Bytes()...)
+	resp.Body = io.NopCloser(bytes.NewReader(compressed))
+	resp.Header.Set("Content-Encoding", "gzip")
+	resp.Header.Add("Vary", "Accept-Encoding")
+	resp.ContentLength = int64(len(compressed))
+	resp.Header.Set("Content-Length", strconv.Itoa(len(compressed)))
+	return true, true
+}
+
 // streamInject appends bait to an HTML answer without buffering it. It
 // returns false when the answer cannot be changed (unknown compression).
 func (g *Gateway) streamInject(resp *http.Response, bait []byte) bool {
@@ -328,6 +439,16 @@ func (g *Gateway) streamInject(resp *http.Response, bait []byte) bool {
 	live := resp.ContentLength < 0
 	switch enc {
 	case "", "identity":
+		if clientGz && resp.ContentLength >= 0 && resp.ContentLength <= syncInjectMaxBytes {
+			if handled, ok := g.syncInjectIdentityGzip(resp, bait); handled {
+				if !ok {
+					return false
+				}
+				resp.Header.Del("ETag")
+				resp.Header.Del("Content-MD5")
+				return true
+			}
+		}
 		rawBody := resp.Body
 		body := io.ReadCloser(&beforeCloseReader{r: rawBody, ins: bait, onHead: g.observeHTMLPrefix})
 		if clientGz {

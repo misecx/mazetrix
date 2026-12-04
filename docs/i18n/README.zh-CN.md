@@ -1,6 +1,6 @@
 <div align="center">
   <p><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/mazetrix-logo-dark.svg" /><source media="(prefers-color-scheme: light)" srcset="../../assets/mazetrix-logo-light.svg" /><img alt="Mazetrix Logo" src="../../assets/mazetrix-logo-light.svg" width="320" height="64" /></picture></p>
-  <p>零外部依赖的 Go 主动网络欺骗代理、RFC 9421 爬虫签名验证、AI 迷宫与 Web-Worker PoW 防护网关（Sidecar <code>0.36 ms</code>，Fail-Open &lt;= 10 ms，单静态二进制）。</p>
+  <p>零外部依赖的 Go 主动网络欺骗代理、RFC 9421 爬虫签名验证、AI 迷宫与 Web-Worker PoW 防护网关（Sidecar <code>0.06-0.17 ms p50</code>，Fail-Open &lt;= 10 ms，单静态二进制）。</p>
   <p><a href="https://mazetrix.pages.dev">官方网站</a> | <a href="#30-秒快速启动">快速开始</a> | <a href="#作者与自愿赞助">赞助支持</a></p>
   <p><a href="./README.ar.md">Arabic (العربية)</a> &middot; <strong>Chinese (简体中文)</strong> &middot; <a href="./README.de.md">Deutsch</a> &middot; <a href="../../README.md">English</a> &middot; <a href="./README.es.md">Español</a> &middot; <a href="./README.fr.md">Français</a> &middot; <a href="./README.ja.md">Japanese (日本語)</a> &middot; <a href="./README.ko.md">Korean (한국어)</a> &middot; <a href="./README.pt-BR.md">Português</a> &middot; <a href="./README.ru.md">Russian (Русский)</a> &middot; <a href="./README.vi.md">Tiếng Việt</a></p>
 </div>
@@ -9,13 +9,8 @@
 
 AI 爬虫与自动化渗透代理（`Artex`、`Strix`、`PentAGI`）会无视 `robots.txt`、绕过基础 JS 检测并频繁轮换代理 IP。直接返回 `403` 容易误伤搜索引擎抓取（影响 SEO），或者促使爬虫立刻更换 IP 继续扫描。
 
-Mazetrix 让验证通过的搜索引擎与真实访客在 `0.36 ms` 内直达源站，同时将未经授权的 AI 爬虫和自动化攻击代理引导至无限 Markov 文本迷宫、慢速滴流 Tarpit 与多态蜜罐凭据中，持续消耗攻击者的时间与 Token 预算。
+Mazetrix 让验证通过的搜索引擎与真实访客在 `0.06-0.17 ms p50` 内直达源站，同时将未经授权的 AI 爬虫和自动化攻击代理引导至无限 Markov 文本迷宫、慢速滴流 Tarpit 与多态蜜罐凭据中，持续消耗攻击者的时间与 Token 预算。
 
-
-<div align="center">
-  <img alt="Mazetrix Active Deception Demo" src="../../assets/mazetrix-demo.gif" width="900" />
-  <p><em>15 秒实时演示：0.36 ms 正常放行 &rarr; AI 爬虫坠入 Markov 迷宫 &rarr; 多态蜜罐凭据告警 &rarr; 28/28 隐蔽性自检。</em></p>
-</div>
 
 <div align="center">
   <picture>

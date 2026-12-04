@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -724,9 +725,36 @@ func (g *Gateway) baitFile(path string, sess *core.Session) []byte {
 
 var dailyWords = []string{"archive", "docs", "kb", "wiki", "library", "records", "portal", "handbook"}
 
+func (g *Gateway) computeDailyPrefixFor(day int64) string {
+	dayStr := strconv.FormatInt(day, 10)
+	d := g.tok.Derive("daily-prefix", dayStr)
+	return "/" + dailyWords[int(d[0])%len(dailyWords)] + "-" + g.tok.Code("daily", dayStr)[:6]
+}
+
 func (g *Gateway) dailyPrefixFor(day int64) string {
-	d := g.tok.Derive("daily-prefix", fmt.Sprint(day))
-	return "/" + dailyWords[int(d[0])%len(dailyWords)] + "-" + g.tok.Code("daily", fmt.Sprint(day))[:6]
+	if cur := g.dailyPrefixCache.Load(); cur != nil && cur.tok == g.tok {
+		if day == cur.day {
+			return cur.today
+		}
+		if day == cur.day-1 {
+			return cur.prev
+		}
+	}
+	nowDay := time.Now().Unix() / 86400
+	if day == nowDay || day == nowDay-1 {
+		entry := &dailyPrefixEntry{
+			tok:   g.tok,
+			day:   nowDay,
+			today: g.computeDailyPrefixFor(nowDay),
+			prev:  g.computeDailyPrefixFor(nowDay - 1),
+		}
+		g.dailyPrefixCache.Store(entry)
+		if day == nowDay {
+			return entry.today
+		}
+		return entry.prev
+	}
+	return g.computeDailyPrefixFor(day)
 }
 
 func (g *Gateway) dailyPrefix(t time.Time) string {

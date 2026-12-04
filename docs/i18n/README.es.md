@@ -1,6 +1,6 @@
 <div align="center">
   <p><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/mazetrix-logo-dark.svg" /><source media="(prefers-color-scheme: light)" srcset="../../assets/mazetrix-logo-light.svg" /><img alt="Mazetrix Logo" src="../../assets/mazetrix-logo-light.svg" width="320" height="64" /></picture></p>
-  <p>Proxy de engaño cibernético en Go sin dependencias externas, autenticación RFC 9421, laberinto para IA y escudo Web-Worker PoW (sidecar <code>0.36 ms</code>, Fail-Open &lt;= 10 ms).</p>
+  <p>Proxy de engaño cibernético en Go sin dependencias externas, autenticación RFC 9421, laberinto para IA y escudo Web-Worker PoW (sidecar <code>0.06-0.17 ms p50</code>, Fail-Open &lt;= 10 ms).</p>
   <p><a href="https://mazetrix.pages.dev">Sitio Web</a> | <a href="#inicio-rápido-en-30-segundos">Inicio Rápido</a> | <a href="#autor-y-patrocinio-voluntario">Patrocinar</a></p>
   <p><a href="./README.ar.md">Arabic (العربية)</a> &middot; <a href="./README.zh-CN.md">Chinese (简体中文)</a> &middot; <a href="./README.de.md">Deutsch</a> &middot; <a href="../../README.md">English</a> &middot; <strong>Español</strong> &middot; <a href="./README.fr.md">Français</a> &middot; <a href="./README.ja.md">Japanese (日本語)</a> &middot; <a href="./README.ko.md">Korean (한국어)</a> &middot; <a href="./README.pt-BR.md">Português</a> &middot; <a href="./README.ru.md">Russian (Русский)</a> &middot; <a href="./README.vi.md">Tiếng Việt</a></p>
 </div>
@@ -9,13 +9,8 @@
 
 Los rastreadores de IA y agentes autónomos de pentesting (`Artex`, `Strix`, `PentAGI`) ignoran `robots.txt` y rotan proxies continuamente. Bloquear con `403` de forma indiscriminada afecta el SEO o empuja al atacante a cambiar de IP.
 
-Mazetrix deja pasar en `0.36 ms` a usuarios reales y buscadores verificados, mientras desvía bots no autorizados hacia un laberinto de texto Markov infinito, tarpits de goteo y credenciales trampa polimórficas.
+Mazetrix deja pasar en `0.06-0.17 ms p50` a usuarios reales y buscadores verificados, mientras desvía bots no autorizados hacia un laberinto de texto Markov infinito, tarpits de goteo y credenciales trampa polimórficas.
 
-
-<div align="center">
-  <img alt="Mazetrix Active Deception Demo" src="../../assets/mazetrix-demo.gif" width="900" />
-  <p><em>Flujo en vivo (15 s): paso legítimo en 0.36 ms &rarr; bot de IA atrapado en laberinto Markov &rarr; alerta por honeycred &rarr; autocomprobación 28/28.</em></p>
-</div>
 
 <div align="center">
   <picture>

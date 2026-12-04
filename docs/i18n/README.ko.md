@@ -1,6 +1,6 @@
 <div align="center">
   <p><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/mazetrix-logo-dark.svg" /><source media="(prefers-color-scheme: light)" srcset="../../assets/mazetrix-logo-light.svg" /><img alt="Mazetrix Logo" src="../../assets/mazetrix-logo-light.svg" width="320" height="64" /></picture></p>
-  <p>외부 의존성 없는 순수 Go 사이버 기만 프록시, RFC 9421 Web Bot Auth, AI 미궁 및 Web-Worker PoW 방패 (Sidecar <code>0.36 ms</code>, 10 ms 이내 Fail-Open, 단일 정적 바이너리).</p>
+  <p>외부 의존성 없는 순수 Go 사이버 기만 프록시, RFC 9421 Web Bot Auth, AI 미궁 및 Web-Worker PoW 방패 (Sidecar <code>0.06-0.17 ms p50</code>, 10 ms 이내 Fail-Open, 단일 정적 바이너리).</p>
   <p><a href="https://mazetrix.pages.dev">웹사이트</a> | <a href="#30초-빠른-시작">빠른 시작</a> | <a href="#작성자-및-자발적-후원">후원하기</a></p>
   <p><a href="./README.ar.md">Arabic (العربية)</a> &middot; <a href="./README.zh-CN.md">Chinese (简体中文)</a> &middot; <a href="./README.de.md">Deutsch</a> &middot; <a href="../../README.md">English</a> &middot; <a href="./README.es.md">Español</a> &middot; <a href="./README.fr.md">Français</a> &middot; <a href="./README.ja.md">Japanese (日本語)</a> &middot; <strong>Korean (한국어)</strong> &middot; <a href="./README.pt-BR.md">Português</a> &middot; <a href="./README.ru.md">Russian (Русский)</a> &middot; <a href="./README.vi.md">Tiếng Việt</a></p>
 </div>
@@ -9,13 +9,8 @@
 
 AI 크롤러와 자율형 모의해킹 에이전트(`Artex`, `Strix`, `PentAGI`)는 `robots.txt`를 무시하고 프록시 IP를 계속 바꿉니다. 일괄적인 `403` 차단은 검색 엔진 SEO 색인을 망가뜨리거나 봇이 다른 IP로 즉시 재시도하게 만듭니다.
 
-Mazetrix는 검증된 검색 엔진과 정상 사용자를 `0.36 ms` 만에 원본 서버로 통과시키고, 미인가 AI 크롤러와 공격 도구는 무한 Markov 미궁과 저전력 Tarpit, 다형성 허니팟 자격 증명으로 유도합니다.
+Mazetrix는 검증된 검색 엔진과 정상 사용자를 `0.06-0.17 ms p50` 만에 원본 서버로 통과시키고, 미인가 AI 크롤러와 공격 도구는 무한 Markov 미궁과 저전력 Tarpit, 다형성 허니팟 자격 증명으로 유도합니다.
 
-
-<div align="center">
-  <img alt="Mazetrix Active Deception Demo" src="../../assets/mazetrix-demo.gif" width="900" />
-  <p><em>15초 라이브 데모: 0.36 ms 정상 통과 &rarr; Markov 미궁 격리 &rarr; 허니크레드 재사용 탐지 &rarr; 28/28 스텔스 자가진단.</em></p>
-</div>
 
 <div align="center">
   <picture>

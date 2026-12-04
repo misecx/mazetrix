@@ -15,6 +15,12 @@ const (
 
 type enterpriseCoreState struct{}
 
+type shardEnterpriseState struct{}
+
+type swarmProbeInput struct{}
+
+func (sh *storeShard) pruneEnterpriseLocked(time.Time) {}
+
 // ActorRecord represents linked attacker campaign state (Enterprise Edition).
 type ActorRecord struct {
 	ID         string    `json:"id"`
@@ -76,9 +82,10 @@ func (e *HypothesisEngine) ObserveOutcome(HypothesisInput, int) HypothesisResult
 
 func (s *Store) initEnterpriseCore(string)                 {}
 func (s *Store) Hypothesis() *HypothesisEngine             { return nil }
-func (s *Store) observeEnterpriseEnum(*Session, *ipAgg, string, time.Time) bool {
-	return false
+func (s *Store) prepareEnterpriseEnumLocked(*Session, *ipAgg, string, time.Time) (bool, *swarmProbeInput) {
+	return false, nil
 }
+func (s *Store) applySwarmProbe(swarmProbeInput) {}
 func (s *Store) pruneEnterpriseStateLocked(time.Time) {}
 
 func (s *Store) LinkActorHard(string, string, *Session, *Session, string, string) ActorRecord {

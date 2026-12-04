@@ -1,6 +1,6 @@
 <div align="center">
   <p><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/mazetrix-logo-dark.svg" /><source media="(prefers-color-scheme: light)" srcset="../../assets/mazetrix-logo-light.svg" /><img alt="Mazetrix Logo" src="../../assets/mazetrix-logo-light.svg" width="320" height="64" /></picture></p>
-  <p>Прокси киберобмана на чистом Go без внешних зависимостей: RFC 9421 Web Bot Auth, AI-лабиринт и Web-Worker PoW (sidecar <code>0,36 мс</code>, Fail-Open &lt;= 10 мс, единый статический бинарник).</p>
+  <p>Прокси киберобмана на чистом Go без внешних зависимостей: RFC 9421 Web Bot Auth, AI-лабиринт и Web-Worker PoW (sidecar <code>0,06–0,17 мс</code> p50, Fail-Open &lt;= 10 мс, единый статический бинарник).</p>
   <p><a href="https://mazetrix.pages.dev">Сайт</a> | <a href="#быстрый-старт-за-30-секунд">Быстрый старт</a> | <a href="#автор-и-добровольная-поддержка">Поддержать</a></p>
   <p><a href="./README.ar.md">Arabic (العربية)</a> &middot; <a href="./README.zh-CN.md">Chinese (简体中文)</a> &middot; <a href="./README.de.md">Deutsch</a> &middot; <a href="../../README.md">English</a> &middot; <a href="./README.es.md">Español</a> &middot; <a href="./README.fr.md">Français</a> &middot; <a href="./README.ja.md">Japanese (日本語)</a> &middot; <a href="./README.ko.md">Korean (한국어)</a> &middot; <a href="./README.pt-BR.md">Português</a> &middot; <strong>Russian (Русский)</strong> &middot; <a href="./README.vi.md">Tiếng Việt</a></p>
 </div>
@@ -9,13 +9,8 @@
 
 AI-скраперы и автономные пентест-агенты (`Artex`, `Strix`, `PentAGI`) игнорируют `robots.txt` и постоянно меняют прокси. Простая блокировка кодом `403` нарушает SEO-индексацию или заставляет скрапер сменить IP.
 
-Mazetrix пропускает реальных пользователей и проверенные поисковые системы за `0,36 мс`, направляя неавторизованных ИИ-ботов в бесконечный Марковский лабиринт, HTTP-тарпит и к полиморфным приманкам учётных данных.
+Mazetrix пропускает реальных пользователей и проверенные поисковые системы за `0,06–0,17 мс` p50, направляя неавторизованных ИИ-ботов в бесконечный Марковский лабиринт, HTTP-тарпит и к полиморфным приманкам учётных данных.
 
-
-<div align="center">
-  <img alt="Mazetrix Active Deception Demo" src="../../assets/mazetrix-demo.gif" width="900" />
-  <p><em>15-сек демо: пропуск трафика за 0,36 мс &rarr; захват ИИ-бота в лабиринте Маркова &rarr; срабатывание honeycred &rarr; 28/28 тестов скрытности.</em></p>
-</div>
 
 <div align="center">
   <picture>

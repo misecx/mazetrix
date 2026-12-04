@@ -15,6 +15,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -26,6 +27,7 @@ import (
 	"github.com/misecx/mazetrix/internal/config"
 	"github.com/misecx/mazetrix/internal/engine"
 	"github.com/misecx/mazetrix/internal/gateway"
+	"github.com/misecx/mazetrix/internal/netutil"
 )
 
 // SiteHandler binds a site name, hostnames (exact or "*.example.com"), engine, and config
@@ -37,12 +39,24 @@ type SiteHandler struct {
 	Config *config.Config
 }
 
+type sidecarHeaderMeta struct {
+	cfg           *config.Config
+	extPrefixes   []netip.Prefix
+	edgePrefixes  []netip.Prefix
+	cfgIPHdrs     map[string]bool
+	ja4Hdr        string
+	ja4HdrLower   string
+	auditHdrLower string
+	auditEnabled  bool
+}
+
 type siteEntry struct {
 	name          string
 	eng           *engine.Engine
 	cfg           *config.Config
 	externalTrust []*net.IPNet
 	edgeProxies   []*net.IPNet
+	meta          atomic.Pointer[sidecarHeaderMeta]
 }
 
 func (e *siteEntry) curConfig(fallback *config.Config) *config.Config {
@@ -78,12 +92,118 @@ type cachedDecision struct {
 	expires time.Time
 }
 
+const recentShardCount = 32
+
+type recentShard struct {
+	mu sync.Mutex
+	m  map[string]cachedDecision
+}
+
 // Server serves Model 1 Add-on Thin Connector APIs over Unix Socket or loopback HTTP.
 type Server struct {
-	table    atomic.Pointer[siteTable]
-	server   *http.Server
-	recentMu sync.Mutex
-	recent   map[string]cachedDecision
+	table  atomic.Pointer[siteTable]
+	server *http.Server
+	recent [recentShardCount]recentShard
+}
+
+func recentShardFor(key string) int {
+	var h uint32 = 2166136261
+	for i := 0; i < len(key); i++ {
+		h ^= uint32(key[i])
+		h *= 16777619
+	}
+	return int(h & (recentShardCount - 1))
+}
+
+func netipPrefixesFromCIDRs(list []string, excludeLoopback bool) []netip.Prefix {
+	if len(list) == 0 {
+		return nil
+	}
+	var out []netip.Prefix
+	for _, raw := range list {
+		p, err := netip.ParsePrefix(strings.TrimSpace(raw))
+		if err != nil {
+			continue
+		}
+		p = p.Masked()
+		if excludeLoopback && p.Addr().IsLoopback() {
+			continue
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+func ipInPrefixes(addr netip.Addr, pfxs []netip.Prefix) bool {
+	if !addr.IsValid() {
+		return false
+	}
+	addr = addr.Unmap()
+	for i := range pfxs {
+		if pfxs[i].Contains(addr) {
+			return true
+		}
+	}
+	return false
+}
+
+func compileSidecarHeaderMeta(cfg *config.Config, fallbackExt, fallbackEdge []netip.Prefix) *sidecarHeaderMeta {
+	ext := fallbackExt
+	edge := fallbackEdge
+	var cfgIPHdrs map[string]bool
+	ja4Raw := "X-JA4-Fingerprint"
+	ja4Lower := "x-ja4-fingerprint"
+	var auditLower string
+	auditEnabled := false
+	if cfg != nil {
+		if t := netipPrefixesFromCIDRs(cfg.TrustedProxies, true); len(t) > 0 {
+			ext = t
+		}
+		if ep := netipPrefixesFromCIDRs(cfg.Network.EdgeProxyCIDRs, false); len(ep) > 0 {
+			edge = ep
+		}
+		if h := strings.ToLower(strings.TrimSpace(cfg.Network.ClientIPHeader)); h != "" && h != "x-forwarded-for" {
+			cfgIPHdrs = map[string]bool{h: true}
+		}
+		for _, h := range cfg.Network.ClientIPHeaders {
+			if lh := strings.ToLower(strings.TrimSpace(h)); lh != "" && lh != "x-forwarded-for" {
+				if cfgIPHdrs == nil {
+					cfgIPHdrs = make(map[string]bool, len(cfg.Network.ClientIPHeaders))
+				}
+				cfgIPHdrs[lh] = true
+			}
+		}
+		if hdr := strings.TrimSpace(cfg.Detection.TLSFingerprintHeader); hdr != "" {
+			ja4Raw = hdr
+			ja4Lower = strings.ToLower(hdr)
+		}
+		auditLower = strings.ToLower(cfg.Detection.SanctionedAudit.EffectiveHeaderName())
+		auditEnabled = cfg.Detection.SanctionedAudit.Enabled
+	}
+	return &sidecarHeaderMeta{
+		cfg:           cfg,
+		extPrefixes:   ext,
+		edgePrefixes:  edge,
+		cfgIPHdrs:     cfgIPHdrs,
+		ja4Hdr:        ja4Raw,
+		ja4HdrLower:   ja4Lower,
+		auditHdrLower: auditLower,
+		auditEnabled:  auditEnabled,
+	}
+}
+
+func (e *siteEntry) headerMeta(cfg *config.Config, rootCfg *config.Config) *sidecarHeaderMeta {
+	if cur := e.meta.Load(); cur != nil && cur.cfg == cfg {
+		return cur
+	}
+	var fallbackExt, fallbackEdge []netip.Prefix
+	if rootCfg != nil {
+		fallbackExt = netipPrefixesFromCIDRs(rootCfg.TrustedProxies, true)
+		fallbackEdge = netipPrefixesFromCIDRs(rootCfg.Network.EdgeProxyCIDRs, false)
+	}
+	m := compileSidecarHeaderMeta(cfg, fallbackExt, fallbackEdge)
+	e.meta.Store(m)
+	return m
 }
 
 func parseNonLoopbackCIDRs(list []string) []*net.IPNet {
@@ -162,13 +282,29 @@ func buildSiteEntry(sh SiteHandler, rootCfg *config.Config, rootExtTrust, rootEd
 	if sh.Engine != nil && sh.Engine.Gateway() != nil {
 		sh.Engine.Gateway().SetHosts(sh.Hosts)
 	}
-	return &siteEntry{
+	ent := &siteEntry{
 		name:          name,
 		eng:           sh.Engine,
 		cfg:           cfg,
 		externalTrust: extTrust,
 		edgeProxies:   edge,
 	}
+	ent.meta.Store(compileSidecarHeaderMeta(cfg, netipPrefixesFromCIDRs(cfgSafeTrusted(rootCfg), true), netipPrefixesFromCIDRs(cfgSafeEdge(rootCfg), false)))
+	return ent
+}
+
+func cfgSafeTrusted(cfg *config.Config) []string {
+	if cfg == nil {
+		return nil
+	}
+	return cfg.TrustedProxies
+}
+
+func cfgSafeEdge(cfg *config.Config) []string {
+	if cfg == nil {
+		return nil
+	}
+	return cfg.Network.EdgeProxyCIDRs
 }
 
 func mergeCIDRNets(base, extra []*net.IPNet) []*net.IPNet {
@@ -261,8 +397,9 @@ func New(cfg *config.Config, eng *engine.Engine) *Server {
 
 // NewMultiSite constructs a Model 1 Sidecar HTTP handler supporting per-host multi-site routing.
 func NewMultiSite(cfg *config.Config, defaultSite SiteHandler, sites []SiteHandler) *Server {
-	s := &Server{
-		recent: make(map[string]cachedDecision),
+	s := &Server{}
+	for i := range s.recent {
+		s.recent[i].m = make(map[string]cachedDecision)
 	}
 	s.table.Store(buildSiteTable(cfg, defaultSite, sites))
 	s.server = &http.Server{
@@ -279,9 +416,12 @@ func NewMultiSite(cfg *config.Config, defaultSite SiteHandler, sites []SiteHandl
 // ReloadSites atomically replaces the Sidecar multi-site routing table and clears stale cached decisions.
 func (s *Server) ReloadSites(cfg *config.Config, defaultSite SiteHandler, sites []SiteHandler) {
 	s.table.Store(buildSiteTable(cfg, defaultSite, sites))
-	s.recentMu.Lock()
-	s.recent = make(map[string]cachedDecision)
-	s.recentMu.Unlock()
+	for i := range s.recent {
+		sh := &s.recent[i]
+		sh.mu.Lock()
+		sh.m = make(map[string]cachedDecision)
+		sh.mu.Unlock()
+	}
 }
 
 // ListenAndServe starts the Sidecar on unix://... or TCP address until ctx cancels.
@@ -307,7 +447,7 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 		_ = os.Chmod(sock, 0o660)
 		defer os.Remove(sock)
 	} else {
-		ln, err = net.Listen("tcp", addr)
+		ln, err = netutil.Listen("tcp", addr, netutil.WantReusePort())
 		if err != nil {
 			return fmt.Errorf("sidecar listen tcp %s: %w", addr, err)
 		}
@@ -429,19 +569,27 @@ func isSingleValueEdgeHeader(lk string) bool {
 }
 
 func xffEndsWithIP(xff, clientIP string) bool {
-	want := net.ParseIP(strings.TrimSpace(clientIP))
-	if want == nil {
+	want, err := netip.ParseAddr(strings.TrimSpace(clientIP))
+	if err != nil {
 		return false
 	}
-	parts := strings.Split(xff, ",")
-	for i := len(parts) - 1; i >= 0; i-- {
-		tok := strings.TrimSpace(parts[i])
+	want = want.Unmap()
+	rest := xff
+	for len(rest) > 0 {
+		var tok string
+		if comma := strings.LastIndexByte(rest, ','); comma >= 0 {
+			tok = strings.TrimSpace(rest[comma+1:])
+			rest = rest[:comma]
+		} else {
+			tok = strings.TrimSpace(rest)
+			rest = ""
+		}
 		if tok == "" {
 			return false
 		}
 		if ipStr, ok := parsePeerIP(tok); ok {
-			if got := net.ParseIP(ipStr); got != nil {
-				return got.Equal(want)
+			if got, perr := netip.ParseAddr(ipStr); perr == nil {
+				return got.Unmap() == want
 			}
 		}
 		return false
@@ -497,57 +645,45 @@ func (s *Server) reconstructRequest(tbl *siteTable, site *siteEntry, r *http.Req
 	}
 
 	cfg := site.curConfig(tbl.rootCfg)
+	meta := site.headerMeta(cfg, tbl.rootCfg)
 	clientIP, validClientIP := parsePeerIP(r.Header.Get("X-Mazetrix-Client-IP"))
-	extTrust := site.externalTrust
-	edgeNets := site.edgeProxies
-	if cfg != site.cfg && cfg != nil {
-		if t := parseNonLoopbackCIDRs(cfg.TrustedProxies); len(t) > 0 {
-			extTrust = t
-		}
-		if ep := parseAllCIDRs(cfg.Network.EdgeProxyCIDRs); len(ep) > 0 {
-			edgeNets = ep
-		}
+	var clientAddr netip.Addr
+	if validClientIP {
+		clientAddr, _ = netip.ParseAddr(clientIP)
 	}
-	trustedUpstreamProxy := validClientIP && ipInNets(clientIP, extTrust)
-	trustedEdgeProxy := trustedUpstreamProxy && (len(edgeNets) == 0 || ipInNets(clientIP, edgeNets))
+	trustedUpstreamProxy := validClientIP && ipInPrefixes(clientAddr, meta.extPrefixes)
+	trustedEdgeProxy := trustedUpstreamProxy && (len(meta.edgePrefixes) == 0 || ipInPrefixes(clientAddr, meta.edgePrefixes))
 
-	cfgIPHdrs := map[string]bool{}
-	if h := strings.ToLower(strings.TrimSpace(cfg.Network.ClientIPHeader)); h != "" && h != "x-forwarded-for" {
-		cfgIPHdrs[h] = true
-	}
-	for _, h := range cfg.Network.ClientIPHeaders {
-		if lh := strings.ToLower(strings.TrimSpace(h)); lh != "" && lh != "x-forwarded-for" {
-			cfgIPHdrs[lh] = true
-		}
-	}
-	ja4Hdr := strings.ToLower(strings.TrimSpace(cfg.Detection.TLSFingerprintHeader))
-	if ja4Hdr == "" {
-		ja4Hdr = "x-ja4-fingerprint"
-	}
-
-	clone := r.Clone(r.Context())
-	clone.Method = method
-	clone.URL = u
-	clone.RequestURI = rawURI
-	clone.Host = host
-	clone.Header = make(http.Header)
+	clone := (&http.Request{
+		Method:        method,
+		URL:           u,
+		Proto:         r.Proto,
+		ProtoMajor:    r.ProtoMajor,
+		ProtoMinor:    r.ProtoMinor,
+		Header:        make(http.Header, len(r.Header)),
+		Body:          r.Body,
+		ContentLength: r.ContentLength,
+		Host:          host,
+		RemoteAddr:    r.RemoteAddr,
+		RequestURI:    rawURI,
+		TLS:           r.TLS,
+	}).WithContext(r.Context())
 
 	// Copy safe original headers forwarded by Thin Connector or Envoy, stripping untrusted
 	// client-spoofable IP/edge and JA4 headers.
-	auditHdrLower := strings.ToLower(cfg.Detection.SanctionedAudit.EffectiveHeaderName())
 	for k, vals := range r.Header {
 		lk := strings.ToLower(k)
-		if strings.HasPrefix(lk, "x-mazetrix-") && (!cfg.Detection.SanctionedAudit.Enabled || lk != auditHdrLower) {
+		if strings.HasPrefix(lk, "x-mazetrix-") && (!meta.auditEnabled || lk != meta.auditHdrLower) {
 			continue
 		}
 		if !trustedUpstreamProxy {
-			if isUntrustedEdgeOrClientHeader(lk) || cfgIPHdrs[lk] {
+			if isUntrustedEdgeOrClientHeader(lk) || meta.cfgIPHdrs[lk] {
 				continue
 			}
-		} else if len(edgeNets) > 0 && !trustedEdgeProxy && isSingleValueEdgeHeader(lk) {
+		} else if len(meta.edgePrefixes) > 0 && !trustedEdgeProxy && isSingleValueEdgeHeader(lk) {
 			continue
 		}
-		if lk == ja4Hdr || lk == "x-ja4-fingerprint" {
+		if lk == meta.ja4HdrLower || lk == "x-ja4-fingerprint" {
 			if !trustedUpstreamProxy && !cfg.Detection.TrustConnectorJA4 {
 				continue
 			}
@@ -696,30 +832,35 @@ func decisionCacheKey(siteName string, orig *http.Request) string {
 
 func (s *Server) rememberDecision(key string, dec engine.Decision) {
 	now := time.Now()
-	s.recentMu.Lock()
-	defer s.recentMu.Unlock()
-	if len(s.recent) >= 4096 {
-		for k, v := range s.recent {
+	sh := &s.recent[recentShardFor(key)]
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
+	if sh.m == nil {
+		sh.m = make(map[string]cachedDecision)
+	}
+	if len(sh.m) >= 256 {
+		for k, v := range sh.m {
 			if now.After(v.expires) {
-				delete(s.recent, k)
+				delete(sh.m, k)
 			}
 		}
-		if len(s.recent) >= 4096 {
-			s.recent = make(map[string]cachedDecision)
+		if len(sh.m) >= 256 {
+			sh.m = make(map[string]cachedDecision)
 		}
 	}
-	s.recent[key] = cachedDecision{dec: dec, expires: now.Add(5 * time.Second)}
+	sh.m[key] = cachedDecision{dec: dec, expires: now.Add(5 * time.Second)}
 }
 
 func (s *Server) popDecision(key string) (engine.Decision, bool) {
 	now := time.Now()
-	s.recentMu.Lock()
-	defer s.recentMu.Unlock()
-	ent, ok := s.recent[key]
+	sh := &s.recent[recentShardFor(key)]
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
+	ent, ok := sh.m[key]
 	if !ok {
 		return engine.Decision{}, false
 	}
-	delete(s.recent, key)
+	delete(sh.m, key)
 	if now.After(ent.expires) {
 		return engine.Decision{}, false
 	}
@@ -730,7 +871,15 @@ func (s *Server) popDecision(key string) (engine.Decision, bool) {
 //   - 200 OK      => allow request through to real customer app
 //   - 418 (or 403 when ?deny_status=403 for stock Nginx auth_request) => route to /v1/decoy
 func (s *Server) handleAuthRequest(w http.ResponseWriter, r *http.Request, tbl *siteTable) {
+	t0 := time.Now()
 	site := s.resolveSite(tbl, r, "")
+	s.serveAuthRequest(w, r, tbl, site)
+	if site != nil && site.eng != nil {
+		site.eng.Store().ObserveSidecarLatency(time.Since(t0))
+	}
+}
+
+func (s *Server) serveAuthRequest(w http.ResponseWriter, r *http.Request, tbl *siteTable, site *siteEntry) {
 	orig := s.reconstructRequest(tbl, site, r, "")
 	cfg := site.curConfig(tbl.rootCfg)
 	// F02 fast-path: O(1) RLock check for already hard-trapped IPs avoids Store.mu contention under flood.
@@ -763,6 +912,7 @@ func (s *Server) handleAuthRequest(w http.ResponseWriter, r *http.Request, tbl *
 		w.Header().Set("X-Mazetrix-Cache-Trap", "1")
 	}
 	if dec.Action == "allow" {
+		site.eng.Store().CountIP("proxied", dec.IP)
 		w.WriteHeader(http.StatusOK)
 		return
 	}
@@ -787,6 +937,7 @@ func (s *Server) handleAuthRequest(w http.ResponseWriter, r *http.Request, tbl *
 
 // handleInspectJSON returns structured JSON decision metadata for custom/API/gRPC gateways.
 func (s *Server) handleInspectJSON(w http.ResponseWriter, r *http.Request, tbl *siteTable) {
+	t0 := time.Now()
 	var in struct {
 		Method  string            `json:"method"`
 		URI     string            `json:"uri"`
@@ -839,6 +990,9 @@ func (s *Server) handleInspectJSON(w http.ResponseWriter, r *http.Request, tbl *
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(resp)
+	if site != nil && site.eng != nil {
+		site.eng.Store().ObserveSidecarLatency(time.Since(t0))
+	}
 }
 
 // envoyDenyWriter guarantees Envoy HTTP ext_authz NEVER receives a 2xx status
@@ -869,18 +1023,26 @@ func (e *envoyDenyWriter) Write(b []byte) (int, error) {
 
 // handleExtAuthz implements Envoy HTTP ext_authz natively (200 Allow, or non-2xx Challenge/Deceive response).
 func (s *Server) handleExtAuthz(w http.ResponseWriter, r *http.Request, tbl *siteTable, subPath string) {
+	t0 := time.Now()
 	site := s.resolveSite(tbl, r, "")
 	orig := s.reconstructRequest(tbl, site, r, subPath)
 	dec := site.eng.Inspect(nil, orig)
 	if dec.Action == "allow" {
+		site.eng.Store().CountIP("proxied", dec.IP)
 		if dec.Session != nil {
 			w.Header().Set("X-Mazetrix-Session", dec.Session.ID)
 		}
 		w.WriteHeader(http.StatusOK)
+		if site != nil && site.eng != nil {
+			site.eng.Store().ObserveSidecarLatency(time.Since(t0))
+		}
 		return
 	}
 	dw := &envoyDenyWriter{ResponseWriter: w}
 	site.eng.ServeAction(dw, orig, dec, true)
+	if site != nil && site.eng != nil {
+		site.eng.Store().ObserveSidecarLatency(time.Since(t0))
+	}
 }
 
 // handleDecoy serves PoW/Internal/Deception responses safely without worker-pool starvation.

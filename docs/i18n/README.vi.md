@@ -1,21 +1,16 @@
 <div align="center">
   <p><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/mazetrix-logo-dark.svg" /><source media="(prefers-color-scheme: light)" srcset="../../assets/mazetrix-logo-light.svg" /><img alt="Mazetrix Logo" src="../../assets/mazetrix-logo-light.svg" width="320" height="64" /></picture></p>
-  <p>Proxy phòng thủ đánh lừa bằng Go không phụ thuộc ngoài, xác thực RFC 9421, mê cung AI và lá chắn PoW trên Web Worker (Sidecar <code>0.36 ms</code>, Fail-Open dưới 10 ms, một tệp thực thi tĩnh).</p>
+  <p>Proxy phòng thủ đánh lừa bằng Go không phụ thuộc ngoài, xác thực RFC 9421, mê cung AI và lá chắn PoW trên Web Worker (Sidecar <code>0.06-0.17 ms p50</code>, Fail-Open dưới 10 ms, một tệp thực thi tĩnh).</p>
   <p><a href="https://mazetrix.pages.dev/vi/">Trang chủ</a> | <a href="#chạy-thử-trong-30-giây">Chạy nhanh</a> | <a href="#tác-giả-và-ủng-hộ-tự-nguyện">Ủng hộ tác giả</a></p>
   <p><a href="./README.ar.md">Arabic (العربية)</a> &middot; <a href="./README.zh-CN.md">Chinese (简体中文)</a> &middot; <a href="./README.de.md">Deutsch</a> &middot; <a href="../../README.md">English</a> &middot; <a href="./README.es.md">Español</a> &middot; <a href="./README.fr.md">Français</a> &middot; <a href="./README.ja.md">Japanese (日本語)</a> &middot; <a href="./README.ko.md">Korean (한국어)</a> &middot; <a href="./README.pt-BR.md">Português</a> &middot; <a href="./README.ru.md">Russian (Русский)</a> &middot; <strong>Tiếng Việt</strong></p>
 </div>
 
-[![Go Version](https://img.shields.io/badge/Go-1.24%2B-00ADD8?style=flat-square&logo=go)](../../go.mod) [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue?style=flat-square)](../../LICENSE) [![Zero Dependencies](https://img.shields.io/badge/Dependencies-0%20external-success?style=flat-square)](../../go.mod) [![RFC 9421](https://img.shields.io/badge/Web%20Bot%20Auth-RFC%209421-orange?style=flat-square)](#5-trụ-cột-chống-ai) [![Sidecar RTT](https://img.shields.io/badge/Sidecar%20p50-0.36%20ms-informational?style=flat-square)](#hai-mô-hình-triển-khai)
+[![Go Version](https://img.shields.io/badge/Go-1.24%2B-00ADD8?style=flat-square&logo=go)](../../go.mod) [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue?style=flat-square)](../../LICENSE) [![Zero Dependencies](https://img.shields.io/badge/Dependencies-0%20external-success?style=flat-square)](../../go.mod) [![RFC 9421](https://img.shields.io/badge/Web%20Bot%20Auth-RFC%209421-orange?style=flat-square)](#5-trụ-cột-chống-ai) [![Sidecar RTT](https://img.shields.io/badge/Sidecar%20p50-0.06-0.17%20ms-informational?style=flat-square)](#hai-mô-hình-triển-khai)
 
 Các trình thu thập AI và công cụ kiểm thử tự hành (`Artex`, `Strix`, `PentAGI`, `Shannon`) thường bỏ qua `robots.txt`, tự giải cổng JS sơ sài và đổi địa chỉ proxy liên tục. Nếu máy chủ chỉ trả mã `403`, trình cào sẽ đổi IP ngay lập tức hoặc hệ thống vô tình chặn nhầm máy tìm kiếm làm tụt thứ hạng SEO.
 
-Mazetrix cho người dùng thật và bot tìm kiếm hợp lệ đi thẳng tới ứng dụng gốc chỉ mất `0.36 ms`, đồng thời dẫn trình cào AI trái phép và công cụ quét lỗ hổng vào mê cung văn bản Markov, tarpit nhỏ giọt và chứng thực giả đa hình nhằm tiêu hao thời gian lẫn ngân sách token của bên tấn công.
+Mazetrix cho người dùng thật và bot tìm kiếm hợp lệ đi thẳng tới ứng dụng gốc chỉ mất `0.06-0.17 ms p50`, đồng thời dẫn trình cào AI trái phép và công cụ quét lỗ hổng vào mê cung văn bản Markov, tarpit nhỏ giọt và chứng thực giả đa hình nhằm tiêu hao thời gian lẫn ngân sách token của bên tấn công.
 
-
-<div align="center">
-  <img alt="Mazetrix Active Deception Demo" src="../../assets/mazetrix-demo.gif" width="900" />
-  <p><em>Demo thực tế 15 giây: đi thẳng 0.36 ms &rarr; giam trình cào AI vào mê cung Markov &rarr; bẫy honeycred đa hình &rarr; 28/28 bài kiểm tra tàng hình.</em></p>
-</div>
 
 <div align="center">
   <picture>

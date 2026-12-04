@@ -186,8 +186,8 @@
           <span id="mode-summary-pill" class="meta-text">Standalone · Balanced (Full)</span>
           <span class="meta-sep" aria-hidden="true">&middot;</span>
           <span class="hub-status-inline" id="hub-status-pill">
-            <span class="s-dot dot-ok"></span>
-            <span id="hub-status-text">mTLS Hub: Online</span>
+            <span class="s-dot dot-ok" id="hub-status-dot"></span>
+            <span id="hub-status-text">Node: Connecting…</span>
           </span>
         </div>
       </div>
@@ -208,8 +208,9 @@
         <!-- Option C: Apple Liquid-Glass Telemetry 3-Ring Strip -->
         <div class="telemetry-hero">
           <div class="hero-copy">
-            <div class="hero-kicker" data-i18n="hero_kicker">TELEMETRY TỨC THỜI · MAZETRIX</div>
+            <div class="hero-kicker" data-i18n="hero_kicker">TELEMETRY TỨC THỜI · Mazetrix CE</div>
             <div class="hero-heading" id="hero-summary-line">100.0% lưu lượng hợp lệ đi thẳng · 0 phiên đang bị đánh lừa</div>
+            <div class="hero-latency mono" id="hero-latency-line">Độ trễ (60s): —</div>
           </div>
           <div class="hero-rings">
             <div class="hero-ring-card">
@@ -226,7 +227,7 @@
               <div class="hero-ring-wrap">
                 <svg viewBox="0 0 60 60" aria-hidden="true">
                   <circle class="ring-bg-track" cx="30" cy="30" r="24"/>
-                  <circle id="hero-ring-dec" class="ring-fg-chal" cx="30" cy="30" r="24" stroke-dasharray="15 150.8" transform="rotate(-90 30 30)"/>
+                  <circle id="hero-ring-dec" class="ring-fg-chal" cx="30" cy="30" r="24" stroke-dasharray="0 150.8" transform="rotate(-90 30 30)"/>
                 </svg>
                 <div class="hero-ring-val" id="hero-val-dec">0%</div>
               </div>
@@ -236,7 +237,7 @@
               <div class="hero-ring-wrap">
                 <svg viewBox="0 0 60 60" aria-hidden="true">
                   <circle class="ring-bg-track" cx="30" cy="30" r="24"/>
-                  <circle id="hero-ring-asym" class="ring-fg-warn" cx="30" cy="30" r="24" stroke-dasharray="24 150.8" transform="rotate(-90 30 30)"/>
+                  <circle id="hero-ring-asym" class="ring-fg-warn" cx="30" cy="30" r="24" stroke-dasharray="0 150.8" transform="rotate(-90 30 30)"/>
                 </svg>
                 <div class="hero-ring-val" id="hero-val-asym">0x</div>
               </div>
@@ -272,7 +273,7 @@
               </div>
               <svg class="kpi-ring" viewBox="0 0 44 44" aria-hidden="true">
                 <circle class="kpi-ring-track" cx="22" cy="22" r="18"/>
-                <circle id="kpi-ring-trapped" class="kpi-ring-arc arc-crit" cx="22" cy="22" r="18" stroke-dasharray="18 113.1" transform="rotate(-90 22 22)"/>
+                <circle id="kpi-ring-trapped" class="kpi-ring-arc arc-crit" cx="22" cy="22" r="18" stroke-dasharray="0 113.1" transform="rotate(-90 22 22)"/>
               </svg>
             </div>
             <div class="kpi-foot">
@@ -289,7 +290,7 @@
               </div>
               <svg class="kpi-ring" viewBox="0 0 44 44" aria-hidden="true">
                 <circle class="kpi-ring-track" cx="22" cy="22" r="18"/>
-                <circle id="kpi-ring-honeytokens" class="kpi-ring-arc arc-warn" cx="22" cy="22" r="18" stroke-dasharray="14 113.1" transform="rotate(-90 22 22)"/>
+                <circle id="kpi-ring-honeytokens" class="kpi-ring-arc arc-warn" cx="22" cy="22" r="18" stroke-dasharray="0 113.1" transform="rotate(-90 22 22)"/>
               </svg>
             </div>
             <div class="kpi-foot">
@@ -298,7 +299,7 @@
             </div>
           </div>
 
-          <div class="kpi-card">
+          <div class="kpi-card" id="kpi-card-held">
             <div class="kpi-top">
               <div class="kpi-meta">
                 <div class="kpi-label" data-i18n="kpi_held">Thời gian giữ chân &amp; Chi phí</div>
@@ -306,7 +307,7 @@
               </div>
               <svg class="kpi-ring" viewBox="0 0 44 44" aria-hidden="true">
                 <circle class="kpi-ring-track" cx="22" cy="22" r="18"/>
-                <circle id="kpi-ring-held" class="kpi-ring-arc arc-navy" cx="22" cy="22" r="18" stroke-dasharray="22 113.1" transform="rotate(-90 22 22)"/>
+                <circle id="kpi-ring-held" class="kpi-ring-arc arc-navy" cx="22" cy="22" r="18" stroke-dasharray="0 113.1" transform="rotate(-90 22 22)"/>
               </svg>
             </div>
             <div class="kpi-foot">
@@ -357,17 +358,17 @@
                   <span class="step-chip">02</span>
                   <div class="ring-row-body">
                     <div class="ring-title" data-i18n="nav_ring2">Vòng 2 · Cảm biến biên</div>
-                    <div class="ring-meta" id="ring2-meta">VPN / Mail / Git / TCP · 0 kết nối</div>
+                    <div class="ring-meta" id="ring2-meta">Cảm biến biên TCP · —</div>
                   </div>
-                  <span class="badge badge-amber" id="ring2-badge" data-i18n="st_listening">Giám sát</span>
+                  <span class="badge badge-neutral" id="ring2-badge" data-i18n="st_disabled">Chưa bật</span>
                 </button>
                 <button type="button" class="ring-row" data-jump-view="ring3">
                   <span class="step-chip">03</span>
                   <div class="ring-row-body">
                     <div class="ring-title" data-i18n="nav_ring3">Vòng 3 · Nội bộ &amp; AD</div>
-                    <div class="ring-meta" id="ring3-meta">Tệp mồi / AD / DNS Canary · 0 cảnh báo</div>
+                    <div class="ring-meta" id="ring3-meta">Tệp mồi / AD / DNS Canary · —</div>
                   </div>
-                  <span class="badge badge-navy" id="ring3-badge" data-i18n="st_armed">Sẵn sàng</span>
+                  <span class="badge badge-neutral" id="ring3-badge" data-i18n="st_armed">Sẵn sàng</span>
                 </button>
               </div>
               <!-- Option A: Bevel Proportional Dot-Matrix Signal Mix -->

@@ -50,13 +50,52 @@ const (
 	maxUALen        = 512
 	recentMax       = 400
 	maxEscapesPerIP = 3
+	storeShardCount = 64
 )
+
+type storeShard struct {
+	mu              sync.Mutex
+	byKey           map[string]*Session
+	byIP            map[string]map[string]*Session
+	ipTrapped       map[string]time.Time
+	ipTrappedHard   map[string]time.Time
+	ipAggs          map[string]*ipAgg
+	lru             *list.List
+	reqCount        atomic.Int64
+	proxiedCount    atomic.Int64
+	challengedCount atomic.Int64
+	decoyCount      atomic.Int64
+	shardEnterpriseState
+	_ [96]byte // cache-line padding to eliminate false sharing across cores (128B Apple Silicon + x86)
+}
+
+func (sh *storeShard) ensureInitLocked() {
+	if sh.byKey == nil {
+		sh.byKey = make(map[string]*Session)
+	}
+	if sh.byIP == nil {
+		sh.byIP = make(map[string]map[string]*Session)
+	}
+	if sh.ipTrapped == nil {
+		sh.ipTrapped = make(map[string]time.Time)
+	}
+	if sh.ipTrappedHard == nil {
+		sh.ipTrappedHard = make(map[string]time.Time)
+	}
+	if sh.ipAggs == nil {
+		sh.ipAggs = make(map[string]*ipAgg)
+	}
+	if sh.lru == nil {
+		sh.lru = list.New()
+	}
+}
 
 // Session is one client: an IP plus a normalized user agent.
 type Session struct {
 	ID        string
 	key       string
 	lruElem   *list.Element
+	accessSeq uint64
 	IP        string
 	UA        string
 	FirstSeen time.Time
@@ -178,29 +217,52 @@ type StateSync interface {
 	CheckIP(ip string) (time.Time, bool)
 }
 
-// Store keeps bounded LRU sessions in memory and appends events to a rotating JSONL file.
+// Store keeps bounded LRU sessions across 64 IP-partitioned shards and appends events to a rotating JSONL file.
 type Store struct {
 	cfg       *config.Config
 	cfgAtomic atomic.Pointer[config.Config]
 
-	mu            sync.Mutex
-	muAcqs        atomic.Uint64
-	byKey         map[string]*Session
-	byID          map[string]*Session
-	byIP          map[string]map[string]*Session
-	lru           *list.List
-	ipTrapped     map[string]time.Time
-	ipTrappedHard map[string]time.Time
-	ipAggs        map[string]*ipAgg
-	dynAllow      map[string]*AllowEntry
-	hasDynAllow   atomic.Bool
-	recent        []Event
-	totals        Totals
+	shards [storeShardCount]storeShard
+
+	// mu protects cold/global metadata only (byID, dynAllow, recent, totals.Signals, ipUAs, unknownHosts, actors/swarm).
+	// Lock ordering invariant: shard.mu -> store.mu ONLY. Never acquire shard.mu while holding store.mu.
+	mu       sync.Mutex
+	muAcqs   atomic.Uint64
+	byID     map[string]*Session
+	dynAllow map[string]*AllowEntry
+	hasDynAllow atomic.Bool
+	recent   []Event
+	totals   Totals
+
+	// Lock-free atomic headline counters (never require store.mu or shard.mu reads).
+	atomicStartedUnixNano atomic.Int64
+	atomicRequests        atomic.Int64
+	atomicProxied         atomic.Int64
+	atomicChallenged      atomic.Int64
+	atomicDecoyRequests   atomic.Int64
+	atomicDecoyBytes      atomic.Int64
+	atomicHeldMs          atomic.Int64
+	atomicGenNs           atomic.Int64
+	atomicSessions        atomic.Int64
+	atomicCurSessions     atomic.Int64
+	atomicTrapped         atomic.Int64
+	atomicAIAgents        atomic.Int64
+	atomicHoneytokenUses  atomic.Int64
+	atomicEscapes         atomic.Int64
+	atomicTCPConns        atomic.Int64
+	atomicTCPHeldMs       atomic.Int64
+	_                     [128]byte
+	atomicInspectNs       atomic.Int64
+	_                     [128]byte
+	seqGen                atomic.Uint64
+	_                     [128]byte
 
 	// Fast read-mostly cache for O(1) lock-free-contended trapped-IP checks under high concurrency (F02).
 	fastMu      sync.RWMutex
 	fastTrapped map[string]time.Time
 	maxIPs      atomic.Int64
+	maxSess     atomic.Int64
+	maxSessIP   atomic.Int64
 
 	logMu   sync.Mutex
 	logF    *os.File
@@ -215,10 +277,10 @@ type Store struct {
 	logMax    atomic.Int64
 	dropped   atomic.Int64
 
-	rep        *Reputation
-	stateSync  StateSync
-	sharedIPFn func(string) bool
-	ipUAs      map[string]*uaWindow
+	repPtr      atomic.Pointer[Reputation]
+	syncPtr     atomic.Pointer[StateSync]
+	sharedIPPtr atomic.Pointer[func(string) bool]
+	ipUAs       map[string]*uaWindow
 
 	sinkMu sync.RWMutex
 	sinks  []EventSink
@@ -228,6 +290,10 @@ type Store struct {
 
 	unknownHosts   [256]uint64
 	unknownHostIdx uint8
+
+	InspectLatency *LatencyHistogram
+	SidecarLatency *LatencyHistogram
+	series         *TrafficSeries
 
 	enterpriseCoreState
 
@@ -259,27 +325,58 @@ type Totals struct {
 	Signals        map[string]int `json:"signals"`
 }
 
+// shardIdxForIP returns the 0..63 shard index for ip (zero allocs).
+func shardIdxForIP(ip string) int {
+	var h uint32 = 2166136261
+	for i := 0; i < len(ip); i++ {
+		h ^= uint32(ip[i])
+		h *= 16777619
+	}
+	return int(h & (storeShardCount - 1))
+}
+
+// shardForIP returns the IP-partitioned shard (zero allocs).
+func (s *Store) shardForIP(ip string) *storeShard {
+	return &s.shards[shardIdxForIP(ip)]
+}
+
+func (s *Store) curCfg() *config.Config {
+	if c := s.cfgAtomic.Load(); c != nil {
+		return c
+	}
+	s.mu.Lock()
+	c := s.cfg
+	s.mu.Unlock()
+	return c
+}
+
+func (s *Store) getRep() *Reputation {
+	return s.repPtr.Load()
+}
+
 // NewStore opens the event log under cfg.DataDir.
 func NewStore(cfg *config.Config) (*Store, error) {
 	s := &Store{
-		cfg:           cfg,
-		logDir:        cfg.DataDir,
-		byKey:         map[string]*Session{},
-		byID:          map[string]*Session{},
-		byIP:          map[string]map[string]*Session{},
-		lru:           list.New(),
-		ipTrapped:     map[string]time.Time{},
-		ipTrappedHard: map[string]time.Time{},
-		fastTrapped:   map[string]time.Time{},
-		ipAggs:        map[string]*ipAgg{},
-		dynAllow:      map[string]*AllowEntry{},
-		ipUAs:         map[string]*uaWindow{},
-		subs:          map[chan Event]struct{}{},
-		now:           time.Now,
+		cfg:            cfg,
+		logDir:         cfg.DataDir,
+		byID:           map[string]*Session{},
+		fastTrapped:    map[string]time.Time{},
+		dynAllow:       map[string]*AllowEntry{},
+		ipUAs:          map[string]*uaWindow{},
+		subs:           map[chan Event]struct{}{},
+		InspectLatency: NewLatencyHistogram(),
+		SidecarLatency: NewLatencyHistogram(),
+		series:         NewTrafficSeries(),
+		now:            time.Now,
+	}
+	for i := range s.shards {
+		s.shards[i].ensureInitLocked()
 	}
 	s.initEnterpriseCore(cfg.Secret)
 	s.cfgAtomic.Store(cfg)
 	s.maxIPs.Store(int64(s.maxIPsLocked()))
+	s.maxSess.Store(int64(s.maxSessionsLocked()))
+	s.maxSessIP.Store(int64(s.maxSessionsPerIPLocked()))
 	if len(cfg.SharedIPCIDRs) > 0 {
 		var nets []*net.IPNet
 		for _, raw := range cfg.SharedIPCIDRs {
@@ -288,7 +385,7 @@ func NewStore(cfg *config.Config) (*Store, error) {
 			}
 		}
 		if len(nets) > 0 {
-			s.sharedIPFn = func(ip string) bool {
+			fn := func(ip string) bool {
 				parsed := net.ParseIP(ip)
 				if parsed == nil {
 					return false
@@ -300,9 +397,12 @@ func NewStore(cfg *config.Config) (*Store, error) {
 				}
 				return false
 			}
+			s.sharedIPPtr.Store(&fn)
 		}
 	}
-	s.totals.Started = time.Now()
+	started := time.Now()
+	s.totals.Started = started
+	s.atomicStartedUnixNano.Store(started.UnixNano())
 	s.totals.Signals = map[string]int{}
 	s.logMax.Store(int64(cfg.LogMaxMB) << 20)
 	if cfg.DataDir != "" {
@@ -325,20 +425,37 @@ func NewStore(cfg *config.Config) (*Store, error) {
 
 // SetStateSync connects an optional cluster state backend (e.g., Redis/Valkey).
 func (s *Store) SetStateSync(syncBackend StateSync) {
-	s.mu.Lock()
-	s.stateSync = syncBackend
-	s.mu.Unlock()
+	if syncBackend == nil {
+		s.syncPtr.Store(nil)
+		return
+	}
+	s.syncPtr.Store(&syncBackend)
+}
+
+func (s *Store) getStateSync() StateSync {
+	if p := s.syncPtr.Load(); p != nil {
+		return *p
+	}
+	return nil
 }
 
 // SetSharedIPChecker attaches a predicate identifying shared CGNAT/NAT IPs (AP-05).
 func (s *Store) SetSharedIPChecker(fn func(string) bool) {
-	s.mu.Lock()
-	s.sharedIPFn = fn
-	s.mu.Unlock()
+	if fn == nil {
+		s.sharedIPPtr.Store(nil)
+		return
+	}
+	s.sharedIPPtr.Store(&fn)
 }
 
 func (s *Store) isSharedIPLocked(ip string) bool {
-	return s.sharedIPFn != nil && ip != "" && s.sharedIPFn(ip)
+	if ip == "" {
+		return false
+	}
+	if p := s.sharedIPPtr.Load(); p != nil && *p != nil {
+		return (*p)(ip)
+	}
+	return false
 }
 
 // MarkSawBait records that sess observed injected bait or discovery lures (C1 reverse-trap telemetry).
@@ -346,9 +463,10 @@ func (s *Store) MarkSawBait(sess *Session) {
 	if sess == nil {
 		return
 	}
-	s.mu.Lock()
+	sh := s.shardForIP(sess.IP)
+	sh.mu.Lock()
 	sess.sawBait = true
-	s.mu.Unlock()
+	sh.mu.Unlock()
 }
 
 // SawBait reports whether sess previously observed bait.
@@ -356,8 +474,9 @@ func (s *Store) SawBait(sess *Session) bool {
 	if sess == nil {
 		return false
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	sh := s.shardForIP(sess.IP)
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
 	return sess.sawBait
 }
 
@@ -532,10 +651,11 @@ func newRandomID() string {
 // deterministicID derives a 10-hex-char session ID using HMAC-SHA256(secret, key)
 // so Active-Active HA replicas produce the exact same ID without sticky sessions.
 func (s *Store) deterministicID(key string) string {
-	if s.cfg == nil || s.cfg.Secret == "" {
+	cfg := s.curCfg()
+	if cfg == nil || cfg.Secret == "" {
 		return newRandomID()
 	}
-	mac := hmac.New(sha256.New, []byte(s.cfg.Secret))
+	mac := hmac.New(sha256.New, []byte(cfg.Secret))
 	mac.Write([]byte("sid|"))
 	mac.Write([]byte(key))
 	sum := mac.Sum(nil)
@@ -560,22 +680,22 @@ func truncateUTF8(s string, maxBytes int) string {
 }
 
 func (s *Store) maxSessionsLocked() int {
-	if s.cfg != nil && s.cfg.Storage.MaxSessions > 0 {
-		return s.cfg.Storage.MaxSessions
+	if cfg := s.curCfg(); cfg != nil && cfg.Storage.MaxSessions > 0 {
+		return cfg.Storage.MaxSessions
 	}
 	return 200000
 }
 
 func (s *Store) maxIPsLocked() int {
-	if s.cfg != nil && s.cfg.Storage.MaxIPs > 0 {
-		return s.cfg.Storage.MaxIPs
+	if cfg := s.curCfg(); cfg != nil && cfg.Storage.MaxIPs > 0 {
+		return cfg.Storage.MaxIPs
 	}
 	return 200000
 }
 
 func (s *Store) maxSessionsPerIPLocked() int {
-	if s.cfg != nil && s.cfg.Storage.MaxSessionsPerIP > 0 {
-		return s.cfg.Storage.MaxSessionsPerIP
+	if cfg := s.curCfg(); cfg != nil && cfg.Storage.MaxSessionsPerIP > 0 {
+		return cfg.Storage.MaxSessionsPerIP
 	}
 	return 16
 }
@@ -675,73 +795,126 @@ func (s *Store) clearFastTrapped(ip string) {
 	s.fastMu.Unlock()
 }
 
-func (s *Store) addSessionLocked(sess *Session) {
-	sess.lruElem = s.lru.PushFront(sess)
-	s.byKey[sess.key] = sess
-	s.byID[sess.ID] = sess
-	if s.byIP == nil {
-		s.byIP = map[string]map[string]*Session{}
-	}
-	m := s.byIP[sess.IP]
+func (s *Store) addSessionLocked(sh *storeShard, sess *Session) {
+	sh.ensureInitLocked()
+	sess.accessSeq = s.seqGen.Add(1)
+	sess.lruElem = sh.lru.PushFront(sess)
+	sh.byKey[sess.key] = sess
+	m := sh.byIP[sess.IP]
 	if m == nil {
 		m = map[string]*Session{}
-		s.byIP[sess.IP] = m
+		sh.byIP[sess.IP] = m
 	}
 	m[sess.ID] = sess
+	s.atomicCurSessions.Add(1)
+	s.mu.Lock()
+	if s.byID == nil {
+		s.byID = map[string]*Session{}
+	}
+	s.byID[sess.ID] = sess
+	s.mu.Unlock()
 }
 
-func (s *Store) removeSessionLocked(sess *Session) {
-	if sess.lruElem != nil {
-		s.lru.Remove(sess.lruElem)
+func (s *Store) removeSessionLocked(sh *storeShard, sess *Session) {
+	if sess.lruElem != nil && sh.lru != nil {
+		sh.lru.Remove(sess.lruElem)
 		sess.lruElem = nil
 	}
-	delete(s.byKey, sess.key)
-	delete(s.byID, sess.ID)
-	if m := s.byIP[sess.IP]; m != nil {
+	delete(sh.byKey, sess.key)
+	if m := sh.byIP[sess.IP]; m != nil {
 		delete(m, sess.ID)
 		if len(m) == 0 {
-			delete(s.byIP, sess.IP)
+			delete(sh.byIP, sess.IP)
 		}
 	}
-	if agg := s.ipAggs[sess.IP]; agg != nil && agg.sessionCount > 0 {
+	if agg := sh.ipAggs[sess.IP]; agg != nil && agg.sessionCount > 0 {
 		agg.sessionCount--
 	}
+	s.atomicCurSessions.Add(-1)
+	s.mu.Lock()
+	delete(s.byID, sess.ID)
+	s.mu.Unlock()
 }
 
-func (s *Store) evictOldestLocked() {
-	maxS := s.maxSessionsLocked()
-	for len(s.byKey) >= maxS {
-		back := s.lru.Back()
+func (s *Store) evictShardOldestLocked(sh *storeShard, shardCap int) {
+	if shardCap <= 0 {
+		shardCap = 1
+	}
+	for len(sh.byKey) >= shardCap {
+		back := sh.lru.Back()
 		if back == nil {
 			break
 		}
 		old := back.Value.(*Session)
-		s.removeSessionLocked(old)
+		s.removeSessionLocked(sh, old)
 	}
 }
 
-func (s *Store) getIPAggLocked(ip string, now time.Time) *ipAgg {
-	agg := s.ipAggs[ip]
+func (s *Store) evictGlobalOneSession() bool {
+	minShard := -1
+	var minSeq uint64
+	for i := 0; i < storeShardCount; i++ {
+		sh := &s.shards[i]
+		sh.mu.Lock()
+		if sh.lru != nil {
+			if back := sh.lru.Back(); back != nil {
+				cand := back.Value.(*Session)
+				if minShard < 0 || cand.accessSeq < minSeq {
+					minSeq = cand.accessSeq
+					minShard = i
+				}
+			}
+		}
+		sh.mu.Unlock()
+	}
+	if minShard < 0 {
+		return false
+	}
+	sh := &s.shards[minShard]
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
+	if sh.lru != nil {
+		if back := sh.lru.Back(); back != nil {
+			s.removeSessionLocked(sh, back.Value.(*Session))
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Store) shardMaxIPs(limit int) int {
+	if limit <= 0 {
+		limit = 200000
+	}
+	if limit < storeShardCount*2 {
+		return 1
+	}
+	return (limit + storeShardCount - 1) / storeShardCount
+}
+
+func (s *Store) getIPAggLocked(sh *storeShard, ip string, now time.Time) *ipAgg {
+	sh.ensureInitLocked()
+	agg := sh.ipAggs[ip]
 	if agg != nil {
 		agg.lastSeen = now
 		return agg
 	}
-	maxIPs := s.maxIPsLocked()
-	if len(s.ipAggs) >= maxIPs {
+	maxIPs := s.shardMaxIPs(s.maxIPsLocked())
+	if len(sh.ipAggs) >= maxIPs {
 		// Evict expired or stale entries in a bounded batch.
 		evicted := 0
-		for k, v := range s.ipAggs {
-			if now.Sub(v.lastSeen) > 5*time.Minute || evicted < 64 {
-				delete(s.ipAggs, k)
+		for k, v := range sh.ipAggs {
+			if now.Sub(v.lastSeen) > 5*time.Minute || evicted < 4 {
+				delete(sh.ipAggs, k)
 				evicted++
-				if evicted >= 256 {
+				if evicted >= 64 {
 					break
 				}
 			}
 		}
 	}
 	agg = &ipAgg{lastSeen: now, escapeStart: now}
-	s.ipAggs[ip] = agg
+	sh.ipAggs[ip] = agg
 	return agg
 }
 
@@ -750,122 +923,192 @@ func (s *Store) getIPAggLocked(ip string, now time.Time) *ipAgg {
 // UA floods into one IP-level session so RSS stays bounded even under 230k+ random-UA attacks.
 func (s *Store) Get(ip, ua string) *Session {
 	cleanUA := truncateUTF8(ua, maxUALen)
-	key := ip + "|" + uaHash(cleanUA)
 	now := s.now()
-	s.mu.Lock()
+	maxS := s.maxSessionsLocked()
+	smallGlobalCap := maxS > 0 && maxS < storeShardCount*2
+
+	if smallGlobalCap && s.atomicCurSessions.Load() >= int64(maxS) {
+		for s.atomicCurSessions.Load() >= int64(maxS) {
+			if !s.evictGlobalOneSession() {
+				break
+			}
+		}
+	}
+
+	sh := s.shardForIP(ip)
+	sh.mu.Lock()
 	s.muAcqs.Add(1)
-	defer s.mu.Unlock()
-	sess := s.byKey[key]
-	if sess == nil {
-		agg := s.getIPAggLocked(ip, now)
-		shared := s.isSharedIPLocked(ip)
-		coalesced := false
-		if !shared && agg.sessionCount >= s.maxSessionsPerIPLocked() {
-			key = ip + "|*"
-			if existing := s.byKey[key]; existing != nil {
+	sh.ensureInitLocked()
+
+	// Zero-alloc hit fast-path: match existing session under this IP directly in sh.byIP[ip].
+	var sess *Session
+	if ipMap := sh.byIP[ip]; len(ipMap) > 0 {
+		for _, cand := range ipMap {
+			if cand.UA == cleanUA && cand.key != ip+"|*" {
+				sess = cand
+				break
+			}
+		}
+	}
+	shared := s.isSharedIPLocked(ip)
+	if sess == nil && !shared {
+		if agg := sh.ipAggs[ip]; agg != nil && agg.sessionCount >= s.maxSessionsPerIPLocked() {
+			if existing := sh.byKey[ip+"|*"]; existing != nil {
 				sess = existing
-				if sess.lruElem != nil {
-					s.lru.MoveToFront(sess.lruElem)
-				}
-				sess.LastSeen = now
-				sess.Requests++
-				s.totals.Requests++
-				return sess
 			}
-			coalesced = true
 		}
-		s.evictOldestLocked()
-		id := s.deterministicID(key)
-		for existing := s.byID[id]; existing != nil && existing.key != key; existing = s.byID[id] {
-			id = newRandomID()
+	}
+	if sess != nil {
+		sess.accessSeq = s.seqGen.Add(1)
+		if sess.lruElem != nil {
+			sh.lru.MoveToFront(sess.lruElem)
 		}
-		sess = &Session{
-			ID: id, key: key, IP: ip, UA: cleanUA, FirstSeen: now, scoreAt: now,
-			Tags: map[string]bool{}, Signals: map[string]int{}, SignalPoints: map[string]int{},
-		}
-		s.addSessionLocked(sess)
-		agg.sessionCount++
-		s.totals.Sessions++
+		sess.LastSeen = now
+		sess.Requests++
+		sh.reqCount.Add(1)
+		sh.mu.Unlock()
+		return sess
+	}
 
-		if coalesced && !agg.uaFloodFlagged {
-			agg.uaFloodFlagged = true
-			s.signalLocked(sess, "ua_flood", 45, "", "exceeded per-IP distinct User-Agent session cap")
+	agg := s.getIPAggLocked(sh, ip, now)
+	coalesced := false
+	key := ip + "|" + uaHash(cleanUA)
+	if !shared && agg.sessionCount >= s.maxSessionsPerIPLocked() {
+		key = ip + "|*"
+		if existing := sh.byKey[key]; existing != nil {
+			existing.accessSeq = s.seqGen.Add(1)
+			if existing.lruElem != nil {
+				sh.lru.MoveToFront(existing.lruElem)
+			}
+			existing.LastSeen = now
+			existing.Requests++
+			sh.reqCount.Add(1)
+			sh.mu.Unlock()
+			return existing
 		}
+		coalesced = true
+	}
+	if !smallGlobalCap && maxS > 0 {
+		shardCap := (maxS + storeShardCount - 1) / storeShardCount
+		if len(sh.byKey) >= shardCap {
+			s.evictShardOldestLocked(sh, shardCap)
+		}
+	}
 
-		// F17 fix + AP-05 Shared-IP Guard: when an IP is locally hard-trapped on a dedicated IP,
-		// place every new UA from that IP into the same virtual world. Shared CGNAT/NAT IPs never
-		// inherit IP-level traps across sessions so co-located benign users stay safe.
-		if !s.isSharedIPLocked(ip) {
-			hardUntil, hardOK := s.ipTrappedHard[ip]
-			if hardOK && now.Before(hardUntil) && (s.cfg == nil || s.cfg.Scoring.UnifiedIPDeceive()) {
-				sess.DeceiveUntil = hardUntil
-				sess.HasHardSignal = true
-				if sess.TrappedAt.IsZero() {
-					s.totals.Trapped++
-					sess.TrappedAt = now
+	id := s.deterministicID(key)
+	s.mu.Lock()
+	for existing := s.byID[id]; existing != nil && existing.key != key; existing = s.byID[id] {
+		id = newRandomID()
+	}
+	s.mu.Unlock()
+
+	sess = &Session{
+		ID: id, key: key, IP: ip, UA: cleanUA, FirstSeen: now, scoreAt: now,
+		Tags: map[string]bool{}, Signals: map[string]int{}, SignalPoints: map[string]int{},
+	}
+	s.addSessionLocked(sh, sess)
+	agg.sessionCount++
+	s.atomicSessions.Add(1)
+
+	if coalesced && !agg.uaFloodFlagged {
+		agg.uaFloodFlagged = true
+		s.signalLocked(sess, "ua_flood", 45, "", "exceeded per-IP distinct User-Agent session cap")
+	}
+
+	// F17 fix + AP-05 Shared-IP Guard: when an IP is locally hard-trapped on a dedicated IP,
+	// place every new UA from that IP into the same virtual world. Shared CGNAT/NAT IPs never
+	// inherit IP-level traps across sessions so co-located benign users stay safe.
+	if !shared {
+		cfg := s.curCfg()
+		hardUntil, hardOK := sh.ipTrappedHard[ip]
+		if hardOK && now.Before(hardUntil) && (cfg == nil || cfg.Scoring.UnifiedIPDeceive()) {
+			sess.DeceiveUntil = hardUntil
+			sess.HasHardSignal = true
+			if sess.TrappedAt.IsZero() {
+				s.atomicTrapped.Add(1)
+				sess.TrappedAt = now
+			}
+			if cfg != nil && cfg.Scoring.IPInheritScore > 0 {
+				sess.score = float64(cfg.Scoring.DeceiveAt)
+				sess.Signals["ip_reputation"]++
+				sess.SignalPoints["ip_reputation"] += cfg.Scoring.IPInheritScore
+				s.bumpSignalLocked("ip_reputation")
+			}
+		} else {
+			until, ok := sh.ipTrapped[ip]
+			fromExternal := ok && !hardOK
+			if (!ok || !now.Before(until)) {
+				if rep := s.getRep(); rep != nil {
+					if u, rok := rep.Until(ip); rok && now.Before(u) {
+						until, ok, fromExternal = u, true, true
+					}
 				}
-				if s.cfg != nil && s.cfg.Scoring.IPInheritScore > 0 {
-					sess.score = float64(s.cfg.Scoring.DeceiveAt)
+			}
+			if (!ok || !now.Before(until)) {
+				if ss := s.getStateSync(); ss != nil {
+					if u, sok := ss.CheckIP(ip); sok && now.Before(u) {
+						until, ok, fromExternal = u, true, true
+					}
+				}
+			}
+			if ok && now.Before(until) {
+				if fromExternal {
+					sess.FromHubRing23 = true
+				}
+				if cfg != nil && cfg.Scoring.IPInheritScore > 0 {
+					sess.score = float64(cfg.Scoring.IPInheritScore)
 					sess.Signals["ip_reputation"]++
-					sess.SignalPoints["ip_reputation"] += s.cfg.Scoring.IPInheritScore
-					s.totals.Signals["ip_reputation"]++
-				}
-			} else {
-				until, ok := s.ipTrapped[ip]
-				fromExternal := ok && !hardOK
-				if (!ok || !now.Before(until)) && s.rep != nil {
-					if u, rok := s.rep.Until(ip); rok && now.Before(u) {
-						until, ok, fromExternal = u, true, true
-					}
-				}
-				if (!ok || !now.Before(until)) && s.stateSync != nil {
-					if u, sok := s.stateSync.CheckIP(ip); sok && now.Before(u) {
-						until, ok, fromExternal = u, true, true
-					}
-				}
-				if ok && now.Before(until) {
-					if fromExternal {
-						sess.FromHubRing23 = true
-					}
-					if s.cfg != nil && s.cfg.Scoring.IPInheritScore > 0 {
-						sess.score = float64(s.cfg.Scoring.IPInheritScore)
-						sess.Signals["ip_reputation"]++
-						sess.SignalPoints["ip_reputation"] += s.cfg.Scoring.IPInheritScore
-						s.totals.Signals["ip_reputation"]++
-						s.emitLocked(sess, Event{Type: "signal", Signal: "ip_reputation", Points: s.cfg.Scoring.IPInheritScore,
-							Detail: "another session from this address is in the virtual world"})
-					}
+					sess.SignalPoints["ip_reputation"] += cfg.Scoring.IPInheritScore
+					s.bumpSignalLocked("ip_reputation")
+					s.emitLocked(sess, Event{Type: "signal", Signal: "ip_reputation", Points: cfg.Scoring.IPInheritScore,
+						Detail: "another session from this address is in the virtual world"})
 				}
 			}
 		}
-	} else if sess.lruElem != nil {
-		s.lru.MoveToFront(sess.lruElem)
 	}
 	sess.LastSeen = now
 	sess.Requests++
-	s.totals.Requests++
+	sh.reqCount.Add(1)
+	sh.mu.Unlock()
 	return sess
+}
+
+func (s *Store) bumpSignalLocked(name string) {
+	if name == "" {
+		return
+	}
+	s.mu.Lock()
+	if s.totals.Signals == nil {
+		s.totals.Signals = map[string]int{}
+	}
+	s.totals.Signals[name]++
+	s.mu.Unlock()
 }
 
 // ByID finds a session by id (used for honeytoken attribution).
 func (s *Store) ByID(id string) *Session {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.byID[id]
+	sess := s.byID[id]
+	s.mu.Unlock()
+	return sess
 }
 
 func (s *Store) scoreLockedAt(sess *Session, now time.Time) float64 {
-	hl := float64(s.cfg.Scoring.HalfLifeMin)
-	if hl > 0 && sess.score > 0 {
-		dt := now.Sub(sess.scoreAt).Minutes()
-		if dt > 0 {
-			sess.score *= math.Pow(0.5, dt/hl)
+	cfg := s.curCfg()
+	if cfg != nil {
+		hl := float64(cfg.Scoring.HalfLifeMin)
+		if hl > 0 && sess.score > 0 {
+			dt := now.Sub(sess.scoreAt).Minutes()
+			if dt > 0 {
+				sess.score *= math.Pow(0.5, dt/hl)
+			}
 		}
 	}
 	sess.scoreAt = now
 	total := sess.score
 	if !sess.Escaped && !s.isSharedIPLocked(sess.IP) {
-		if agg := s.ipAggs[sess.IP]; agg != nil && agg.penalty > 0 && now.Before(agg.penaltyUntil) {
+		sh := s.shardForIP(sess.IP)
+		if agg := sh.ipAggs[sess.IP]; agg != nil && agg.penalty > 0 && now.Before(agg.penaltyUntil) {
 			total += agg.penalty
 		}
 	}
@@ -881,10 +1124,15 @@ func (s *Store) levelLockedAt(sess *Session, now time.Time) Level {
 		return Deceive
 	}
 	sc := s.scoreLockedAt(sess, now)
+	cfg := s.curCfg()
+	deceiveAt, challengeAt := 60, 30
+	if cfg != nil {
+		deceiveAt, challengeAt = cfg.Scoring.DeceiveAt, cfg.Scoring.ChallengeAt
+	}
 	switch {
-	case sc >= float64(s.cfg.Scoring.DeceiveAt):
+	case sc >= float64(deceiveAt):
 		return Deceive
-	case sc >= float64(s.cfg.Scoring.ChallengeAt):
+	case sc >= float64(challengeAt):
 		return Challenge
 	}
 	return Observe
@@ -896,15 +1144,17 @@ func (s *Store) levelLocked(sess *Session) Level {
 
 // Level returns the current escalation level of the session.
 func (s *Store) Level(sess *Session) Level {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	sh := s.shardForIP(sess.IP)
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
 	return s.levelLocked(sess)
 }
 
 // Score returns the current (decayed) score.
 func (s *Store) Score(sess *Session) int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	sh := s.shardForIP(sess.IP)
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
 	return int(math.Round(s.scoreLocked(sess)))
 }
 
@@ -912,25 +1162,32 @@ func (s *Store) Score(sess *Session) int {
 // sessions from sess.IP in O(1) time (defeats multi-UA evasion while keeping
 // single-session and NAT false positives at zero).
 func (s *Store) SignalIP(sess *Session, name string, points int, path, detail string) Level {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	sh := s.shardForIP(sess.IP)
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
 	now := s.now()
 	if s.isSharedIPLocked(sess.IP) {
 		return s.levelLockedAt(sess, now)
 	}
-	agg := s.getIPAggLocked(sess.IP, now)
+	agg := s.getIPAggLocked(sh, sess.IP, now)
 	if name == "ua_rotation" {
 		if !agg.uaRotFlagged.IsZero() && now.Sub(agg.uaRotFlagged) < 2*time.Minute {
 			return s.levelLockedAt(sess, now)
 		}
 		agg.uaRotFlagged = now
 	}
+	cfg := s.curCfg()
+	deceiveAt, deceiveTTL := 60, 60
+	if cfg != nil {
+		deceiveAt = cfg.Scoring.DeceiveAt
+		deceiveTTL = cfg.Scoring.DeceiveTTLMin
+	}
 	before := s.levelLockedAt(sess, now)
 	if now.After(agg.penaltyUntil) {
 		agg.penalty = 0
 	}
 	agg.penalty += float64(points)
-	capPen := float64(s.cfg.Scoring.DeceiveAt + 20)
+	capPen := float64(deceiveAt + 20)
 	if agg.penalty > capPen {
 		agg.penalty = capPen
 	}
@@ -940,12 +1197,12 @@ func (s *Store) SignalIP(sess *Session, name string, points int, path, detail st
 		sess.SignalPoints = map[string]int{}
 	}
 	sess.SignalPoints[name] += points
-	s.totals.Signals[name]++
+	s.bumpSignalLocked(name)
 	after := s.levelLockedAt(sess, now)
 	if after == Deceive && !now.Before(sess.DeceiveUntil) {
-		ttl := time.Duration(s.cfg.Scoring.DeceiveTTLMin) * time.Minute
+		ttl := time.Duration(deceiveTTL) * time.Minute
 		sess.DeceiveUntil = now.Add(ttl)
-		s.markIPLocked(sess.IP, sess.DeceiveUntil)
+		s.markIPLocked(sh, sess.IP, sess.DeceiveUntil)
 	}
 	s.emitLocked(sess, Event{Type: "signal", Signal: name, Points: points, Path: path, Detail: detail})
 	if after > before {
@@ -956,16 +1213,29 @@ func (s *Store) SignalIP(sess *Session, name string, points int, path, detail st
 
 // Signal adds points for one observation and returns the level afterwards.
 func (s *Store) Signal(sess *Session, name string, points int, path, detail string) Level {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	maxIPs := s.maxIPsLocked()
+	if maxIPs < storeShardCount*2 && IsHardSignal(name) {
+		s.trimSmallCapTrapped(ipOfSess(sess), maxIPs, s.now())
+	}
+	sh := s.shardForIP(sess.IP)
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
 	return s.signalLocked(sess, name, points, path, detail)
+}
+
+func ipOfSess(sess *Session) string {
+	if sess == nil {
+		return ""
+	}
+	return sess.IP
 }
 
 // EmitForensicSignal adds points (or Once) and attaches sanitized PoC/OAST forensic digests to Event.
 func (s *Store) EmitForensicSignal(sess *Session, name string, points int, once bool, path, detail, exploitClass, oastDomain, pocSHA256 string) Level {
-	s.mu.Lock()
+	sh := s.shardForIP(sess.IP)
+	sh.mu.Lock()
 	s.muAcqs.Add(1)
-	defer s.mu.Unlock()
+	defer sh.mu.Unlock()
 	if once {
 		if (points > 0 && sess.SignalPoints[name] > 0) || (points <= 0 && sess.Signals[name] > 0) {
 			return s.levelLocked(sess)
@@ -979,14 +1249,15 @@ func (s *Store) RecordMonitorSignal(sess *Session, name, path, detail string, on
 	if sess == nil || name == "" {
 		return
 	}
-	s.mu.Lock()
+	sh := s.shardForIP(sess.IP)
+	sh.mu.Lock()
 	s.muAcqs.Add(1)
-	defer s.mu.Unlock()
+	defer sh.mu.Unlock()
 	if once && sess.Signals[name] > 0 {
 		return
 	}
 	sess.Signals[name]++
-	s.totals.Signals[name]++
+	s.bumpSignalLocked(name)
 	s.emitLocked(sess, Event{
 		Type:   "monitor_signal",
 		Signal: name,
@@ -1008,27 +1279,114 @@ func (s *Store) RecordUnknownHost(sess *Session, normHost, path string) bool {
 		return false
 	}
 	h := mix64(fnv64Str(0xcbf29ce484222325, normHost))
+	if sess == nil {
+		s.mu.Lock()
+		for i := 0; i < len(s.unknownHosts); i++ {
+			if s.unknownHosts[i] == h {
+				s.mu.Unlock()
+				return false
+			}
+		}
+		s.unknownHosts[s.unknownHostIdx] = h
+		s.unknownHostIdx++
+		if s.totals.Signals == nil {
+			s.totals.Signals = map[string]int{}
+		}
+		s.totals.Signals["unknown_host_seen"]++
+		s.mu.Unlock()
+		return true
+	}
+	sh := s.shardForIP(sess.IP)
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	for i := 0; i < len(s.unknownHosts); i++ {
 		if s.unknownHosts[i] == h {
+			s.mu.Unlock()
 			return false
 		}
 	}
 	s.unknownHosts[s.unknownHostIdx] = h
 	s.unknownHostIdx++
-	s.totals.Signals["unknown_host_seen"]++
-	if sess != nil {
-		sess.Signals["unknown_host_seen"]++
-		s.emitLocked(sess, Event{
-			Type:   "signal",
-			Signal: "unknown_host_seen",
-			Points: 0,
-			Path:   path,
-			Detail: "unconfigured Host routed via first_site: " + truncateUTF8(normHost, 128),
-		})
+	if s.totals.Signals == nil {
+		s.totals.Signals = map[string]int{}
 	}
+	s.totals.Signals["unknown_host_seen"]++
+	s.mu.Unlock()
+	sess.Signals["unknown_host_seen"]++
+	s.emitLocked(sess, Event{
+		Type:   "signal",
+		Signal: "unknown_host_seen",
+		Points: 0,
+		Path:   path,
+		Detail: "unconfigured Host routed via first_site: " + truncateUTF8(normHost, 128),
+	})
 	return true
+}
+
+func (s *Store) trimSmallCapTrapped(keepIP string, maxIPs int, now time.Time) {
+	if maxIPs <= 0 || maxIPs >= storeShardCount*2 {
+		return
+	}
+	countTrapped := 0
+	countHard := 0
+	for i := 0; i < storeShardCount; i++ {
+		sh := &s.shards[i]
+		sh.mu.Lock()
+		for k, u := range sh.ipTrapped {
+			if !now.Before(u) {
+				delete(sh.ipTrapped, k)
+			}
+		}
+		for k, u := range sh.ipTrappedHard {
+			if !now.Before(u) {
+				delete(sh.ipTrappedHard, k)
+			}
+		}
+		countTrapped += len(sh.ipTrapped)
+		countHard += len(sh.ipTrappedHard)
+		sh.mu.Unlock()
+	}
+	for countTrapped >= maxIPs {
+		removed := false
+		for i := 0; i < storeShardCount && countTrapped >= maxIPs; i++ {
+			sh := &s.shards[i]
+			sh.mu.Lock()
+			for k := range sh.ipTrapped {
+				if k == keepIP {
+					continue
+				}
+				delete(sh.ipTrapped, k)
+				countTrapped--
+				removed = true
+				break
+			}
+			sh.mu.Unlock()
+		}
+		if !removed {
+			break
+		}
+	}
+	for countHard >= maxIPs {
+		removed := false
+		for i := 0; i < storeShardCount && countHard >= maxIPs; i++ {
+			sh := &s.shards[i]
+			sh.mu.Lock()
+			for k := range sh.ipTrappedHard {
+				if k == keepIP {
+					continue
+				}
+				delete(sh.ipTrappedHard, k)
+				countHard--
+				removed = true
+				break
+			}
+			sh.mu.Unlock()
+		}
+		if !removed {
+			break
+		}
+	}
 }
 
 func (s *Store) signalLocked(sess *Session, name string, points int, path, detail string) Level {
@@ -1036,13 +1394,15 @@ func (s *Store) signalLocked(sess *Session, name string, points int, path, detai
 }
 
 func (s *Store) signalLockedForensic(sess *Session, name string, points int, path, detail, exploitClass, oastDomain, pocSHA256 string) Level {
+	cfg := s.curCfg()
 	if name == "swarm_campaign" && points > 30 {
 		points = 30
 	}
-	if name == "swarm_campaign" && s.cfg != nil && s.cfg.Scoring.DeceiveAt > 1 && points >= s.cfg.Scoring.DeceiveAt {
-		points = s.cfg.Scoring.DeceiveAt - 1
+	if name == "swarm_campaign" && cfg != nil && cfg.Scoring.DeceiveAt > 1 && points >= cfg.Scoring.DeceiveAt {
+		points = cfg.Scoring.DeceiveAt - 1
 	}
 	now := s.now()
+	sh := s.shardForIP(sess.IP)
 	before := s.levelLockedAt(sess, now)
 	sess.score += float64(points)
 	if sess.score < 0 {
@@ -1053,16 +1413,20 @@ func (s *Store) signalLockedForensic(sess *Session, name string, points int, pat
 		sess.SignalPoints = map[string]int{}
 	}
 	sess.SignalPoints[name] += points
-	s.totals.Signals[name]++
+	s.bumpSignalLocked(name)
 	if IsHardSignal(name) {
 		sess.HasHardSignal = true
 	}
+	ttlMin := 60
+	if cfg != nil && cfg.Scoring.DeceiveTTLMin > 0 {
+		ttlMin = cfg.Scoring.DeceiveTTLMin
+	}
 	after := s.levelLockedAt(sess, now)
 	if after == Deceive && !now.Before(sess.DeceiveUntil) {
-		sess.DeceiveUntil = now.Add(time.Duration(s.cfg.Scoring.DeceiveTTLMin) * time.Minute)
+		sess.DeceiveUntil = now.Add(time.Duration(ttlMin) * time.Minute)
 	}
 	if after == Deceive && sess.HasHardSignal {
-		s.markIPHardLocked(sess.IP, sess.DeceiveUntil)
+		s.markIPHardLocked(sh, sess.IP, sess.DeceiveUntil)
 	}
 	s.emitLocked(sess, Event{
 		Type:         "signal",
@@ -1077,38 +1441,41 @@ func (s *Store) signalLockedForensic(sess *Session, name string, points int, pat
 	if after != before {
 		if after == Deceive {
 			if sess.TrappedAt.IsZero() {
-				s.totals.Trapped++
+				s.atomicTrapped.Add(1)
 			}
 			sess.TrappedAt = now
-			s.markIPLocked(sess.IP, sess.DeceiveUntil)
+			s.markIPLocked(sh, sess.IP, sess.DeceiveUntil)
 		}
 		s.emitLocked(sess, Event{Type: "level", Path: path, Detail: before.String() + " -> " + after.String()})
 	}
 	return after
 }
 
-func (s *Store) markIPHardLocked(ip string, until time.Time) {
+func (s *Store) markIPHardLocked(sh *storeShard, ip string, until time.Time) {
 	if ip == "" || s.isSharedIPLocked(ip) {
 		return
 	}
+	sh.ensureInitLocked()
 	now := s.now()
-	cur, ok := s.ipTrappedHard[ip]
+	cur, ok := sh.ipTrappedHard[ip]
 	advanced := !ok || until.After(cur)
-	if !ok && len(s.ipTrappedHard) >= s.maxIPsLocked() {
-		evictTimeMapBatch(s.ipTrappedHard, s.maxIPsLocked(), now)
+	shardCap := s.shardMaxIPs(s.maxIPsLocked())
+	if !ok && len(sh.ipTrappedHard) >= shardCap {
+		evictTimeMapBatch(sh.ipTrappedHard, shardCap, now)
 	}
 	if advanced {
-		s.ipTrappedHard[ip] = until
+		sh.ipTrappedHard[ip] = until
 		s.setFastTrapped(ip, until)
 	}
 	// F17: immediately unify any other active session from the same IP into Deceive (O(sessions_for_IP)).
-	if s.cfg == nil || s.cfg.Scoring.UnifiedIPDeceive() {
-		for _, other := range s.byIP[ip] {
+	cfg := s.curCfg()
+	if cfg == nil || cfg.Scoring.UnifiedIPDeceive() {
+		for _, other := range sh.byIP[ip] {
 			if until.After(other.DeceiveUntil) {
 				other.DeceiveUntil = until
 				other.HasHardSignal = true
 				if other.TrappedAt.IsZero() {
-					s.totals.Trapped++
+					s.atomicTrapped.Add(1)
 					other.TrappedAt = now
 				}
 			}
@@ -1116,30 +1483,33 @@ func (s *Store) markIPHardLocked(ip string, until time.Time) {
 	}
 }
 
-func (s *Store) markIPLocked(ip string, until time.Time) {
+func (s *Store) markIPLocked(sh *storeShard, ip string, until time.Time) {
 	if ip == "" || s.isSharedIPLocked(ip) {
 		return
 	}
+	sh.ensureInitLocked()
 	now := s.now()
-	if _, exists := s.ipTrapped[ip]; !exists && len(s.ipTrapped) >= s.maxIPsLocked() {
-		evictTimeMapBatch(s.ipTrapped, s.maxIPsLocked(), now)
+	shardCap := s.shardMaxIPs(s.maxIPsLocked())
+	if _, exists := sh.ipTrapped[ip]; !exists && len(sh.ipTrapped) >= shardCap {
+		evictTimeMapBatch(sh.ipTrapped, shardCap, now)
 	}
-	if cur, ok := s.ipTrapped[ip]; !ok || until.After(cur) {
-		s.ipTrapped[ip] = until
+	if cur, ok := sh.ipTrapped[ip]; !ok || until.After(cur) {
+		sh.ipTrapped[ip] = until
 	}
-	if s.rep != nil {
-		s.rep.Mark(ip, until)
+	if rep := s.getRep(); rep != nil {
+		rep.Mark(ip, until)
 	}
-	if s.stateSync != nil {
-		s.stateSync.MarkIP(ip, until)
+	if ss := s.getStateSync(); ss != nil {
+		ss.MarkIP(ip, until)
 	}
 }
 
 // Once is Signal, but only the first time positive points are scored for this signal on a session (A1-P0-3).
 func (s *Store) Once(sess *Session, name string, points int, path, detail string) Level {
-	s.mu.Lock()
+	sh := s.shardForIP(sess.IP)
+	sh.mu.Lock()
 	s.muAcqs.Add(1)
-	defer s.mu.Unlock()
+	defer sh.mu.Unlock()
 	if (points > 0 && sess.SignalPoints[name] > 0) || (points <= 0 && sess.Signals[name] > 0) {
 		return s.levelLocked(sess)
 	}
@@ -1148,8 +1518,9 @@ func (s *Store) Once(sess *Session, name string, points int, path, detail string
 
 // Tag marks a session (ai_agent, scanner, ai_crawler ...). It reports whether the tag is new.
 func (s *Store) Tag(sess *Session, tag string) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	sh := s.shardForIP(sess.IP)
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
 	return s.tagLocked(sess, tag)
 }
 
@@ -1160,29 +1531,35 @@ func (s *Store) tagLocked(sess *Session, tag string) bool {
 	sess.Tags[tag] = true
 	switch tag {
 	case "ai_agent":
-		s.totals.AIAgents++
+		s.atomicAIAgents.Add(1)
 	}
 	return true
 }
 
 // HasTag reports whether the session carries the tag.
 func (s *Store) HasTag(sess *Session, tag string) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	sh := s.shardForIP(sess.IP)
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
 	return sess.Tags[tag]
 }
 
 // Rate counts one request (both per-session and aggregated per-IP to defeat UA rotation)
 // and reports whether the rate threshold was just crossed.
 func (s *Store) Rate(sess *Session) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	sh := s.shardForIP(sess.IP)
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
 	return s.rateLocked(sess, s.now())
 }
 
 func (s *Store) rateLocked(sess *Session, now time.Time) bool {
-	win := time.Duration(s.cfg.Scoring.RateWindowSec) * time.Second
-	if win <= 0 || s.cfg.Scoring.RateLimit <= 0 {
+	cfg := s.curCfg()
+	if cfg == nil {
+		return false
+	}
+	win := time.Duration(cfg.Scoring.RateWindowSec) * time.Second
+	if win <= 0 || cfg.Scoring.RateLimit <= 0 {
 		return false
 	}
 	triggered := false
@@ -1190,7 +1567,7 @@ func (s *Store) rateLocked(sess *Session, now time.Time) bool {
 		sess.rateStart, sess.rateCount = now, 0
 	}
 	sess.rateCount++
-	if sess.rateCount > s.cfg.Scoring.RateLimit && now.Sub(sess.rateFlagged) > win {
+	if sess.rateCount > cfg.Scoring.RateLimit && now.Sub(sess.rateFlagged) > win {
 		sess.rateFlagged = now
 		triggered = true
 	}
@@ -1198,12 +1575,13 @@ func (s *Store) rateLocked(sess *Session, now time.Time) bool {
 	// P0-15 fix + AP-05 Shared-IP Guard: IP-level aggregate rate counter defeats 8-UA rotation
 	// from one dedicated IP without penalizing co-located benign users behind SharedIPCIDRs.
 	if !s.isSharedIPLocked(sess.IP) {
-		mult := s.cfg.Detection.IPRateMultiplier
+		mult := cfg.Detection.IPRateMultiplier
 		if mult < 1 {
 			mult = 2
 		}
-		ipLimit := s.cfg.Scoring.RateLimit * mult
-		agg := s.getIPAggLocked(sess.IP, now)
+		ipLimit := cfg.Scoring.RateLimit * mult
+		sh := s.shardForIP(sess.IP)
+		agg := s.getIPAggLocked(sh, sess.IP, now)
 		if now.Sub(agg.rateStart) > win {
 			agg.rateStart, agg.rateCount = now, 0
 		}
@@ -1294,14 +1672,28 @@ func (p *CollectBatchParams) AddSignal(sig CollectSignal) {
 }
 
 // CollectBatch executes tag updates, signal scoring, AI crawler policy, behavioral AI classification,
-// rate limiting, and escalation level evaluation under a single Store.mu lock.
+// rate limiting, and escalation level evaluation under a single per-IP shard lock.
 func (s *Store) CollectBatch(sess *Session, p CollectBatchParams) CollectBatchResult {
 	if sess == nil {
 		return CollectBatchResult{Level: Observe}
 	}
-	s.mu.Lock()
+	maxIPs := s.maxIPsLocked()
+	if maxIPs < storeShardCount*2 && p.SignalCount > 0 {
+		hasHard := false
+		for i := 0; i < p.SignalCount; i++ {
+			if IsHardSignal(p.Signals[i].Name) {
+				hasHard = true
+				break
+			}
+		}
+		if hasHard {
+			s.trimSmallCapTrapped(sess.IP, maxIPs, s.now())
+		}
+	}
+	sh := s.shardForIP(sess.IP)
+	sh.mu.Lock()
 	s.muAcqs.Add(1)
-	defer s.mu.Unlock()
+	defer sh.mu.Unlock()
 	now := s.now()
 
 	if p.RecordAsset {
@@ -1321,7 +1713,7 @@ func (s *Store) CollectBatch(sess *Session, p CollectBatchParams) CollectBatchRe
 			if sig.MonitorOnly && !IsHardSignal(sig.Name) {
 				if !sig.Once || sess.Signals[sig.Name] == 0 {
 					sess.Signals[sig.Name]++
-					s.totals.Signals[sig.Name]++
+					s.bumpSignalLocked(sig.Name)
 					s.emitLocked(sess, Event{
 						Type:   "monitor_signal",
 						Signal: sig.Name,
@@ -1338,7 +1730,7 @@ func (s *Store) CollectBatch(sess *Session, p CollectBatchParams) CollectBatchRe
 				if sig.Name != "oast_ssrf_probe" {
 					if !sig.Once || sess.Signals[sig.Name] == 0 {
 						sess.Signals[sig.Name]++
-						s.totals.Signals[sig.Name]++
+						s.bumpSignalLocked(sig.Name)
 						s.emitLocked(sess, Event{
 							Type:         "signal",
 							Signal:       sig.Name,
@@ -1402,12 +1794,14 @@ func (s *Store) CollectBatch(sess *Session, p CollectBatchParams) CollectBatchRe
 // LoginGuess records one password attempt (keyed hash only; raw password is never stored)
 // across both session and IP aggregate windows.
 func (s *Store) LoginGuess(sess *Session, hash string) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	limit := s.cfg.Scoring.LoginBurst
-	if limit <= 0 {
+	cfg := s.curCfg()
+	if cfg == nil || cfg.Scoring.LoginBurst <= 0 {
 		return false
 	}
+	limit := cfg.Scoring.LoginBurst
+	sh := s.shardForIP(sess.IP)
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
 	now := s.now()
 	triggered := false
 	if sess.guesses == nil || now.Sub(sess.guessStart) > 5*time.Minute {
@@ -1422,7 +1816,7 @@ func (s *Store) LoginGuess(sess *Session, hash string) bool {
 
 	// IP-level password-spray detection across rotating UAs (skipped on SharedIPCIDRs).
 	if !s.isSharedIPLocked(sess.IP) {
-		agg := s.getIPAggLocked(sess.IP, now)
+		agg := s.getIPAggLocked(sh, sess.IP, now)
 		if agg.guesses == nil || now.Sub(agg.guessStart) > 5*time.Minute {
 			agg.guessStart, agg.guesses = now, map[string]struct{}{}
 		}
@@ -1446,8 +1840,13 @@ func (s *Store) NotFound(sess *Session) bool {
 // NotFoundPath counts an upstream 404 along with its canonical path, evaluating 60s burst,
 // 10-minute slow enumeration (F13), and 90-second multi-IP sharded swarm correlation (F09).
 func (s *Store) NotFoundPath(sess *Session, path string) (burst bool, slowEnum bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	cfg := s.curCfg()
+	nfBurst := 0
+	if cfg != nil {
+		nfBurst = cfg.Scoring.NotFoundBurst
+	}
+	sh := s.shardForIP(sess.IP)
+	sh.mu.Lock()
 	now := s.now()
 	triggered := false
 	if now.Sub(sess.nfStart) > time.Minute {
@@ -1455,22 +1854,23 @@ func (s *Store) NotFoundPath(sess *Session, path string) (burst bool, slowEnum b
 	}
 	sess.nfCount++
 	sess.nfTotal++
-	if s.cfg.Scoring.NotFoundBurst > 0 && sess.nfCount == s.cfg.Scoring.NotFoundBurst {
+	if nfBurst > 0 && sess.nfCount == nfBurst {
 		triggered = true
 	}
 
 	var slow bool
+	var probe *swarmProbeInput
 	if !s.isSharedIPLocked(sess.IP) {
-		agg := s.getIPAggLocked(sess.IP, now)
-		if s.cfg.Scoring.NotFoundBurst > 0 {
+		agg := s.getIPAggLocked(sh, sess.IP, now)
+		if nfBurst > 0 {
 			if now.Sub(agg.nfStart) > time.Minute {
 				agg.nfStart, agg.nfCount = now, 0
 			}
 			agg.nfCount++
-			if agg.nfCount >= s.cfg.Scoring.NotFoundBurst*2 && now.Sub(agg.nfFlagged) > time.Minute {
+			if agg.nfCount >= nfBurst*2 && now.Sub(agg.nfFlagged) > time.Minute {
 				agg.nfFlagged = now
 				// Rotating-UA 404 scan from one IP: elevate shared IP penalty for 5m.
-				if sess.nfCount < s.cfg.Scoring.NotFoundBurst {
+				if sess.nfCount < nfBurst {
 					if now.After(agg.penaltyUntil) {
 						agg.penalty = 0
 					}
@@ -1480,48 +1880,105 @@ func (s *Store) NotFoundPath(sess *Session, path string) (burst bool, slowEnum b
 				triggered = true
 			}
 		}
-		if s.observeEnterpriseEnum(sess, agg, path, now) {
-			slow = true
-		}
+		slow, probe = s.prepareEnterpriseEnumLocked(sess, agg, path, now)
+	}
+	sh.mu.Unlock()
+	if probe != nil {
+		s.applySwarmProbe(*probe)
 	}
 	return triggered, slow
 }
 
+// ObserveInspectLatency records one InspectRequest duration sample and adds its CPU work.
+func (s *Store) ObserveInspectLatency(d time.Duration) {
+	if s == nil {
+		return
+	}
+	s.atomicInspectNs.Add(d.Nanoseconds())
+	if s.InspectLatency != nil {
+		s.InspectLatency.Observe(d)
+	}
+}
+
+// ObserveSidecarLatency records one Sidecar HTTP decision handler duration sample.
+func (s *Store) ObserveSidecarLatency(d time.Duration) {
+	if s == nil {
+		return
+	}
+	if s.SidecarLatency != nil {
+		s.SidecarLatency.Observe(d)
+	}
+}
+
 // Decoy records one answer served from the virtual world.
 func (s *Store) Decoy(sess *Session, bytes int64, held, gen time.Duration) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	idx := shardIdxForIP(sess.IP)
+	sh := &s.shards[idx]
+	sh.mu.Lock()
 	sess.DecoyRequests++
 	sess.DecoyBytes += bytes
 	sess.HeldMs += held.Milliseconds()
 	sess.GenNs += gen.Nanoseconds()
-	s.totals.DecoyRequests++
-	s.totals.DecoyBytes += bytes
-	s.totals.HeldMs += held.Milliseconds()
-	s.totals.GenNs += gen.Nanoseconds()
+	sh.mu.Unlock()
+	sh.decoyCount.Add(1)
+	s.atomicDecoyBytes.Add(bytes)
+	s.atomicHeldMs.Add(held.Milliseconds())
+	s.atomicGenNs.Add(gen.Nanoseconds())
+	if s.series != nil {
+		s.series.RecordStripe(idx, "decoy", s.now())
+	}
 }
 
-// Count bumps a named total.
+// Count bumps a named total (lock-free atomic).
 func (s *Store) Count(what string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	switch what {
 	case "proxied":
-		s.totals.Proxied++
+		s.atomicProxied.Add(1)
+		if s.series != nil {
+			s.series.Record("proxied", s.now())
+		}
 	case "challenged":
-		s.totals.Challenged++
+		s.atomicChallenged.Add(1)
+		if s.series != nil {
+			s.series.Record("challenged", s.now())
+		}
 	case "honeytoken":
-		s.totals.HoneytokenUses++
+		s.atomicHoneytokenUses.Add(1)
+	}
+}
+
+// CountIP bumps a named total in the IP's cache-line-isolated shard stripe to avoid cross-core contention.
+func (s *Store) CountIP(what, ip string) {
+	idx := shardIdxForIP(ip)
+	sh := &s.shards[idx]
+	switch what {
+	case "proxied":
+		sh.proxiedCount.Add(1)
+		if s.series != nil {
+			s.series.RecordStripe(idx, "proxied", s.now())
+		}
+	case "challenged":
+		sh.challengedCount.Add(1)
+		if s.series != nil {
+			s.series.RecordStripe(idx, "challenged", s.now())
+		}
+	case "honeytoken":
+		s.atomicHoneytokenUses.Add(1)
 	}
 }
 
 // TCP records a finished TCP decoy connection.
 func (s *Store) TCP(kind, ip string, held time.Duration, detail string) {
+	s.atomicTCPConns.Add(1)
+	s.atomicTCPHeldMs.Add(held.Milliseconds())
+	site := ""
+	if cfg := s.curCfg(); cfg != nil {
+		site = cfg.SiteName
+	}
+	ev := Event{Time: s.now(), Type: "tcp", Signal: kind, IP: s.showIP(ip), Detail: detail, Level: "deceive", Site: site}
 	s.mu.Lock()
-	s.totals.TCPConns++
-	s.totals.TCPHeldMs += held.Milliseconds()
+	s.muAcqs.Add(1)
 	s.totals.Signals["tcp_"+kind]++
-	ev := Event{Time: s.now(), Type: "tcp", Signal: kind, IP: s.showIP(ip), Detail: detail, Level: "deceive", Site: s.cfg.SiteName}
 	s.pushLocked(ev)
 	s.mu.Unlock()
 	s.write(ev)
@@ -1532,10 +1989,12 @@ func (s *Store) LoginTry(sess *Session) int {
 	if sess == nil {
 		return 0
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	sh := s.shardForIP(sess.IP)
+	sh.mu.Lock()
 	sess.LoginTries++
-	return sess.LoginTries
+	n := sess.LoginTries
+	sh.mu.Unlock()
+	return n
 }
 
 // SetLoggedIn marks the session as inside the fake admin area.
@@ -1543,9 +2002,10 @@ func (s *Store) SetLoggedIn(sess *Session) {
 	if sess == nil {
 		return
 	}
-	s.mu.Lock()
+	sh := s.shardForIP(sess.IP)
+	sh.mu.Lock()
 	sess.LoggedIn = true
-	s.mu.Unlock()
+	sh.mu.Unlock()
 }
 
 // IsLoggedIn reports whether the fake login already succeeded.
@@ -1553,9 +2013,11 @@ func (s *Store) IsLoggedIn(sess *Session) bool {
 	if sess == nil {
 		return false
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return sess.LoggedIn
+	sh := s.shardForIP(sess.IP)
+	sh.mu.Lock()
+	v := sess.LoggedIn
+	sh.mu.Unlock()
+	return v
 }
 
 // SetAcceptedPassHash records the accepted password hash for consistent fake-login replay (T22).
@@ -1563,9 +2025,10 @@ func (s *Store) SetAcceptedPassHash(sess *Session, h string) {
 	if sess == nil || h == "" {
 		return
 	}
-	s.mu.Lock()
+	sh := s.shardForIP(sess.IP)
+	sh.mu.Lock()
 	sess.AcceptedPassHash = h
-	s.mu.Unlock()
+	sh.mu.Unlock()
 }
 
 // CheckAcceptedPassHash reports whether sess already accepted a password and if h matches it (T22).
@@ -1573,8 +2036,9 @@ func (s *Store) CheckAcceptedPassHash(sess *Session, h string) (has, match bool)
 	if sess == nil {
 		return false, false
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	sh := s.shardForIP(sess.IP)
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
 	if sess.AcceptedPassHash == "" {
 		return false, false
 	}
@@ -1583,31 +2047,35 @@ func (s *Store) CheckAcceptedPassHash(sess *Session, h string) (has, match bool)
 
 // ChallengeShown counts a proof of work page and returns the count.
 func (s *Store) ChallengeShown(sess *Session) int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	sh := s.shardForIP(sess.IP)
+	sh.mu.Lock()
 	sess.ChallengeSeen++
-	return sess.ChallengeSeen
+	n := sess.ChallengeSeen
+	sh.mu.Unlock()
+	return n
 }
 
 // PoWSolved records a solved challenge.
 func (s *Store) PoWSolved(sess *Session, path string) {
-	s.mu.Lock()
+	sh := s.shardForIP(sess.IP)
+	sh.mu.Lock()
 	sess.PoWSolved++
 	s.emitLocked(sess, Event{Type: "pow_solved", Path: path})
-	s.mu.Unlock()
+	sh.mu.Unlock()
 }
 
 // Escape lets a soft-signal trapped session out once, subject to a per-IP 24h cap.
 // F03 fix: strictly denied when the session has any hard attack/deception signal or Ring 2/3 Hub mark,
 // and ONLY clears this single session (NEVER clears shared IP / Hub global reputation).
 func (s *Store) Escape(sess *Session) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	sh := s.shardForIP(sess.IP)
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
 	if sess.Escaped || sess.HasHardSignal || sess.FromHubRing23 {
 		return false
 	}
 	now := s.now()
-	agg := s.getIPAggLocked(sess.IP, now)
+	agg := s.getIPAggLocked(sh, sess.IP, now)
 	if now.Sub(agg.escapeStart) > 24*time.Hour {
 		agg.escapeStart = now
 		agg.escapes = 0
@@ -1618,22 +2086,27 @@ func (s *Store) Escape(sess *Session) bool {
 	agg.escapes++
 	sess.Escaped = true
 	sess.DeceiveUntil = time.Time{}
-	sess.score = float64(s.cfg.Scoring.ChallengeAt - 1)
+	challengeAt := 30
+	if cfg := s.curCfg(); cfg != nil {
+		challengeAt = cfg.Scoring.ChallengeAt
+	}
+	sess.score = float64(challengeAt - 1)
 	sess.scoreAt = now
-	s.totals.Escapes++
+	s.atomicEscapes.Add(1)
 	s.emitLocked(sess, Event{Type: "escape", Detail: "solved human-verified escape proof of work (session-only)"})
 	return true
 }
 
 // CanEscape reports whether the session is eligible for self-service escape (soft signals only, F03).
 func (s *Store) CanEscape(sess *Session) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	sh := s.shardForIP(sess.IP)
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
 	if sess.Escaped || sess.HasHardSignal || sess.FromHubRing23 {
 		return false
 	}
 	now := s.now()
-	if agg := s.ipAggs[sess.IP]; agg != nil && now.Sub(agg.escapeStart) <= 24*time.Hour && agg.escapes >= maxEscapesPerIP {
+	if agg := sh.ipAggs[sess.IP]; agg != nil && now.Sub(agg.escapeStart) <= 24*time.Hour && agg.escapes >= maxEscapesPerIP {
 		return false
 	}
 	return true
@@ -1645,8 +2118,9 @@ func (s *Store) NextSidecarBackoff(sess *Session, cooldownSec int) (retryAfter i
 	if cooldownSec < 5 {
 		cooldownSec = 15
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	sh := s.shardForIP(sess.IP)
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
 	now := s.now()
 	if !sess.BackoffUntil.IsZero() {
 		if now.Before(sess.BackoffUntil) {
@@ -1670,13 +2144,14 @@ func (s *Store) NextSidecarBackoff(sess *Session, cooldownSec int) (retryAfter i
 
 // ReleaseSession releases a session (and clears its IP from local + shared reputation) via Active Response.
 func (s *Store) ReleaseSession(id, actor string) (string, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	sess := s.byID[id]
+	sess := s.ByID(id)
 	if sess == nil {
 		return "", false
 	}
+	ss := s.getStateSync()
 	ip := sess.IP
+	sh := s.shardForIP(ip)
+	sh.mu.Lock()
 	sess.DeceiveUntil = time.Time{}
 	sess.HasHardSignal = false
 	sess.FromHubRing23 = false
@@ -1684,63 +2159,73 @@ func (s *Store) ReleaseSession(id, actor string) (string, bool) {
 	sess.DecoySinceBackoff = 0
 	sess.score = 0
 	sess.scoreAt = s.now()
-	delete(s.ipTrapped, ip)
-	delete(s.ipTrappedHard, ip)
+	delete(sh.ipTrapped, ip)
+	delete(sh.ipTrappedHard, ip)
 	s.clearFastTrapped(ip)
-	if s.rep != nil {
-		s.rep.Unmark(ip)
+	if rep := s.getRep(); rep != nil {
+		rep.Unmark(ip)
 	}
-	if s.stateSync != nil {
-		s.stateSync.UnmarkIP(ip)
+	if ss != nil {
+		ss.UnmarkIP(ip)
 	}
 	s.emitLocked(sess, Event{Type: "admin_release", Detail: "released by " + actor})
+	sh.mu.Unlock()
 	return ip, true
 }
 
 // ForceDeceive immediately moves a session or IP into deception via Active Response.
 func (s *Store) ForceDeceive(idOrIP, actor string, ttl time.Duration) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	cfg := s.curCfg()
 	if ttl <= 0 {
-		if s.cfg != nil {
-			ttl = time.Duration(s.cfg.Scoring.DeceiveTTLMin) * time.Minute
+		if cfg != nil {
+			ttl = time.Duration(cfg.Scoring.DeceiveTTLMin) * time.Minute
 		}
 		if ttl <= 0 {
 			ttl = 24 * time.Hour
 		}
 	}
+	deceiveAt := 60
+	if cfg != nil {
+		deceiveAt = cfg.Scoring.DeceiveAt
+	}
 	now := s.now()
 	until := now.Add(ttl)
-	if sess := s.byID[idOrIP]; sess != nil {
+	if sess := s.ByID(idOrIP); sess != nil {
+		sh := s.shardForIP(sess.IP)
+		sh.mu.Lock()
 		sess.DeceiveUntil = until
 		sess.HasHardSignal = true
-		if sess.score < float64(s.cfg.Scoring.DeceiveAt) {
-			sess.score = float64(s.cfg.Scoring.DeceiveAt)
+		if sess.score < float64(deceiveAt) {
+			sess.score = float64(deceiveAt)
 		}
 		if sess.TrappedAt.IsZero() {
-			s.totals.Trapped++
+			s.atomicTrapped.Add(1)
 		}
 		sess.TrappedAt = now
-		s.markIPLocked(sess.IP, until)
-		s.markIPHardLocked(sess.IP, until)
+		s.markIPLocked(sh, sess.IP, until)
+		s.markIPHardLocked(sh, sess.IP, until)
 		s.emitLocked(sess, Event{Type: "admin_deceive", Detail: "trapped manually by " + actor})
+		sh.mu.Unlock()
 		return true
 	}
 	if net.ParseIP(idOrIP) != nil {
-		s.markIPLocked(idOrIP, until)
-		s.markIPHardLocked(idOrIP, until)
-		for _, sess := range s.byIP[idOrIP] {
+		sh := s.shardForIP(idOrIP)
+		sh.mu.Lock()
+		s.markIPLocked(sh, idOrIP, until)
+		s.markIPHardLocked(sh, idOrIP, until)
+		for _, sess := range sh.byIP[idOrIP] {
 			sess.DeceiveUntil = until
 			sess.HasHardSignal = true
-			if sess.score < float64(s.cfg.Scoring.DeceiveAt) {
-				sess.score = float64(s.cfg.Scoring.DeceiveAt)
+			if sess.score < float64(deceiveAt) {
+				sess.score = float64(deceiveAt)
 			}
 			if sess.TrappedAt.IsZero() {
-				s.totals.Trapped++
+				s.atomicTrapped.Add(1)
 			}
 			sess.TrappedAt = now
 			s.emitLocked(sess, Event{Type: "admin_deceive", Detail: "trapped manually by " + actor})
 		}
+		sh.mu.Unlock()
 		return true
 	}
 	return false
@@ -1778,56 +2263,64 @@ func (s *Store) AllowIPTTL(cidrOrIP string, ttl time.Duration, reason, actor str
 		net:     ipnet,
 	}
 	s.hasDynAllow.Store(true)
-	// Also clear any active traps and deceived session state for IPs inside this CIDR
-	// so dynamically allowlisted IPs immediately disappear from standalone EDL/STIX.
-	for ip := range s.ipTrapped {
-		if parsed := net.ParseIP(ip); parsed != nil && ipnet.Contains(parsed) {
-			delete(s.ipTrapped, ip)
-			delete(s.ipTrappedHard, ip)
-			s.clearFastTrapped(ip)
-			if s.rep != nil {
-				s.rep.Unmark(ip)
-			}
-			if s.stateSync != nil {
-				s.stateSync.UnmarkIP(ip)
-			}
-		}
-	}
-	for ip := range s.ipTrappedHard {
-		if parsed := net.ParseIP(ip); parsed != nil && ipnet.Contains(parsed) {
-			delete(s.ipTrappedHard, ip)
-			s.clearFastTrapped(ip)
-			if s.rep != nil {
-				s.rep.Unmark(ip)
-			}
-			if s.stateSync != nil {
-				s.stateSync.UnmarkIP(ip)
-			}
-		}
-	}
-	for ip, sessMap := range s.byIP {
-		if parsed := net.ParseIP(ip); parsed != nil && ipnet.Contains(parsed) {
-			delete(s.ipTrapped, ip)
-			delete(s.ipTrappedHard, ip)
-			s.clearFastTrapped(ip)
-			if s.rep != nil {
-				s.rep.Unmark(ip)
-			}
-			if s.stateSync != nil {
-				s.stateSync.UnmarkIP(ip)
-			}
-			for _, sess := range sessMap {
-				sess.DeceiveUntil = time.Time{}
-				sess.HasHardSignal = false
-				sess.FromHubRing23 = false
-				sess.BackoffUntil = time.Time{}
-				sess.DecoySinceBackoff = 0
-				sess.score = 0
-				sess.scoreAt = now
-			}
-		}
-	}
+	rep := s.getRep()
+	ss := s.getStateSync()
 	s.mu.Unlock()
+
+	// Clear any active traps and deceived session state for IPs inside this CIDR across all shards
+	// so dynamically allowlisted IPs immediately disappear from standalone EDL/STIX.
+	for i := range s.shards {
+		sh := &s.shards[i]
+		sh.mu.Lock()
+		for ip := range sh.ipTrapped {
+			if parsed := net.ParseIP(ip); parsed != nil && ipnet.Contains(parsed) {
+				delete(sh.ipTrapped, ip)
+				delete(sh.ipTrappedHard, ip)
+				s.clearFastTrapped(ip)
+				if rep != nil {
+					rep.Unmark(ip)
+				}
+				if ss != nil {
+					ss.UnmarkIP(ip)
+				}
+			}
+		}
+		for ip := range sh.ipTrappedHard {
+			if parsed := net.ParseIP(ip); parsed != nil && ipnet.Contains(parsed) {
+				delete(sh.ipTrappedHard, ip)
+				s.clearFastTrapped(ip)
+				if rep != nil {
+					rep.Unmark(ip)
+				}
+				if ss != nil {
+					ss.UnmarkIP(ip)
+				}
+			}
+		}
+		for ip, sessMap := range sh.byIP {
+			if parsed := net.ParseIP(ip); parsed != nil && ipnet.Contains(parsed) {
+				delete(sh.ipTrapped, ip)
+				delete(sh.ipTrappedHard, ip)
+				s.clearFastTrapped(ip)
+				if rep != nil {
+					rep.Unmark(ip)
+				}
+				if ss != nil {
+					ss.UnmarkIP(ip)
+				}
+				for _, sess := range sessMap {
+					sess.DeceiveUntil = time.Time{}
+					sess.HasHardSignal = false
+					sess.FromHubRing23 = false
+					sess.BackoffUntil = time.Time{}
+					sess.DecoySinceBackoff = 0
+					sess.score = 0
+					sess.scoreAt = now
+				}
+			}
+		}
+		sh.mu.Unlock()
+	}
 	return nil
 }
 
@@ -1891,13 +2384,18 @@ func (s *Store) DynamicAllowlist() []AllowEntry {
 
 // Note logs an event that carries no points.
 func (s *Store) Note(sess *Session, typ, path, detail string) {
-	s.mu.Lock()
+	sh := s.shardForIP(sess.IP)
+	sh.mu.Lock()
 	s.emitLocked(sess, Event{Type: typ, Path: path, Detail: detail})
-	s.mu.Unlock()
+	sh.mu.Unlock()
 }
 
 func (s *Store) showIP(ip string) string {
-	switch s.cfg.EffectiveAnonymizeMode() {
+	cfg := s.curCfg()
+	if cfg == nil {
+		return ip
+	}
+	switch cfg.EffectiveAnonymizeMode() {
 	case "mask":
 		return Anonymize(ip)
 	case "pseudonymize":
@@ -1910,16 +2408,14 @@ func (s *Store) showIP(ip string) string {
 // PseudonymizeIP returns a rotating daily keyed HMAC token (preserving correlation
 // without persisting raw personal IP addresses under Law 91/2025/QH15).
 func (s *Store) PseudonymizeIP(ip string) string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	return s.pseudonymizeIPLocked(ip)
 }
 
 func (s *Store) pseudonymizeIPLocked(ip string) string {
 	day := s.now().UTC().Format("2006-01-02")
 	secret := ""
-	if s.cfg != nil {
-		secret = s.cfg.Secret
+	if cfg := s.curCfg(); cfg != nil {
+		secret = cfg.Secret
 	}
 	mac := hmac.New(sha256.New, []byte(secret))
 	mac.Write([]byte("pseudo|"))
@@ -2032,6 +2528,7 @@ func scrubAuditTokenString(s string) string {
 }
 
 func (s *Store) emitLocked(sess *Session, ev Event) {
+	cfg := s.curCfg()
 	ev.Time = s.now()
 	ev.Session = sess.ID
 	ev.IP = s.showIP(sess.IP)
@@ -2042,19 +2539,27 @@ func (s *Store) emitLocked(sess *Session, ev Event) {
 	if ev.FP == "" {
 		ev.FP = sess.FP
 	}
-	ev.Site = s.cfg.SiteName
+	if cfg != nil {
+		ev.Site = cfg.SiteName
+	}
 	if ev.Type == "level" || ev.Signal == "honeytoken_used" {
 		ev.UA = sess.UA
 	}
+	s.mu.Lock()
 	s.pushLocked(ev)
+	s.mu.Unlock()
 	s.write(ev)
 }
 
 func (s *Store) levelNoDecay(sess *Session) Level {
-	if s.now().Before(sess.DeceiveUntil) || sess.score >= float64(s.cfg.Scoring.DeceiveAt) {
+	deceiveAt, challengeAt := 60, 30
+	if cfg := s.curCfg(); cfg != nil {
+		deceiveAt, challengeAt = cfg.Scoring.DeceiveAt, cfg.Scoring.ChallengeAt
+	}
+	if s.now().Before(sess.DeceiveUntil) || sess.score >= float64(deceiveAt) {
 		return Deceive
 	}
-	if sess.score >= float64(s.cfg.Scoring.ChallengeAt) {
+	if sess.score >= float64(challengeAt) {
 		return Challenge
 	}
 	return Observe
@@ -2106,7 +2611,14 @@ type SessionView struct {
 	Agent         string         `json:"signed_agent,omitempty"`
 }
 
-func (s *Store) viewLocked(sess *Session) SessionView {
+func (s *Store) viewLocked(sess *Session, cfg *config.Config) SessionView {
+	siteName := ""
+	usdMTok, usdAgentHr := 0.0, 0.0
+	if cfg != nil {
+		siteName = cfg.SiteName
+		usdMTok = cfg.Cost.USDPerMTok
+		usdAgentHr = cfg.Cost.USDPerAgentHour
+	}
 	v := SessionView{
 		ID: sess.ID, IP: s.showIP(sess.IP), UA: sess.UA, FirstSeen: sess.FirstSeen, LastSeen: sess.LastSeen,
 		Score: int(math.Round(s.scoreLocked(sess))), Level: s.levelLocked(sess).String(),
@@ -2114,7 +2626,7 @@ func (s *Store) viewLocked(sess *Session) SessionView {
 		Requests: sess.Requests, DecoyRequests: sess.DecoyRequests,
 		DecoyBytes: sess.DecoyBytes, HeldSec: float64(sess.HeldMs) / 1000,
 		LoginTries: sess.LoginTries, LoggedIn: sess.LoggedIn, Escaped: sess.Escaped,
-		Site: s.cfg.SiteName, FP: sess.FP, FPFamily: sess.FPFamily, Pages: sess.Pages, Assets: sess.Assets,
+		Site: siteName, FP: sess.FP, FPFamily: sess.FPFamily, Pages: sess.Pages, Assets: sess.Assets,
 		BotStatus: sess.BotStatus, Agent: sess.Agent,
 	}
 	for k, n := range sess.Signals {
@@ -2128,23 +2640,26 @@ func (s *Store) viewLocked(sess *Session) SessionView {
 	}
 	sort.Strings(v.Tags)
 	v.EstTokens = sess.DecoyBytes / 4
-	v.EstTokenUSD = float64(v.EstTokens) / 1e6 * s.cfg.Cost.USDPerMTok
-	v.EstTimeUSD = v.HeldSec / 3600 * s.cfg.Cost.USDPerAgentHour
+	v.EstTokenUSD = float64(v.EstTokens) / 1e6 * usdMTok
+	v.EstTimeUSD = v.HeldSec / 3600 * usdAgentHr
 	return v
 }
 
-// Sessions lists sessions, most suspicious first.
-func (s *Store) Sessions(limit int) []SessionView {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	out := make([]SessionView, 0, len(s.byID))
-	for _, sess := range s.byID {
-		out = append(out, s.viewLocked(sess))
+func sortSessionViews(out []SessionView) {
+	rank := func(lvl string) int {
+		switch lvl {
+		case "deceive":
+			return 2
+		case "challenge":
+			return 1
+		default:
+			return 0
+		}
 	}
-	rank := map[string]int{"deceive": 2, "challenge": 1, "observe": 0}
 	sort.Slice(out, func(i, j int) bool {
-		if rank[out[i].Level] != rank[out[j].Level] {
-			return rank[out[i].Level] > rank[out[j].Level]
+		ri, rj := rank(out[i].Level), rank(out[j].Level)
+		if ri != rj {
+			return ri > rj
 		}
 		if out[i].Score != out[j].Score {
 			return out[i].Score > out[j].Score
@@ -2154,6 +2669,35 @@ func (s *Store) Sessions(limit int) []SessionView {
 		}
 		return out[i].LastSeen.After(out[j].LastSeen)
 	})
+}
+
+// Sessions lists sessions, most suspicious first, locking one shard at a time (never stalling all traffic).
+func (s *Store) Sessions(limit int) []SessionView {
+	cfg := s.curCfg()
+	var out []SessionView
+	if limit > 0 {
+		out = make([]SessionView, 0, min(limit*4, 512))
+	}
+	for i := 0; i < storeShardCount; i++ {
+		sh := &s.shards[i]
+		sh.mu.Lock()
+		n := len(sh.byKey)
+		if n == 0 {
+			sh.mu.Unlock()
+			continue
+		}
+		local := make([]SessionView, 0, n)
+		for _, sess := range sh.byKey {
+			local = append(local, s.viewLocked(sess, cfg))
+		}
+		sh.mu.Unlock()
+		if limit > 0 && len(local) > limit {
+			sortSessionViews(local)
+			local = local[:limit]
+		}
+		out = append(out, local...)
+	}
+	sortSessionViews(out)
 	if limit > 0 && len(out) > limit {
 		out = out[:limit]
 	}
@@ -2162,9 +2706,13 @@ func (s *Store) Sessions(limit int) []SessionView {
 
 // View returns one session for the dashboard.
 func (s *Store) View(sess *Session) SessionView {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.viewLocked(sess)
+	if sess == nil {
+		return SessionView{}
+	}
+	sh := s.shardForIP(sess.IP)
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
+	return s.viewLocked(sess, s.curCfg())
 }
 
 // Events returns the most recent events, newest first.
@@ -2185,83 +2733,164 @@ func (s *Store) Events(limit int) []Event {
 // Summary is the top-level overview exposed to the console and Prometheus exporter.
 type Summary struct {
 	Totals
-	UptimeSec       float64        `json:"uptime_sec"`
-	Levels          map[string]int `json:"levels"`
-	EstTokens       int64          `json:"est_tokens"`
-	EstTokenUSD     float64        `json:"est_token_usd"`
-	EstTimeUSD      float64        `json:"est_time_usd"`
-	DefenderCPUSec  float64        `json:"defender_cpu_sec"`
-	DefenderUSD     float64        `json:"defender_usd"`
-	TimeAsymmetry   float64        `json:"time_asymmetry"`
-	HeldSec         float64        `json:"held_sec"`
-	TCPHeldSec      float64        `json:"tcp_held_sec"`
-	ActiveSessions  int            `json:"active_sessions"`
-	DroppedEvents   int64          `json:"dropped_events"`
-	Site            string         `json:"site,omitempty"`
-	Profile         string         `json:"profile,omitempty"`
-	Mode            string         `json:"mode,omitempty"`
-	Enforce         string         `json:"enforce,omitempty"`
-	AssumptionsNote string         `json:"assumptions"`
+	UptimeSec       float64         `json:"uptime_sec"`
+	Levels          map[string]int  `json:"levels"`
+	EstTokens       int64           `json:"est_tokens"`
+	EstTokenUSD     float64         `json:"est_token_usd"`
+	EstTimeUSD      float64         `json:"est_time_usd"`
+	DefenderCPUSec  float64         `json:"defender_cpu_sec"`
+	DecoyGenCPUSec  float64         `json:"decoy_gen_cpu_sec"`
+	ProcessCPUSec   float64         `json:"process_cpu_sec"`
+	Goroutines      int             `json:"goroutines"`
+	HeapAllocBytes  uint64          `json:"heap_alloc_bytes"`
+	InspectLatency  LatencyStats    `json:"inspect_latency"`
+	SidecarLatency  LatencyStats    `json:"sidecar_latency"`
+	TimeSeries      []TrafficBucket `json:"time_series"`
+	DefenderUSD     float64         `json:"defender_usd"`
+	TimeAsymmetry   float64         `json:"time_asymmetry"`
+	HeldSec         float64         `json:"held_sec"`
+	TCPHeldSec      float64         `json:"tcp_held_sec"`
+	ActiveSessions  int             `json:"active_sessions"`
+	DroppedEvents   int64           `json:"dropped_events"`
+	Site            string          `json:"site,omitempty"`
+	Profile         string          `json:"profile,omitempty"`
+	Mode            string          `json:"mode,omitempty"`
+	Enforce         string          `json:"enforce,omitempty"`
+	AssumptionsNote string          `json:"assumptions"`
 }
 
-// Summary computes the console headline metrics.
+// Summary computes the console headline metrics using lock-free atomic counters + per-shard scans.
 func (s *Store) Summary() Summary {
+	cfg := s.curCfg()
+	now := s.now()
+	startedNano := s.atomicStartedUnixNano.Load()
+	started := s.totals.Started
+	if startedNano > 0 {
+		started = time.Unix(0, startedNano)
+	}
+	t := Totals{
+		Started:        started,
+		Requests:       s.atomicRequests.Load(),
+		Proxied:        s.atomicProxied.Load(),
+		Challenged:     s.atomicChallenged.Load(),
+		DecoyRequests:  s.atomicDecoyRequests.Load(),
+		DecoyBytes:     s.atomicDecoyBytes.Load(),
+		HeldMs:         s.atomicHeldMs.Load(),
+		GenNs:          s.atomicGenNs.Load(),
+		Sessions:       s.atomicSessions.Load(),
+		Trapped:        s.atomicTrapped.Load(),
+		AIAgents:       s.atomicAIAgents.Load(),
+		HoneytokenUses: s.atomicHoneytokenUses.Load(),
+		Escapes:        s.atomicEscapes.Load(),
+		TCPConns:       s.atomicTCPConns.Load(),
+		TCPHeldMs:      s.atomicTCPHeldMs.Load(),
+		Signals:        map[string]int{},
+	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	t := s.totals
-	t.Signals = map[string]int{}
 	for k, v := range s.totals.Signals {
 		t.Signals[k] = v
 	}
-	sum := Summary{Totals: t, Levels: map[string]int{"observe": 0, "challenge": 0, "deceive": 0}}
-	now := s.now()
-	sum.UptimeSec = now.Sub(t.Started).Seconds()
-	for _, sess := range s.byID {
-		sum.Levels[s.levelLocked(sess).String()]++
-		if now.Sub(sess.LastSeen) < 5*time.Minute {
-			sum.ActiveSessions++
+	s.mu.Unlock()
+
+	var reqSum, proxiedSum, challengedSum, decoySum int64
+	reqSum = s.atomicRequests.Load()
+	proxiedSum = s.atomicProxied.Load()
+	challengedSum = s.atomicChallenged.Load()
+	decoySum = s.atomicDecoyRequests.Load()
+	sum := Summary{Levels: map[string]int{"observe": 0, "challenge": 0, "deceive": 0}}
+	sum.UptimeSec = now.Sub(started).Seconds()
+	for i := 0; i < storeShardCount; i++ {
+		sh := &s.shards[i]
+		reqSum += sh.reqCount.Load()
+		proxiedSum += sh.proxiedCount.Load()
+		challengedSum += sh.challengedCount.Load()
+		decoySum += sh.decoyCount.Load()
+		sh.mu.Lock()
+		for _, sess := range sh.byKey {
+			sum.Levels[s.levelLockedAt(sess, now).String()]++
+			if now.Sub(sess.LastSeen) < 5*time.Minute {
+				sum.ActiveSessions++
+			}
 		}
+		sh.mu.Unlock()
 	}
+	t.Requests = reqSum
+	t.Proxied = proxiedSum
+	t.Challenged = challengedSum
+	t.DecoyRequests = decoySum
+	sum.Totals = t
+
 	sum.HeldSec = float64(t.HeldMs) / 1000
 	sum.TCPHeldSec = float64(t.TCPHeldMs) / 1000
 	sum.EstTokens = t.DecoyBytes / 4
-	sum.EstTokenUSD = float64(sum.EstTokens) / 1e6 * s.cfg.Cost.USDPerMTok
-	sum.EstTimeUSD = (sum.HeldSec + sum.TCPHeldSec) / 3600 * s.cfg.Cost.USDPerAgentHour
-	sum.DefenderCPUSec = float64(t.GenNs) / 1e9
-	sum.DefenderUSD = sum.DefenderCPUSec / 3600 * s.cfg.Cost.USDPerCPUHour
-	if sum.DefenderCPUSec > 0 {
-		sum.TimeAsymmetry = (sum.HeldSec + sum.TCPHeldSec) / sum.DefenderCPUSec
+	if cfg != nil {
+		sum.EstTokenUSD = float64(sum.EstTokens) / 1e6 * cfg.Cost.USDPerMTok
+		sum.EstTimeUSD = (sum.HeldSec + sum.TCPHeldSec) / 3600 * cfg.Cost.USDPerAgentHour
+		sum.Site, sum.Profile = cfg.SiteName, cfg.Profile
+		sum.Mode, sum.Enforce = cfg.Mode, cfg.Scoring.Enforce
+	}
+	sum.DecoyGenCPUSec = float64(t.GenNs) / 1e9
+	inspectNs := s.atomicInspectNs.Load()
+	sum.DefenderCPUSec = float64(t.GenNs+inspectNs) / 1e9
+	sum.ProcessCPUSec = processCPUSeconds()
+	sum.Goroutines, sum.HeapAllocBytes = readRuntimeHealth()
+	if s.InspectLatency != nil {
+		sum.InspectLatency = s.InspectLatency.WindowSnapshot(now)
+	}
+	if s.SidecarLatency != nil {
+		sum.SidecarLatency = s.SidecarLatency.WindowSnapshot(now)
+	}
+	sum.TimeSeries = s.series.Snapshot(now, 20)
+	if cfg != nil {
+		sum.DefenderUSD = sum.DefenderCPUSec / 3600 * cfg.Cost.USDPerCPUHour
+	}
+	totalHeld := sum.HeldSec + sum.TCPHeldSec
+	if totalHeld > 0 && sum.DefenderCPUSec > 0 {
+		denom := sum.DefenderCPUSec
+		if denom < 0.001 {
+			denom = 0.001
+		}
+		sum.TimeAsymmetry = totalHeld / denom
 	}
 	sum.DroppedEvents = s.dropped.Load()
-	sum.Site, sum.Profile = s.cfg.SiteName, s.cfg.Profile
-	sum.Mode, sum.Enforce = s.cfg.Mode, s.cfg.Scoring.Enforce
 	sum.AssumptionsNote = "Token and time costs are estimates from configured unit prices, not the attacker's real bill."
 	return sum
 }
 
 // GC drops expired sessions, IP aggregates, trap caches, stale behavior/actors, dynamic allowlists, and aged rotated logs.
 func (s *Store) GC() int {
-	s.mu.Lock()
 	now := s.now()
 	n := 0
-	for _, sess := range s.byKey {
-		idle := now.Sub(sess.LastSeen)
-		clean := idle > 30*time.Minute && len(sess.Signals) == 0 && len(sess.Tags) == 0
-		if (clean || idle > 24*time.Hour) && now.After(sess.DeceiveUntil) {
-			s.removeSessionLocked(sess)
-			n++
+	for i := 0; i < storeShardCount; i++ {
+		sh := &s.shards[i]
+		sh.mu.Lock()
+		for _, sess := range sh.byKey {
+			idle := now.Sub(sess.LastSeen)
+			clean := idle > 30*time.Minute && len(sess.Signals) == 0 && len(sess.Tags) == 0
+			if (clean || idle > 24*time.Hour) && now.After(sess.DeceiveUntil) {
+				s.removeSessionLocked(sh, sess)
+				n++
+			}
 		}
-	}
-	for ip, until := range s.ipTrapped {
-		if now.After(until) {
-			delete(s.ipTrapped, ip)
+		for ip, until := range sh.ipTrapped {
+			if now.After(until) {
+				delete(sh.ipTrapped, ip)
+			}
 		}
-	}
-	for ip, until := range s.ipTrappedHard {
-		if now.After(until) {
-			delete(s.ipTrappedHard, ip)
+		for ip, until := range sh.ipTrappedHard {
+			if now.After(until) {
+				delete(sh.ipTrappedHard, ip)
+			}
 		}
+		sh.pruneEnterpriseLocked(now)
+		for ip, agg := range sh.ipAggs {
+			if now.Sub(agg.lastSeen) > 24*time.Hour {
+				delete(sh.ipAggs, ip)
+			}
+		}
+		sh.mu.Unlock()
 	}
+
 	s.fastMu.Lock()
 	for ip, until := range s.fastTrapped {
 		if !now.Before(until) {
@@ -2269,25 +2898,23 @@ func (s *Store) GC() int {
 		}
 	}
 	s.fastMu.Unlock()
+
+	s.mu.Lock()
 	for k, w := range s.ipUAs {
 		if now.Sub(w.start) > uaWindowDur {
 			delete(s.ipUAs, k)
 		}
 	}
 	s.pruneEnterpriseStateLocked(now)
-	for ip, agg := range s.ipAggs {
-		if now.Sub(agg.lastSeen) > 24*time.Hour {
-			delete(s.ipAggs, ip)
-		}
-	}
 	for k, e := range s.dynAllow {
 		if now.After(e.Until) {
 			delete(s.dynAllow, k)
 		}
 	}
-	rep := s.rep
+	s.hasDynAllow.Store(len(s.dynAllow) > 0)
 	s.mu.Unlock()
-	if rep != nil {
+
+	if rep := s.getRep(); rep != nil {
 		rep.Prune(now)
 	}
 	s.PruneOldLogs()

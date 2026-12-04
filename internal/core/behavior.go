@@ -83,9 +83,7 @@ func (r *Reputation) Prune(now time.Time) {
 
 // ShareReputation connects the store to a reputation shared with other sites.
 func (s *Store) ShareReputation(r *Reputation) {
-	s.mu.Lock()
-	s.rep = r
-	s.mu.Unlock()
+	s.repPtr.Store(r)
 }
 
 // SetConfig replaces the configuration (hot reload). Sessions are kept.
@@ -95,8 +93,12 @@ func (s *Store) SetConfig(c *config.Config) {
 	s.cfg = c
 	s.cfgAtomic.Store(c)
 	maxIPs := s.maxIPsLocked()
+	maxSess := s.maxSessionsLocked()
+	maxSessIP := s.maxSessionsPerIPLocked()
 	s.mu.Unlock()
 	s.maxIPs.Store(int64(maxIPs))
+	s.maxSess.Store(int64(maxSess))
+	s.maxSessIP.Store(int64(maxSessIP))
 	s.logMax.Store(int64(c.LogMaxMB) << 20)
 }
 
@@ -124,7 +126,7 @@ func (s *Store) AssetsFast(sess *Session) int {
 	return int(sess.assetsAtomic.Load())
 }
 
-// FPFamily returns sess.FPFamily safely via atomic snapshot (falling back to Store.mu if unset).
+// FPFamily returns sess.FPFamily safely via atomic snapshot (falling back to shard.mu if unset).
 func (s *Store) FPFamily(sess *Session) string {
 	if sess == nil {
 		return ""
@@ -132,9 +134,9 @@ func (s *Store) FPFamily(sess *Session) string {
 	if snap := sess.fpSnap.Load(); snap != nil {
 		return snap[1]
 	}
-	s.mu.Lock()
-	s.muAcqs.Add(1)
-	defer s.mu.Unlock()
+	sh := s.shardForIP(sess.IP)
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
 	return sess.FPFamily
 }
 
@@ -146,9 +148,9 @@ func (s *Store) SetFingerprint(sess *Session, fp, family string) bool {
 	if snap := sess.fpSnap.Load(); snap != nil && snap[0] == fp && snap[1] == family {
 		return false
 	}
-	s.mu.Lock()
-	s.muAcqs.Add(1)
-	defer s.mu.Unlock()
+	sh := s.shardForIP(sess.IP)
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
 	if sess.FP == fp && sess.FPFamily == family {
 		sess.fpSnap.Store(&[2]string{fp, family})
 		return false
@@ -160,9 +162,9 @@ func (s *Store) SetFingerprint(sess *Session, fp, family string) bool {
 
 // Behavior counts one real page or one asset and returns the totals.
 func (s *Store) Behavior(sess *Session, page, asset bool) (pages, assets int) {
-	s.mu.Lock()
-	s.muAcqs.Add(1)
-	defer s.mu.Unlock()
+	sh := s.shardForIP(sess.IP)
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
 	if page {
 		sess.Pages++
 	}
@@ -175,8 +177,9 @@ func (s *Store) Behavior(sess *Session, page, asset bool) (pages, assets int) {
 
 // SensorReport marks that the browser sensor reported back.
 func (s *Store) SensorReport(sess *Session) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	sh := s.shardForIP(sess.IP)
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
 	if sess.SensorOK {
 		return false
 	}
@@ -186,23 +189,26 @@ func (s *Store) SensorReport(sess *Session) bool {
 
 // SetBotStatus records the good bot verification result.
 func (s *Store) SetBotStatus(sess *Session, status string) {
-	s.mu.Lock()
+	sh := s.shardForIP(sess.IP)
+	sh.mu.Lock()
 	sess.BotStatus = status
-	s.mu.Unlock()
+	sh.mu.Unlock()
 }
 
 // BotStatus returns the good bot verification result.
 func (s *Store) BotStatus(sess *Session) string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	sh := s.shardForIP(sess.IP)
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
 	return sess.BotStatus
 }
 
 // SetAgent records a verified signed agent.
 func (s *Store) SetAgent(sess *Session, agent string) {
-	s.mu.Lock()
+	sh := s.shardForIP(sess.IP)
+	sh.mu.Lock()
 	sess.Agent = agent
-	s.mu.Unlock()
+	sh.mu.Unlock()
 }
 
 // uaWindowDur matches docs and balances rapid scanner rotation against office NATs.
@@ -219,16 +225,22 @@ func (s *Store) UASeen(sess *Session, ip, ua string) (n int, fp string) {
 	if sess == nil || sess.uaCountedAtomic.Load() {
 		return 0, ""
 	}
-	s.mu.Lock()
-	s.muAcqs.Add(1)
-	defer s.mu.Unlock()
+	sh := s.shardForIP(sess.IP)
+	sh.mu.Lock()
 	if sess.uaCounted {
 		sess.uaCountedAtomic.Store(true)
-		return 0, sess.FP
+		fp = sess.FP
+		sh.mu.Unlock()
+		return 0, fp
 	}
 	sess.uaCounted = true
 	sess.uaCountedAtomic.Store(true)
 	fp = sess.FP
+	sh.mu.Unlock()
+
+	s.mu.Lock()
+	s.muAcqs.Add(1)
+	defer s.mu.Unlock()
 	key := ip + "|" + fp
 	now := s.now()
 	maxIPs := s.maxIPsLocked()
@@ -272,15 +284,17 @@ func (s *Store) UASeen(sess *Session, ip, ua string) (n int, fp string) {
 
 // Fingerprint returns the session's TLS fingerprint.
 func (s *Store) Fingerprint(sess *Session) string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	sh := s.shardForIP(sess.IP)
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
 	return sess.FP
 }
 
 // DecoyCount is the number of decoy answers the session has received.
 func (s *Store) DecoyCount(sess *Session) int64 {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	sh := s.shardForIP(sess.IP)
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
 	return sess.DecoyRequests
 }
 
@@ -290,7 +304,8 @@ func (s *Store) EngagementStats(sess *Session) (trappedAt time.Time, decoyReqs i
 	if sess == nil {
 		return time.Time{}, 0, 0
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	sh := s.shardForIP(sess.IP)
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
 	return sess.TrappedAt, sess.DecoyRequests, sess.DecoyBytes
 }

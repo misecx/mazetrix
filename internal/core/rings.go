@@ -39,14 +39,16 @@ func (s *Store) MarkIP(ip string, until time.Time) {
 	if ip == "" || !until.After(s.now()) {
 		return
 	}
-	s.mu.Lock()
+	sh := s.shardForIP(ip)
+	sh.mu.Lock()
+	sh.ensureInitLocked()
 	if !s.isSharedIPLocked(ip) {
-		s.markIPLocked(ip, until)
-		for _, sess := range s.byIP[ip] {
+		s.markIPLocked(sh, ip, until)
+		for _, sess := range sh.byIP[ip] {
 			sess.FromHubRing23 = true
 		}
 	}
-	s.mu.Unlock()
+	sh.mu.Unlock()
 }
 
 // UnmarkIP removes an IP from local and shared reputation (bidirectional Hub release sync).
@@ -54,44 +56,53 @@ func (s *Store) UnmarkIP(ip string) {
 	if ip == "" {
 		return
 	}
-	s.mu.Lock()
-	delete(s.ipTrapped, ip)
-	delete(s.ipTrappedHard, ip)
+	ss := s.getStateSync()
+
+	sh := s.shardForIP(ip)
+	sh.mu.Lock()
+	delete(sh.ipTrapped, ip)
+	delete(sh.ipTrappedHard, ip)
 	s.clearFastTrapped(ip)
-	if agg := s.ipAggs[ip]; agg != nil {
+	if agg := sh.ipAggs[ip]; agg != nil {
 		agg.penalty = 0
 		agg.penaltyUntil = time.Time{}
 	}
-	if s.rep != nil {
-		s.rep.Unmark(ip)
+	if rep := s.getRep(); rep != nil {
+		rep.Unmark(ip)
 	}
-	if s.stateSync != nil {
-		s.stateSync.UnmarkIP(ip)
+	if ss != nil {
+		ss.UnmarkIP(ip)
 	}
-	for _, sess := range s.byIP[ip] {
+	challengeAt := 30
+	if cfg := s.curCfg(); cfg != nil {
+		challengeAt = cfg.Scoring.ChallengeAt
+	}
+	for _, sess := range sh.byIP[ip] {
 		sess.DeceiveUntil = time.Time{}
 		sess.HasHardSignal = false
 		sess.FromHubRing23 = false
-		if s.cfg != nil && sess.score >= float64(s.cfg.Scoring.ChallengeAt) {
+		if sess.score >= float64(challengeAt) {
 			sess.score = 0
 		}
 	}
-	s.mu.Unlock()
+	sh.mu.Unlock()
 }
 
 // TrappedIPs lists the addresses in the virtual world (merging local + shared reputation).
 func (s *Store) TrappedIPs() map[string]time.Time {
 	now := s.now()
 	out := map[string]time.Time{}
-	s.mu.Lock()
-	for ip, until := range s.ipTrapped {
-		if until.After(now) {
-			out[ip] = until
+	for i := range s.shards {
+		sh := &s.shards[i]
+		sh.mu.Lock()
+		for ip, until := range sh.ipTrapped {
+			if until.After(now) {
+				out[ip] = until
+			}
 		}
+		sh.mu.Unlock()
 	}
-	rep := s.rep
-	s.mu.Unlock()
-	if rep != nil {
+	if rep := s.getRep(); rep != nil {
 		for ip, until := range rep.All(now) {
 			if cur, ok := out[ip]; !ok || until.After(cur) {
 				out[ip] = until

@@ -42,7 +42,18 @@ func NewMetricsHandler(mc MetricsConfig) http.Handler {
 			siemFailedTotal  int64
 			siemSpoolBytes   int64
 			storageDiskBytes int64
-			quietModeActive  = 0
+			quietModeActive   = 0
+			inspectP50Ms      float64
+			inspectP95Ms      float64
+			inspectP99Ms      float64
+			inspectMaxMs      float64
+			sidecarP50Ms      float64
+			sidecarP95Ms      float64
+			sidecarP99Ms      float64
+			sidecarMaxMs      float64
+			processCPUSeconds float64
+			goroutines        int
+			heapAllocBytes    uint64
 		)
 		if mc.Store != nil {
 			sum := mc.Store.Summary()
@@ -52,6 +63,17 @@ func NewMetricsHandler(mc MetricsConfig) http.Handler {
 			honeytokenUses = sum.HoneytokenUses
 			heldSecondsTotal = sum.HeldSec + sum.TCPHeldSec
 			droppedEvents = sum.DroppedEvents
+			inspectP50Ms = sum.InspectLatency.P50Ms
+			inspectP95Ms = sum.InspectLatency.P95Ms
+			inspectP99Ms = sum.InspectLatency.P99Ms
+			inspectMaxMs = sum.InspectLatency.MaxMs
+			sidecarP50Ms = sum.SidecarLatency.P50Ms
+			sidecarP95Ms = sum.SidecarLatency.P95Ms
+			sidecarP99Ms = sum.SidecarLatency.P99Ms
+			sidecarMaxMs = sum.SidecarLatency.MaxMs
+			processCPUSeconds = sum.ProcessCPUSec
+			goroutines = sum.Goroutines
+			heapAllocBytes = sum.HeapAllocBytes
 		}
 		var siemMgr *siem.Manager
 		if mc.Node != nil {
@@ -88,6 +110,17 @@ func NewMetricsHandler(mc MetricsConfig) http.Handler {
 		writeMetric(&b, "mazetrix_siem_spool_bytes", "gauge", "Current queued bytes in SIEM sink spools.", fmt.Sprintf("%d", siemSpoolBytes))
 		writeMetric(&b, "mazetrix_storage_disk_bytes", "gauge", "Current disk bytes used across local SIEM logs.", fmt.Sprintf("%d", storageDiskBytes))
 		writeMetric(&b, "mazetrix_quiet_mode_active", "gauge", "Whether Quiet Shield kill-switch is active.", fmt.Sprintf("%d", quietModeActive))
+		writeMetric(&b, "mazetrix_inspect_duration_p50_ms", "gauge", "Rolling 60s p50 request inspection latency in milliseconds.", fmt.Sprintf("%.3f", inspectP50Ms))
+		writeMetric(&b, "mazetrix_inspect_duration_p95_ms", "gauge", "Rolling 60s p95 request inspection latency in milliseconds.", fmt.Sprintf("%.3f", inspectP95Ms))
+		writeMetric(&b, "mazetrix_inspect_duration_p99_ms", "gauge", "Rolling 60s p99 request inspection latency in milliseconds.", fmt.Sprintf("%.3f", inspectP99Ms))
+		writeMetric(&b, "mazetrix_inspect_duration_max_ms", "gauge", "Rolling 60s max request inspection latency in milliseconds.", fmt.Sprintf("%.3f", inspectMaxMs))
+		writeMetric(&b, "mazetrix_sidecar_duration_p50_ms", "gauge", "Rolling 60s p50 sidecar handler latency in milliseconds.", fmt.Sprintf("%.3f", sidecarP50Ms))
+		writeMetric(&b, "mazetrix_sidecar_duration_p95_ms", "gauge", "Rolling 60s p95 sidecar handler latency in milliseconds.", fmt.Sprintf("%.3f", sidecarP95Ms))
+		writeMetric(&b, "mazetrix_sidecar_duration_p99_ms", "gauge", "Rolling 60s p99 sidecar handler latency in milliseconds.", fmt.Sprintf("%.3f", sidecarP99Ms))
+		writeMetric(&b, "mazetrix_sidecar_duration_max_ms", "gauge", "Rolling 60s max sidecar handler latency in milliseconds.", fmt.Sprintf("%.3f", sidecarMaxMs))
+		writeMetric(&b, "mazetrix_process_cpu_seconds_total", "counter", "Total user+system CPU seconds consumed by the Mazetrix process.", fmt.Sprintf("%.3f", processCPUSeconds))
+		writeMetric(&b, "mazetrix_go_goroutines", "gauge", "Current number of active goroutines.", fmt.Sprintf("%d", goroutines))
+		writeMetric(&b, "mazetrix_memory_heap_alloc_bytes", "gauge", "Current live heap object bytes.", fmt.Sprintf("%d", heapAllocBytes))
 
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")

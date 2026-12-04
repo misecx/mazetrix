@@ -111,7 +111,10 @@ namespace Mazetrix.IIS
 
         private static HttpClient CreateClient()
         {
-            ServicePointManager.DefaultConnectionLimit = 128;
+            if (ServicePointManager.DefaultConnectionLimit < 512)
+                ServicePointManager.DefaultConnectionLimit = 512;
+            ServicePointManager.UseNagleAlgorithm = false;
+            ServicePointManager.Expect100Continue = false;
             var handler = new HttpClientHandler
             {
                 AllowAutoRedirect = false,
