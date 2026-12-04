@@ -1,7 +1,7 @@
 <div align="center">
   <p><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/mazetrix-logo-dark.svg" /><source media="(prefers-color-scheme: light)" srcset="./assets/mazetrix-logo-light.svg" /><img alt="Mazetrix Logo" src="./assets/mazetrix-logo-light.svg" width="320" height="64" /></picture></p>
   <p>Self-hosted, zero-dependency Go anti-AI scraper, HTTP/SSH tarpit, active cyber deception proxy, RFC 9421 Web Bot Auth, and prompt-injection defense (<code>0.06–0.17 ms</code> sidecar p50, sub-10 ms Fail-Open, 11 MB static binary for Linux, macOS, Windows/IIS, and Docker).</p>
-  <p><a href="https://mazetrix.pages.dev">Website</a> | <a href="#quickstart-and-full-lifecycle">Quickstart</a> | <a href="./docs/OPERATIONS-GUIDE.md">Operations Guide (All OS)</a> | <a href="./docs/WINDOWS-IIS.md">Windows IIS</a> | <a href="#author-and-voluntary-support">Sponsor</a></p>
+  <p><a href="https://mazetrix.pages.dev">Website</a> | <a href="#quickstart-and-full-lifecycle">Quickstart</a> | <a href="#walkthrough-demo">Demo</a> | <a href="./docs/OPERATIONS-GUIDE.md">Operations Guide (All OS)</a> | <a href="./docs/WINDOWS-IIS.md">Windows IIS</a> | <a href="#author-and-voluntary-support">Sponsor</a></p>
   <p><a href="./docs/i18n/README.ar.md">Arabic (العربية)</a> &middot; <a href="./docs/i18n/README.zh-CN.md">Chinese (简体中文)</a> &middot; <a href="./docs/i18n/README.de.md">Deutsch</a> &middot; <strong>English</strong> &middot; <a href="./docs/i18n/README.es.md">Español</a> &middot; <a href="./docs/i18n/README.fr.md">Français</a> &middot; <a href="./docs/i18n/README.ja.md">Japanese (日本語)</a> &middot; <a href="./docs/i18n/README.ko.md">Korean (한국어)</a> &middot; <a href="./docs/i18n/README.pt-BR.md">Português</a> &middot; <a href="./docs/i18n/README.ru.md">Russian (Русский)</a> &middot; <a href="./docs/i18n/README.vi.md">Tiếng Việt</a></p>
 </div>
 
@@ -12,7 +12,6 @@ AI scrapers and autonomous pentest frameworks (`Artex`, `Strix`, `PentAGI`, `Sha
 Mazetrix routes verified search engines and real visitors straight to your origin in `0.06–0.17 ms` median Sidecar latency (`0.025 ms` in-process `Inspect`; measured on Apple M3 Max 14-core, `profile=balanced`, `enforce=full`), providing self-hosted anti-bot protection, LLM crawler tarpits, WAF-compatible decoys, and autonomous prompt-injection defense across Linux, macOS, Windows/IIS, and Docker without sacrificing SEO.
 
 <div align="center">
-  <p><img alt="Mazetrix Active Deception 15s Demo" src="./assets/mazetrix-demo.gif" width="920" /></p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./assets/screenshots/console-overview-dark.png" />
     <source media="(prefers-color-scheme: light)" srcset="./assets/screenshots/console-overview-light.png" />
@@ -120,6 +119,19 @@ See [Windows Server &amp; IIS 10+ Guide](./docs/WINDOWS-IIS.md) for ARR setup, A
 | 3. JA4 + Agentic Signatures + 8 CMS Stacks | Autonomous pentest agents (`Artex`, `Strix`, `PentAGI`) & scanner noise | Detects `JA4`-to-User-Agent mismatches, OAST callbacks, IMDS SSRF, JWT `alg:none`, GraphQL alias abuse, and ships 8 built-in profiles (`generic`, `wordpress`, `joomla`, `drupal`, `ghost`, `strapi`, `laravel`, `nextjs-spa`). |
 | 4. Adaptive Web-Worker PoW & Polymorphic Honeycreds | Credential scanners probing `/.env`, `/.git/config`, `/backup.sql` | Real browsers never see an interstitial; flagged clients solve an inline SHA-256 PoW inside a Web Worker; `.env` probes receive per-secret HMAC-derived honeycreds that fire high-confidence alerts if replayed. |
 | 5. SSH Slow-Banner Tarpit & Exhaustion Telemetry | Port-22 brute force and spray bots | Endless slow-banner SSH listener (`internal/tcpdecoy`) plus live attacker-hours and LLM-token burn counters in `:9090`. |
+
+---
+
+## Walkthrough Demo
+
+Step-by-step live capture: `0.06–0.17 ms` Sidecar pass-through &rarr; `curl /.env` issuing format-valid AES-128 / CRC32 honeycreds &rarr; Markov labyrinth tarpit &rarr; `:9090` Command Console forensics.
+
+<details>
+<summary><strong>Watch 27s Walkthrough Demo (calm pace &mdash; click to expand)</strong></summary>
+
+<p align="center"><img alt="Mazetrix Active Deception Walkthrough Demo" src="./assets/mazetrix-demo.gif" width="880" /></p>
+
+</details>
 
 ---
 

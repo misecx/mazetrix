@@ -13,7 +13,6 @@
 
 يمرر Mazetrix محركات البحث الموثقة والزوار الحقيقيين إلى الخادم الأصلي خلال `0.06-0.17 ms p50`، بينما يوجه الزاحفات غير المصرح لها ووكلاء الاختراق الآليين إلى متاهة نصوص Markov لا نهائية ومصائد بطيئة ومفاتيح وهمية متعددة الأشكال لاستنزاف وقت المهاجم وميزانية الـ Token لديه.
 
-<p align="center"><img alt="Mazetrix Active Deception 15s Demo" src="../../assets/mazetrix-demo.gif" width="900" /></p>
 
 ## التشغيل السريع في 30 ثانية
 
@@ -54,6 +53,17 @@ mazetrix selftest -tells
 | 3. بصمة JA4 + كشف Artex/Strix/PentAGI + 8 ملفات CMS | وكلاء الاختبار المؤتمتة وضجيج الماسحات | كشف تعارض `JA4` واستدعاءات OAST مع دعم `wordpress` و `joomla` و `drupal` و `ghost` و `strapi` و `laravel` و `nextjs-spa` و `generic`. |
 | 4. تحدي Web-Worker PoW والمفاتيح الوهمية | فحص ملفات `/.env` و `/.git/config` | المتصفحات الحقيقية تمر دون انتظار؛ المفاتيح الوهمية المشتقة من HMAC تنطلق فور إعادة استخدامها. |
 | 5. مصيدة SSH البطيئة ومقاييس الاستنزاف | هجمات التخمين على المنفذ 22 | خدمة SSH بطيئة مدمجة مع عداد ساعات الاستنزاف في Console `:9090`. |
+
+## عرض توضيحي (Walkthrough Demo)
+
+تدفق عملي خطوة بخطوة: مرور مباشر خلال `0.06–0.17 ms p50` &larr; فحص `/.env` وإصدار مفاتيح وهمية صالحة AES-128 / CRC32 &larr; متاهة Markov &larr; تحليلات لوحة التحكم `:9090`.
+
+<details>
+<summary><strong>مشاهدة العرض التوضيحي البطيء 27 ثانية (اضغط للفتح)</strong></summary>
+
+<p align="center"><img alt="Mazetrix Active Deception Walkthrough Demo" src="../../assets/mazetrix-demo.gif" width="880" /></p>
+
+</details>
 
 ## أنماط التشغيل
 

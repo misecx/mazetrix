@@ -13,7 +13,6 @@ Mazetrix는 검증된 검색 엔진과 정상 사용자를 `0.06-0.17 ms p50` �
 
 
 <div align="center">
-  <p><img alt="Mazetrix Active Deception 15s Demo" src="../../assets/mazetrix-demo.gif" width="900" /></p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/console-overview-dark.png" />
     <source media="(prefers-color-scheme: light)" srcset="../../assets/screenshots/console-overview-light.png" />
@@ -77,6 +76,19 @@ mazetrix selftest -tells
 | 3. JA4 + 에이전트 탐지 + 8종 CMS 프리셋 | `Artex`, `Strix`, `PentAGI` & 스캐너 | `JA4` 불일치, OAST, IMDS SSRF를 탐지하며 `wordpress`, `joomla`, `drupal`, `ghost`, `strapi`, `laravel`, `nextjs-spa`, `generic`을 지원합니다. |
 | 4. 적응형 Web-Worker PoW & 허니크레드 | `/.env`, `/.git/config`, `/backup.sql` 스캔 | 정상 브라우저는 대기 화면이 없으며, HMAC 파생 가짜 키 재사용 시 즉시 경보를 발생시킵니다. |
 | 5. SSH 슬로우 배너 Tarpit | 22번 포트 무차별 대입 공격 | SSH 스캐너 연결을 지연시키고 소모된 시간과 토큰 추정치를 `:9090`에 표시합니다. |
+
+## 워크스루 데모
+
+4단계 실전 흐름: `0.06-0.17 ms p50` 정상 통과 &rarr; `curl /.env` AES-128 / CRC32 형식 호환 미끼 키 발급 &rarr; Markov 미궁 타르핏 &rarr; `:9090` 콘솔 포렌식.
+
+<details>
+<summary><strong>27초 데모 보기 (읽기 편한 느린 속도 &mdash; 클릭하여 펼치기)</strong></summary>
+
+<p align="center"><img alt="Mazetrix Active Deception Walkthrough Demo" src="../../assets/mazetrix-demo.gif" width="880" /></p>
+
+</details>
+
+---
 
 ## 배포 모드
 

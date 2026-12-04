@@ -13,7 +13,6 @@ Mazetrix cho người dùng thật và bot tìm kiếm hợp lệ đi thẳng t�
 
 
 <div align="center">
-  <p><img alt="Mazetrix Active Deception 15s Demo" src="../../assets/mazetrix-demo.gif" width="900" /></p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/console-overview-dark.png" />
     <source media="(prefers-color-scheme: light)" srcset="../../assets/screenshots/console-overview-light.png" />
@@ -84,6 +83,19 @@ Xem trọn bộ hướng dẫn vòng đời: [Tài liệu Vận hành (Cài đ�
 | 3. JA4 + Nhận diện Artex/Strix/PentAGI + 8 hồ sơ CMS | Tác nhân pentest tự hành và quét lỗ hổng diện rộng | Phát hiện lệch pha TLS `JA4` với `User-Agent`, phát hiện callback OAST, IMDS SSRF, JWT `alg:none`, GraphQL alias và tích hợp 8 hồ sơ ngăn xếp (`generic`, `wordpress`, `joomla`, `drupal`, `ghost`, `strapi`, `laravel`, `nextjs-spa`). |
 | 4. PoW trên Web Worker & Bí mật giả đa hình | Công cụ rà quét `/.env`, `/.git/config`, `/backup.sql` | Trình duyệt thật đi qua trực tiếp; phiên nghi vấn giải SHA-256 trong Web Worker; khóa giả sinh từ HMAC theo từng khóa bí mật sẽ báo động nếu bị đem đi gọi API. |
 | 5. SSH Slow-Banner Tarpit & Thước đo tiêu hao | Rà quét SSH cổng 22 | Giữ kết nối SSH bằng banner nhỏ giọt trên `internal/tcpdecoy` và thống kê số giờ giam giữ cùng lượng token tiêu hao trên Console `:9090`. |
+
+---
+
+## Video Demo Minh họa Từng bước
+
+Luồng hoạt động thực tế: cho người dùng thật đi qua trong `0.06-0.17 ms p50` &rarr; `curl /.env` trả chứng thực giả chuẩn AES-128 / CRC32 &rarr; mê cung Markov &rarr; giám sát trên Console `:9090`.
+
+<details>
+<summary><strong>Xem video demo 27 giây (nhịp chậm dễ đọc &mdash; bấm để mở)</strong></summary>
+
+<p align="center"><img alt="Mazetrix Active Deception Walkthrough Demo" src="../../assets/mazetrix-demo.gif" width="880" /></p>
+
+</details>
 
 ---
 

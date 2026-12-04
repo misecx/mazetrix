@@ -13,7 +13,6 @@ Mazetrix 让验证通过的搜索引擎与真实访客在 `0.06-0.17 ms p50` 内
 
 
 <div align="center">
-  <p><img alt="Mazetrix Active Deception 15s Demo" src="../../assets/mazetrix-demo.gif" width="900" /></p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/console-overview-dark.png" />
     <source media="(prefers-color-scheme: light)" srcset="../../assets/screenshots/console-overview-light.png" />
@@ -77,6 +76,19 @@ mazetrix selftest -tells
 | 3. JA4 指纹 + Artex/Strix/PentAGI 识别 + 8 种 CMS 模板 | 自动化渗透代理与扫描器噪音 | 检测 `JA4` 与 UA 不一致、OAST 外带、IMDS SSRF，并内置 `wordpress`、`joomla`、`drupal`、`ghost`、`strapi`、`laravel`、`nextjs-spa`、`generic`。 |
 | 4. 自适应 Web-Worker PoW 与多态蜜罐凭据 | 探测 `/.env`、`/.git/config`、`/backup.sql` 的扫描器 | 真实浏览器零等待；高风险会话需在 Web Worker 中计算 SHA-256；伪造凭据基于 `MAZETRIX_SECRET` 动态派生并在回放时精确告警。 |
 | 5. SSH 慢速横幅 Tarpit 与消耗统计 | 22 端口暴力破解与扫描器 | 内置持久 SSH 拖延监听器，并在 `:9090` 控制台统计拦截耗时与消耗的 AI Token 规模。 |
+
+## 交互演示（Walkthrough Demo）
+
+四步实战流程：`0.06-0.17 ms p50` 合法放行 &rarr; `curl /.env` 签发合规格式的 AES-128 / CRC32 诱饵密钥 &rarr; Markov 文本迷宫 &rarr; `:9090` 控制台实时取证。
+
+<details>
+<summary><strong>观看 27 秒完整演示（舒缓节奏，点击展开）</strong></summary>
+
+<p align="center"><img alt="Mazetrix Active Deception Walkthrough Demo" src="../../assets/mazetrix-demo.gif" width="880" /></p>
+
+</details>
+
+---
 
 ## 部署模式与 Kerckhoffs 安全原则
 

@@ -13,7 +13,6 @@ O Mazetrix encaminha visitantes reais e buscadores verificados em `0,06-0,17 ms 
 
 
 <div align="center">
-  <p><img alt="Mazetrix Active Deception 15s Demo" src="../../assets/mazetrix-demo.gif" width="900" /></p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/console-overview-dark.png" />
     <source media="(prefers-color-scheme: light)" srcset="../../assets/screenshots/console-overview-light.png" />
@@ -77,6 +76,19 @@ Guias completos: [Guia de Operações](../OPERATIONS-GUIDE.md) e [Guia Windows S
 | 3. JA4 + Assinaturas Agênticas + 8 CMS | `Artex`, `Strix`, `PentAGI` | Detecta divergência `JA4`/UA, OAST, IMDS SSRF e inclui `wordpress`, `joomla`, `drupal`, `ghost`, `strapi`, `laravel`, `nextjs-spa` e `generic`. |
 | 4. Web-Worker PoW e Honeycreds | Varreduras em `/.env`, `/.git/config`, `/backup.sql` | Navegadores reais nunca esperam; tokens derivados via HMAC disparam alerta ao serem reutilizados. |
 | 5. SSH Slow-Banner Tarpit | Força bruta na porta 22 | Mantém conexões SSH presas e contabiliza horas retidas no console `:9090`. |
+
+## Demonstração guiada
+
+Fluxo passo a passo: passagem em `0,06–0,17 ms p50` &rarr; `curl /.env` emitindo honeycreds AES-128 / CRC32 válidos em formato &rarr; labirinto Markov &rarr; console forense `:9090`.
+
+<details>
+<summary><strong>Assistir à demo de 27 s (ritmo calmo &mdash; clique para expandir)</strong></summary>
+
+<p align="center"><img alt="Mazetrix Active Deception Walkthrough Demo" src="../../assets/mazetrix-demo.gif" width="880" /></p>
+
+</details>
+
+---
 
 ## Modos de implantação
 

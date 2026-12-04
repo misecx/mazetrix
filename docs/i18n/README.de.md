@@ -13,7 +13,6 @@ Mazetrix leitet verifizierte Suchmaschinen-Crawler und reguläre Nutzer in `0,06
 
 
 <div align="center">
-  <p><img alt="Mazetrix Active Deception 15s Demo" src="../../assets/mazetrix-demo.gif" width="900" /></p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/console-overview-dark.png" />
     <source media="(prefers-color-scheme: light)" srcset="../../assets/screenshots/console-overview-light.png" />
@@ -77,6 +76,19 @@ Vollständige Anleitungen: [End-to-End Operations Guide](../OPERATIONS-GUIDE.md)
 | 3. JA4 + Agent-Signaturen + 8 CMS-Profile | `Artex`, `Strix`, `PentAGI` & Scanner | Erkennt `JA4`-Abweichungen, OAST-Callbacks, IMDS-SSRF und enthält `wordpress`, `joomla`, `drupal`, `ghost`, `strapi`, `laravel`, `nextjs-spa` und `generic`. |
 | 4. Adaptiver Web-Worker-PoW & Honeycreds | Scans auf `/.env`, `/.git/config`, `/backup.sql` | Normale Browser warten nie; verdächtige Clients lösen SHA-256 im Web Worker; HMAC-basierte Honeycreds schlagen bei Wiederverwendung Alarm. |
 | 5. SSH-Slow-Banner-Tarpit | Brute-Force auf Port 22 | Verlangsamt SSH-Scanner auf dem Socket-Layer und zählt gebundene Angreiferstunden in `:9090`. |
+
+## Walkthrough-Demo
+
+Schritt-für-Schritt-Ablauf: `0,06–0,17 ms p50` Pass-Through &rarr; `curl /.env` mit formatgültigen AES-128 / CRC32 Honeycreds &rarr; Markov-Labyrinth &rarr; `:9090` Command Console.
+
+<details>
+<summary><strong>27-Sekunden-Demo ansehen (ruhiges Lesetempo &mdash; zum Aufklappen klicken)</strong></summary>
+
+<p align="center"><img alt="Mazetrix Active Deception Walkthrough Demo" src="../../assets/mazetrix-demo.gif" width="880" /></p>
+
+</details>
+
+---
 
 ## Betriebsmodi
 

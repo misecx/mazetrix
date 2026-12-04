@@ -13,7 +13,6 @@ Mazetrix は正当なブラウザや検証済み検索クローラーを `0.06-0
 
 
 <div align="center">
-  <p><img alt="Mazetrix Active Deception 15s Demo" src="../../assets/mazetrix-demo.gif" width="900" /></p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/console-overview-dark.png" />
     <source media="(prefers-color-scheme: light)" srcset="../../assets/screenshots/console-overview-light.png" />
@@ -77,6 +76,19 @@ mazetrix selftest -tells
 | 3. JA4 + エージェント検知 + 8 CMS プリセット | `Artex`、`Strix`、`PentAGI` | `JA4` 不一致や OAST 通信を検知し、`wordpress`、`joomla`、`drupal`、`ghost`、`strapi`、`laravel`、`nextjs-spa`、`generic` を内蔵します。 |
 | 4. 適応型 Web-Worker PoW & ハニークレデンシャル | `/.env`、`/.git/config`、`/backup.sql` 探索 | 正規ブラウザに待機画面を出さず、HMAC 由来の偽認証情報の再利用を即座に検知します。 |
 | 5. SSH スローバナー Tarpit | ポート 22 の総当たり攻撃 | SSH スキャナーを遅延させ、消費した時間とトークン量を `:9090` に記録します。 |
+
+## ウォークスルー・デモ
+
+4 ステップの実演フロー：`0.06-0.17 ms p50` 正規パススルー &rarr; `curl /.env` への AES-128 / CRC32 準拠デコイ鍵返却 &rarr; Markov 迷宮ターピット &rarr; `:9090` コンソール解析。
+
+<details>
+<summary><strong>27 秒デモを見る（読みやすい低速ペース &mdash; クリックで展開）</strong></summary>
+
+<p align="center"><img alt="Mazetrix Active Deception Walkthrough Demo" src="../../assets/mazetrix-demo.gif" width="880" /></p>
+
+</details>
+
+---
 
 ## デプロイモード
 

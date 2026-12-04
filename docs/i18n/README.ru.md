@@ -13,7 +13,6 @@ Mazetrix пропускает реальных пользователей и п�
 
 
 <div align="center">
-  <p><img alt="Mazetrix Active Deception 15s Demo" src="../../assets/mazetrix-demo.gif" width="900" /></p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/console-overview-dark.png" />
     <source media="(prefers-color-scheme: light)" srcset="../../assets/screenshots/console-overview-light.png" />
@@ -77,6 +76,19 @@ mazetrix selftest -tells
 | 3. JA4 + Детект агентов + 8 CMS | `Artex`, `Strix`, `PentAGI` | Выявляет несоответствие `JA4`/UA, OAST, IMDS SSRF и включает `wordpress`, `joomla`, `drupal`, `ghost`, `strapi`, `laravel`, `nextjs-spa`, `generic`. |
 | 4. Адаптивный Web-Worker PoW и Honeycreds | Сканирование `/.env`, `/.git/config`, `/backup.sql` | Настоящие браузеры не видят задержек; скомпрометированные HMAC-токены мгновенно вызывают тревогу. |
 | 5. SSH Slow-Banner Tarpit | Перебор паролей на 22 порту | Задерживает SSH-сканеры и учитывает потраченные часы злоумышленников в `:9090`. |
+
+## Пошаговое демо
+
+Живой сценарий: пропуск за `0,06–0,17 мс p50` &rarr; `curl /.env` с выдачей формат-валидных AES-128 / CRC32 приманок &rarr; Марковский лабиринт &rarr; телеметрия консоли `:9090`.
+
+<details>
+<summary><strong>Смотреть 27-секундное демо (спокойный темп &mdash; нажмите, чтобы развернуть)</strong></summary>
+
+<p align="center"><img alt="Mazetrix Active Deception Walkthrough Demo" src="../../assets/mazetrix-demo.gif" width="880" /></p>
+
+</details>
+
+---
 
 ## Режимы развертывания
 

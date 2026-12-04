@@ -13,7 +13,6 @@ Mazetrix laisse passer les navigateurs légitimes et moteurs de recherche vérif
 
 
 <div align="center">
-  <p><img alt="Mazetrix Active Deception 15s Demo" src="../../assets/mazetrix-demo.gif" width="900" /></p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/console-overview-dark.png" />
     <source media="(prefers-color-scheme: light)" srcset="../../assets/screenshots/console-overview-light.png" />
@@ -77,6 +76,19 @@ Guides complets d'exploitation : [Guide des Opérations](../OPERATIONS-GUIDE.md)
 | 3. Empreinte JA4 + Agents + 8 CMS | `Artex`, `Strix`, `PentAGI` | Détecte les incohérences `JA4`/UA, OAST, IMDS SSRF et inclut `wordpress`, `joomla`, `drupal`, `ghost`, `strapi`, `laravel`, `nextjs-spa`, `generic`. |
 | 4. Web-Worker PoW & Honeycreds | Scans `/.env`, `/.git/config`, `/backup.sql` | Zéro attente pour les vrais navigateurs ; les jetons HMAC déclenchent une alerte lors de toute réutilisation. |
 | 5. SSH Slow-Banner Tarpit | Scans force brute sur le port 22 | Retient les bots SSH et mesure le temps consommé dans la console `:9090`. |
+
+## Démonstration pas à pas
+
+Capture en direct : transit légitime en `0,06–0,17 ms p50` &rarr; `curl /.env` générant des honeycreds AES-128 / CRC32 au format valide &rarr; labyrinthe Markov &rarr; télémétrie console `:9090`.
+
+<details>
+<summary><strong>Voir la démo pas à pas de 27 s (rythme posé &mdash; cliquer pour afficher)</strong></summary>
+
+<p align="center"><img alt="Mazetrix Active Deception Walkthrough Demo" src="../../assets/mazetrix-demo.gif" width="880" /></p>
+
+</details>
+
+---
 
 ## Modes de déploiement
 
