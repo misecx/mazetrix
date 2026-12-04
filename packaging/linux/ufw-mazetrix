@@ -1,0 +1,14 @@
+[Mazetrix]
+title=Mazetrix Cyber Deception Proxy
+description=HTTP/HTTPS reverse proxy & anti-AI deception gateway
+ports=8080,8443/tcp
+
+[Mazetrix-SSH-Decoy]
+title=Mazetrix SSH Tarpit
+description=High-interaction SSH decoy & tarpit listener
+ports=2222/tcp
+
+[Mazetrix-Full]
+title=Mazetrix Gateway + SSH Decoy
+description=HTTP/HTTPS deception gateway and SSH tarpit ports
+ports=8080,8443,2222/tcp

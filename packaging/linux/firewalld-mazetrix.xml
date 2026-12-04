@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<service>
+  <short>mazetrix</short>
+  <description>Mazetrix Active Cyber-Defense &amp; Anti-AI Deception Node (HTTP/HTTPS Proxy + SSH Tarpit)</description>
+  <port protocol="tcp" port="8080"/>
+  <port protocol="tcp" port="8443"/>
+  <port protocol="tcp" port="2222"/>
+</service>

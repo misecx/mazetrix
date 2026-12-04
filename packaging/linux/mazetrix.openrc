@@ -1,0 +1,34 @@
+#!/sbin/openrc-run
+# OpenRC init script for Mazetrix on Alpine Linux
+
+name="mazetrix"
+description="Mazetrix Active Cyber-Defense & Anti-AI Deception Node"
+command="/usr/bin/mazetrix"
+command_args="run -config ${MAZETRIX_CONFIG:-/etc/mazetrix/mazetrix.json}"
+command_user="mazetrix:mazetrix"
+command_background="yes"
+directory="/var/lib/mazetrix"
+pidfile="/run/mazetrix/mazetrix.pid"
+rc_ulimit="-n 1048576"
+extra_started_commands="reload"
+
+depend() {
+	need net
+	after firewall
+}
+
+start_pre() {
+	checkpath -d -o root:mazetrix -m 0750 /etc/mazetrix
+	checkpath -d -o mazetrix:mazetrix -m 0750 /var/lib/mazetrix /run/mazetrix
+	if [ -f /etc/mazetrix/mazetrix.env ]; then
+		set -a
+		. /etc/mazetrix/mazetrix.env
+		set +a
+	fi
+}
+
+reload() {
+	ebegin "Reloading ${name}"
+	start-stop-daemon --signal HUP --pidfile "${pidfile}"
+	eend $?
+}

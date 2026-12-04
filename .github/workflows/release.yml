@@ -23,19 +23,26 @@ jobs:
           CGO_ENABLED=0 go build -o /tmp/mazetrix ./cmd/mazetrix
           /tmp/mazetrix selftest -tells
           rm -f /tmp/mazetrix
-      - name: Cross-compile release artifacts
+      - name: Cross-compile release binaries & Linux distro packages (.deb/.rpm/.apk)
         run: |
+          VER="${GITHUB_REF_NAME#v}"
+          COMMIT="${GITHUB_SHA::12}"
+          BUILD_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          MOD="$(go list -m)"
+          LD="-s -w -X ${MOD}/internal/version.Version=${VER} -X ${MOD}/internal/version.Commit=${COMMIT} -X ${MOD}/internal/version.BuildDate=${BUILD_DATE}"
           mkdir -p dist
           for target in linux/amd64 linux/arm64 darwin/arm64 windows/amd64; do
             os="${target%/*}"
             arch="${target#*/}"
             ext=""
             [ "${os}" = "windows" ] && ext=".exe"
-            CGO_ENABLED=0 GOOS="${os}" GOARCH="${arch}" go build -trimpath -ldflags="-s -w" \
+            CGO_ENABLED=0 GOOS="${os}" GOARCH="${arch}" go build -trimpath -buildvcs=false -ldflags="${LD}" \
               -o "dist/mazetrix-${os}-${arch}${ext}" ./cmd/mazetrix
           done
-          (cd dist && sha256sum mazetrix-* > SHA256SUMS)
+          bash scripts/build-linux-packages.sh --edition ce --version "${VER}" --commit "${COMMIT}" --build-date "${BUILD_DATE}" --out-dir dist
+          (cd dist && sha256sum mazetrix-* mazetrix_* > SHA256SUMS)
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          generate_release_notes: true
           files: dist/*

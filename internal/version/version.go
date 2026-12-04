@@ -7,10 +7,19 @@ package version
 
 import "fmt"
 
-const (
-	ShortName = "Mazetrix"
-	Version   = "1.2.0"
+const ShortName = "Mazetrix"
+
+// Version, Commit, BuildDate, and Footer can be injected via Go -ldflags -X at build time.
+var (
+	Version   = "1.3.0"
+	Commit    = "dev"
+	BuildDate = "unknown"
+	Footer    string
 )
+
+func init() {
+	Footer = fmt.Sprintf("%s v%s • %s", ShortName, Version, footerSuffix)
+}
 
 // IsCommunity reports whether this binary was built as Community Edition.
 func IsCommunity() bool {
@@ -19,5 +28,8 @@ func IsCommunity() bool {
 
 // Banner returns the concise CLI version line.
 func Banner() string {
+	if Commit != "" && Commit != "dev" {
+		return fmt.Sprintf("%s %s (%s)\n%s", Product, Version, Commit, Copyright)
+	}
 	return fmt.Sprintf("%s %s\n%s", Product, Version, Copyright)
 }

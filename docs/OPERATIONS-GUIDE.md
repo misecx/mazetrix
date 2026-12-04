@@ -11,14 +11,30 @@ Mazetrix ships as a single static Go 1.24 binary (roughly 11 MB) compiled strict
 - Mode 1 (`sidecar`, recommended for production sites): A fail-open (`10 ms` timeout) thin connector inside Nginx, Apache, Windows IIS, Caddy, Traefik, HAProxy, or Envoy asks a local `mazetrix` sidecar how to treat suspicious requests while passing normal traffic straight through.
 - Mode 2 (`gateway`, fastest trial): Mazetrix sits directly in front of your upstream (`-upstream http://127.0.0.1:8080`).
 
-### 1.1 Linux / macOS (GitHub Release Binary or Build from Source)
+### 1.1 Linux / macOS (Native Packages `.deb`/`.rpm`/`.apk`, Release Binary, or Source)
 
-Download the static binary matching your CPU from [GitHub Releases](https://github.com/misecx/mazetrix/releases) (`mazetrix-linux-amd64`, `mazetrix-linux-arm64`, `mazetrix-darwin-arm64`, `mazetrix-windows-amd64.exe`) and verify `SHA256SUMS`:
+Install the distro-optimized package (or static binary) from [GitHub Releases](https://github.com/misecx/mazetrix/releases) and verify `SHA256SUMS`:
 
 ```bash
-# Example for Linux x86_64 (replace binary name for arm64 or darwin-arm64)
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.2.0/mazetrix-linux-amd64
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.2.0/SHA256SUMS
+# Debian / Ubuntu (.deb — amd64 or arm64; includes systemd, UFW profile, and sysctl tuning)
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.3.0/mazetrix_1.3.0_linux_amd64.deb
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.3.0/SHA256SUMS
+sha256sum -c SHA256SUMS --ignore-missing && sudo dpkg -i mazetrix_1.3.0_linux_amd64.deb
+
+# RHEL 9 / Rocky 9 / AlmaLinux 9 / Oracle Linux 9 / CentOS Stream 9 (.el9.rpm, x86_64 GOAMD64=v2 or aarch64)
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.3.0/mazetrix-1.3.0-1.el9.x86_64.rpm
+sudo rpm -Uvh mazetrix-1.3.0-1.el9.x86_64.rpm
+
+# RHEL 8 / Rocky 8 / AlmaLinux 8 / Oracle Linux 8 / CentOS 7-8 (.el8.rpm)
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.3.0/mazetrix-1.3.0-1.el8.x86_64.rpm
+sudo rpm -Uvh mazetrix-1.3.0-1.el8.x86_64.rpm
+
+# Alpine Linux (.apk — includes OpenRC /etc/init.d/mazetrix)
+sudo apk add --allow-untrusted mazetrix_1.3.0_linux_x86_64.apk
+
+# Standalone static binary (use mazetrix-linux-arm64 or mazetrix-darwin-arm64 on ARM/Apple Silicon)
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.3.0/mazetrix-linux-amd64
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.3.0/SHA256SUMS
 sha256sum -c SHA256SUMS --ignore-missing
 sudo install -m 0755 mazetrix-linux-amd64 /usr/local/bin/mazetrix
 ```

@@ -44,7 +44,27 @@ docker compose up -d
 - Command Console (`127.0.0.1` loopback): `http://127.0.0.1:9090`
 - Test a credential probe without touching any secret: `curl -i http://127.0.0.1:8080/.env`
 
-### Option 2: Pre-Built Static Binaries (Linux `amd64`/`arm64`, macOS `arm64`, Windows `amd64`)
+### Option 2: Native Linux Packages (`.deb`, `.rpm`, `.apk`) &amp; Pre-Built Static Binaries
+
+Every GitHub Release includes hardened, PGO-optimized packages (`LimitNOFILE=1048576`, `99-mazetrix.conf` sysctl tuning, non-root `mazetrix` user, UFW/Firewalld/SELinux/OpenRC hooks):
+
+```bash
+# Debian / Ubuntu (.deb — amd64 or arm64)
+curl -fsSLO https://github.com/misecx/mazetrix/releases/latest/download/mazetrix_1.3.0_linux_amd64.deb
+curl -fsSLO https://github.com/misecx/mazetrix/releases/latest/download/SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS && sudo dpkg -i mazetrix_1.3.0_linux_amd64.deb
+
+# RHEL 9 / Rocky 9 / AlmaLinux 9 / Oracle Linux 9 / CentOS Stream 9 (.el9.rpm, GOAMD64=v2)
+sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/latest/download/mazetrix-1.3.0-1.el9.x86_64.rpm
+
+# RHEL 8 / Rocky 8 / AlmaLinux 8 / Oracle Linux 8 / CentOS 7-8 (.el8.rpm, GOAMD64=v1)
+sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/latest/download/mazetrix-1.3.0-1.el8.x86_64.rpm
+
+# Alpine Linux (.apk — x86_64 or aarch64, includes /etc/init.d/mazetrix)
+sudo apk add --allow-untrusted mazetrix_1.3.0_linux_x86_64.apk
+```
+
+Or install the standalone static binary directly (`linux/amd64`, `linux/arm64`, `darwin/arm64`, `windows/amd64`):
 
 ```bash
 # Example: Linux x86_64 (use mazetrix-linux-arm64 or mazetrix-darwin-arm64 on ARM/Apple Silicon)
