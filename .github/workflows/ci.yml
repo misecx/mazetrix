@@ -43,17 +43,17 @@ jobs:
         with:
           go-version: "1.24"
       - name: Print Windows Server & PowerShell versions
-        shell: ${{ matrix.ps_shell }}
+        shell: pwsh
         run: |
-          Write-Host "OS: $([System.Environment]::OSVersion.VersionString)"
-          Write-Host "PS: $($PSVersionTable.PSVersion) ($($PSVersionTable.PSEdition))"
+          & "${{ matrix.ps_shell }}" -NoProfile -Command 'Write-Host "OS: $([System.Environment]::OSVersion.VersionString)"; Write-Host "PS: $($PSVersionTable.PSVersion) ($($PSVersionTable.PSEdition))"'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Go vet & test suite (Windows)
         shell: pwsh
         run: |
           go vet ./...
           go test ./...
       - name: Build Windows binary, inspect PE header & verify 28-point selftest
-        shell: ${{ matrix.ps_shell }}
+        shell: pwsh
         run: |
           $env:CGO_ENABLED = "0"
           $ver = (Get-Content VERSION -Raw).Trim()
@@ -74,8 +74,11 @@ jobs:
           .\dist\mazetrix-windows-amd64.exe version
           .\dist\mazetrix-windows-amd64.exe selftest -tells
       - name: Verify native Windows Service (SCM), BOM-free JSON, T29 healthcheck & IIS csc.exe /langversion:5
-        shell: ${{ matrix.ps_shell }}
+        shell: pwsh
         run: |
+          $psBin = "${{ matrix.ps_shell }}"
+          $script = @'
+          $ErrorActionPreference = "Stop"
           .\deploy\Install-MazetrixWindows.ps1 -BinaryPath .\dist\mazetrix-windows-amd64.exe -Mode sidecar -Profile balanced
           $cfgBytes = [System.IO.File]::ReadAllBytes("C:\ProgramData\Mazetrix\mazetrix.json")
           if ($cfgBytes.Length -ge 3 -and $cfgBytes[0] -eq 0xEF -and $cfgBytes[1] -eq 0xBB -and $cfgBytes[2] -eq 0xBF) {
@@ -84,9 +87,13 @@ jobs:
           $svc = Get-Service -Name MazetrixAgent
           if ($svc.Status -ne "Running") { throw "Expected MazetrixAgent Running, got $($svc.Status)" }
           .\dist\mazetrix-windows-amd64.exe healthcheck
+          if ($LASTEXITCODE -ne 0) { throw "healthcheck failed" }
           $h = (Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:9090/healthz").Content
           if ($h -match "mazetrix|1\.3") { throw "T29 leak in /healthz: $h" }
           .\deploy\Install-MazetrixWindows.ps1 -Uninstall
           $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
           & $csc /nologo /langversion:5 /target:library /optimize+ /out:dist\MazetrixHttpModule.dll /r:System.dll /r:System.Core.dll /r:System.Configuration.dll /r:System.Web.dll /r:System.Net.Http.dll connectors\iis\MazetrixHttpModule.cs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          '@
+          & $psBin -NoProfile -Command $script
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
