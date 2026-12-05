@@ -4,7 +4,7 @@
 // MITRE ATT&CK telemetry enrichment, multi-standard SIEM formatters
 // (Wazuh JSON, Elastic ECS 8.x, OCSF v1.1, CEF, QRadar LEEF 2.0, RFC 5424, Splunk HEC),
 // and a disk-backed durable multi-sink shipper with persistent connection pooling.
-// Built 100% on the Go 1.24 standard library (zero external dependencies).
+// Built 100% on the Go 1.27 standard library (zero external dependencies).
 package siem
 
 import (

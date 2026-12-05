@@ -103,7 +103,7 @@ func NewAuthManager(cfg *config.Config) *AuthManager {
 	return a
 }
 
-// HashPassword hashes password using PBKDF2-SHA512 (Go 1.24 stdlib crypto/pbkdf2).
+// HashPassword hashes password using PBKDF2-SHA512 (Go stdlib crypto/pbkdf2, introduced in Go 1.24).
 func HashPassword(password string) (string, error) {
 	salt := make([]byte, 16)
 	if _, err := rand.Read(salt); err != nil {

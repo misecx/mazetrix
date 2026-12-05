@@ -5,7 +5,7 @@
   <p><a href="./README.ar.md">Arabic (العربية)</a> &middot; <a href="./README.zh-CN.md">Chinese (简体中文)</a> &middot; <a href="./README.de.md">Deutsch</a> &middot; <a href="../../README.md">English</a> &middot; <a href="./README.es.md">Español</a> &middot; <a href="./README.fr.md">Français</a> &middot; <a href="./README.ja.md">Japanese (日本語)</a> &middot; <a href="./README.ko.md">Korean (한국어)</a> &middot; <a href="./README.pt-BR.md">Português</a> &middot; <a href="./README.ru.md">Russian (Русский)</a> &middot; <strong>Tiếng Việt</strong></p>
 </div>
 
-[![Go Version](https://img.shields.io/badge/Go-1.24%2B-00ADD8?style=flat-square&logo=go)](../../go.mod) [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue?style=flat-square)](../../LICENSE) [![Zero Dependencies](https://img.shields.io/badge/Dependencies-0%20external-success?style=flat-square)](../../go.mod) [![RFC 9421](https://img.shields.io/badge/Web%20Bot%20Auth-RFC%209421-orange?style=flat-square)](#5-trụ-cột-chống-ai) [![Sidecar RTT](https://img.shields.io/badge/Sidecar%20p50-0.06-0.17%20ms-informational?style=flat-square)](#hai-mô-hình-triển-khai)
+[![Go Version](https://img.shields.io/badge/Go-1.27%2B-00ADD8?style=flat-square&logo=go)](../../go.mod) [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue?style=flat-square)](../../LICENSE) [![Zero Dependencies](https://img.shields.io/badge/Dependencies-0%20external-success?style=flat-square)](../../go.mod) [![RFC 9421](https://img.shields.io/badge/Web%20Bot%20Auth-RFC%209421-orange?style=flat-square)](#5-trụ-cột-chống-ai) [![Sidecar RTT](https://img.shields.io/badge/Sidecar%20p50-0.06-0.17%20ms-informational?style=flat-square)](#hai-mô-hình-triển-khai)
 
 Các trình thu thập AI và công cụ kiểm thử tự hành (`Artex`, `Strix`, `PentAGI`, `Shannon`) thường bỏ qua `robots.txt`, tự giải cổng JS sơ sài và đổi địa chỉ proxy liên tục. Nếu máy chủ chỉ trả mã `403`, trình cào sẽ đổi IP ngay lập tức hoặc hệ thống vô tình chặn nhầm máy tìm kiếm làm tụt thứ hạng SEO.
 
@@ -70,7 +70,7 @@ Xem trọn bộ hướng dẫn vòng đời: [Tài liệu Vận hành (Cài đ�
 
 - Khởi tạo tài khoản quản trị lần đầu (`:9090`): Mở `http://127.0.0.1:9090/` (hoặc qua đường hầm SSH `ssh -N -L 9090:127.0.0.1:9090 ops@host`) để tạo `super_admin` bằng Tên đăng nhập, Mật khẩu và OTP 2FA 6 số tùy chọn (không dùng admin token tĩnh trên web). Quản trị hoặc khôi phục qua CLI bất kỳ lúc nào với `mazetrix user set -config mazetrix.json -user admin -password '...'`.
 - Triển khai thực tế trên cổng `80` / `443`: Giữ nguyên Nginx/Apache/IIS lắng nghe `80`/`443` theo chế độ Sidecar (`127.0.0.1:9081`), hoặc chạy Gateway độc lập kèm chứng chỉ TLS (`-p 80:8080 -p 443:8443`).
-- Tệp biên dịch sẵn trên GitHub Releases: `mazetrix-linux-amd64`, `mazetrix-linux-arm64`, `mazetrix-darwin-arm64`, `mazetrix-windows-amd64.exe` và `SHA256SUMS`.
+- Tệp biên dịch sẵn & gói Linux trên GitHub Releases: `mazetrix-linux-amd64`, `mazetrix-linux-arm64`, `mazetrix-darwin-arm64`, `mazetrix-windows-amd64.exe`, gói tối ưu theo distro (`.deb`, `.el9.rpm`, `.el8.rpm`, `.apk`) và `SHA256SUMS`.
 
 ---
 

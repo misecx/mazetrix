@@ -1,11 +1,11 @@
 <div align="center">
   <p><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/mazetrix-logo-dark.svg" /><source media="(prefers-color-scheme: light)" srcset="./assets/mazetrix-logo-light.svg" /><img alt="Mazetrix Logo" src="./assets/mazetrix-logo-light.svg" width="320" height="64" /></picture></p>
-  <p>Self-hosted, zero-dependency Go anti-AI scraper, HTTP/SSH tarpit, active cyber deception proxy, RFC 9421 Web Bot Auth, and prompt-injection defense (<code>0.06–0.17 ms</code> sidecar p50, sub-10 ms Fail-Open, 11 MB static binary for Linux, macOS, Windows/IIS, and Docker).</p>
+  <p>Self-hosted, zero-dependency Go anti-AI scraper, HTTP/SSH tarpit, active cyber deception proxy, RFC 9421 Web Bot Auth, and prompt-injection defense (<code>0.06–0.17 ms</code> sidecar p50, sub-10 ms Fail-Open, ~12 MB static binary for Linux, macOS, Windows/IIS, and Docker).</p>
   <p><a href="https://mazetrix.pages.dev">Website</a> | <a href="#quickstart-and-full-lifecycle">Quickstart</a> | <a href="#walkthrough-demo">Demo</a> | <a href="./docs/OPERATIONS-GUIDE.md">Operations Guide (All OS)</a> | <a href="./docs/WINDOWS-IIS.md">Windows IIS</a> | <a href="#author-and-voluntary-support">Sponsor</a></p>
   <p><a href="./docs/i18n/README.ar.md">Arabic (العربية)</a> &middot; <a href="./docs/i18n/README.zh-CN.md">Chinese (简体中文)</a> &middot; <a href="./docs/i18n/README.de.md">Deutsch</a> &middot; <strong>English</strong> &middot; <a href="./docs/i18n/README.es.md">Español</a> &middot; <a href="./docs/i18n/README.fr.md">Français</a> &middot; <a href="./docs/i18n/README.ja.md">Japanese (日本語)</a> &middot; <a href="./docs/i18n/README.ko.md">Korean (한국어)</a> &middot; <a href="./docs/i18n/README.pt-BR.md">Português</a> &middot; <a href="./docs/i18n/README.ru.md">Russian (Русский)</a> &middot; <a href="./docs/i18n/README.vi.md">Tiếng Việt</a></p>
 </div>
 
-[![Go Version](https://img.shields.io/badge/Go-1.24%2B-00ADD8?style=flat-square&logo=go)](./go.mod) [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue?style=flat-square)](./LICENSE) [![Zero Dependencies](https://img.shields.io/badge/Dependencies-0%20external-success?style=flat-square)](./go.mod) [![RFC 9421](https://img.shields.io/badge/Web%20Bot%20Auth-RFC%209421-orange?style=flat-square)](#5-anti-ai-pillars) [![Sidecar p50](https://img.shields.io/badge/Sidecar%20p50-0.06%E2%80%930.17%20ms-informational?style=flat-square)](#verified-performance-benchmarks) [![Agentic Defense](https://img.shields.io/badge/Pentest%20Agents-Artex%20%7C%20Strix%20%7C%20PentAGI-critical?style=flat-square)](#5-anti-ai-pillars)
+[![Go Version](https://img.shields.io/badge/Go-1.27%2B-00ADD8?style=flat-square&logo=go)](./go.mod) [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue?style=flat-square)](./LICENSE) [![Zero Dependencies](https://img.shields.io/badge/Dependencies-0%20external-success?style=flat-square)](./go.mod) [![RFC 9421](https://img.shields.io/badge/Web%20Bot%20Auth-RFC%209421-orange?style=flat-square)](#5-anti-ai-pillars) [![Sidecar p50](https://img.shields.io/badge/Sidecar%20p50-0.06%E2%80%930.17%20ms-informational?style=flat-square)](#verified-performance-benchmarks) [![Agentic Defense](https://img.shields.io/badge/Pentest%20Agents-Artex%20%7C%20Strix%20%7C%20PentAGI-critical?style=flat-square)](#5-anti-ai-pillars)
 
 AI scrapers and autonomous pentest frameworks (`Artex`, `Strix`, `PentAGI`, `Shannon`) ignore `robots.txt`, solve basic JS gates, and rotate headless browsers faster than static WAF rules keep up. Returning a blanket `403` breaks search indexing or pushes scrapers to rotate proxies.
 
@@ -49,18 +49,19 @@ Every GitHub Release includes hardened, PGO-optimized packages (`LimitNOFILE=104
 
 ```bash
 # Debian / Ubuntu (.deb — amd64 or arm64)
-curl -fsSLO https://github.com/misecx/mazetrix/releases/latest/download/mazetrix_1.3.0_linux_amd64.deb
+curl -fsSLO https://github.com/misecx/mazetrix/releases/latest/download/mazetrix_1.3.2_linux_amd64.deb
 curl -fsSLO https://github.com/misecx/mazetrix/releases/latest/download/SHA256SUMS
-sha256sum -c --ignore-missing SHA256SUMS && sudo dpkg -i mazetrix_1.3.0_linux_amd64.deb
+sha256sum -c --ignore-missing SHA256SUMS && sudo dpkg -i mazetrix_1.3.2_linux_amd64.deb
 
 # RHEL 9 / Rocky 9 / AlmaLinux 9 / Oracle Linux 9 / CentOS Stream 9 (.el9.rpm, GOAMD64=v2)
-sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/latest/download/mazetrix-1.3.0-1.el9.x86_64.rpm
+sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/latest/download/mazetrix-1.3.2-1.el9.x86_64.rpm
 
 # RHEL 8 / Rocky 8 / AlmaLinux 8 / Oracle Linux 8 / CentOS 7-8 (.el8.rpm, GOAMD64=v1)
-sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/latest/download/mazetrix-1.3.0-1.el8.x86_64.rpm
+sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/latest/download/mazetrix-1.3.2-1.el8.x86_64.rpm
 
 # Alpine Linux (.apk — x86_64 or aarch64, includes /etc/init.d/mazetrix)
-sudo apk add --allow-untrusted mazetrix_1.3.0_linux_x86_64.apk
+curl -fsSLO https://github.com/misecx/mazetrix/releases/latest/download/mazetrix_1.3.2_linux_x86_64.apk
+sudo apk add --allow-untrusted mazetrix_1.3.2_linux_x86_64.apk
 ```
 
 Or install the standalone static binary directly (`linux/amd64`, `linux/arm64`, `darwin/arm64`, `windows/amd64`):
