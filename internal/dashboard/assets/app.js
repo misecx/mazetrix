@@ -273,7 +273,7 @@
       lic_expiry: 'Thời hạn & Ân hạn',
       lic_watermark: 'Mã định danh bản dựng',
       lic_hostreq: 'Mã yêu cầu Máy chủ (Host ID)',
-      btn_copy_hostreq: 'Sao chép MZREQ2',
+      btn_copy_hostreq: 'Sao chép HOST-ID',
       lic_install_label: 'Cài đặt / Nâng cấp Chứng thư Dịch vụ Ký số Ed25519 (Không cần khởi động lại)',
       btn_install_lic: 'Kích hoạt Chứng thư',
       lic_perpetual: 'Vĩnh viễn / Nội bộ',
@@ -565,7 +565,7 @@
       lic_expiry: 'Expiration & Grace',
       lic_watermark: 'Build & Certificate ID',
       lic_hostreq: 'Host Binding Request (Host ID)',
-      btn_copy_hostreq: 'Copy MZREQ2',
+      btn_copy_hostreq: 'Copy HOST-ID',
       lic_install_label: 'Activate / Renew Signed Ed25519 Service Certificate (Zero Downtime)',
       btn_install_lic: 'Activate Certificate',
       lic_perpetual: 'Perpetual / Local',
@@ -2774,7 +2774,7 @@
 
     $('btn-copy-hostreq').addEventListener('click', async () => {
       if (!state.hostRequest) return;
-      try { await navigator.clipboard.writeText(state.hostRequest); toast('Copied MZREQ2 Host ID'); } catch (_) {}
+      try { await navigator.clipboard.writeText(state.hostRequest); toast('Copied HOST-ID Host ID'); } catch (_) {}
     });
 
     $('license-install-form').addEventListener('submit', async (e) => {
@@ -3328,4 +3328,34 @@
   applyI18n();
   wireEvents();
   bootAuthenticated().catch(() => showLogin());
+})();
+
+/* WAI-ARIA tab state sync: keeps role="tab" and aria-selected aligned with the visual active class */
+(function () {
+  "use strict";
+  if (typeof document === "undefined" || typeof MutationObserver === "undefined") return;
+  function syncList(list) {
+    var kids = list.children;
+    for (var i = 0; i < kids.length; i++) {
+      var k = kids[i];
+      if (k.tagName !== "BUTTON" && k.tagName !== "A") continue;
+      if (k.getAttribute("role") !== "tab") k.setAttribute("role", "tab");
+      var want = (k.classList.contains("is-active") || k.classList.contains("active")) ? "true" : "false";
+      if (k.getAttribute("aria-selected") !== want) k.setAttribute("aria-selected", want);
+    }
+  }
+  function initTabA11y() {
+    var lists = document.querySelectorAll('[role="tablist"]');
+    for (var i = 0; i < lists.length; i++) {
+      (function (list) {
+        syncList(list);
+        new MutationObserver(function () { syncList(list); }).observe(list, { subtree: true, attributes: true, attributeFilter: ["class"] });
+      })(lists[i]);
+    }
+  }
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initTabA11y);
+  } else {
+    initTabA11y();
+  }
 })();

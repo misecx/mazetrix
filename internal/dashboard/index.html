@@ -161,23 +161,23 @@
       <div class="subbar-inner">
         <div class="sub-tabs" id="sub-tabs" role="tablist" aria-label="Section Views">
           <!-- Domain: overview -->
-          <button type="button" class="sub-tab active" data-domain="overview" data-view="command" data-i18n="crumb_overview">Toàn cảnh 3 vòng</button>
-          <button type="button" class="sub-tab" data-domain="overview" data-view="sessions" data-i18n="nav_sessions">Phiên &amp; Điều tra</button>
+          <button type="button" role="tab" aria-selected="true" class="sub-tab active" data-domain="overview" data-view="command" data-i18n="crumb_overview">Toàn cảnh 3 vòng</button>
+          <button type="button" role="tab" aria-selected="false" class="sub-tab" data-domain="overview" data-view="sessions" data-i18n="nav_sessions">Phiên &amp; Điều tra</button>
           <!-- Domain: rings -->
-          <button type="button" class="sub-tab hidden" data-domain="rings" data-view="ring1" data-i18n="nav_ring1">Vòng 1 · Web &amp; API</button>
-          <button type="button" class="sub-tab hidden" data-domain="rings" data-view="ring2" data-i18n="nav_ring2">Vòng 2 · Cảm biến biên</button>
-          <button type="button" class="sub-tab hidden" data-domain="rings" data-view="ring3" data-i18n="nav_ring3">Vòng 3 · Nội bộ &amp; AD</button>
+          <button type="button" role="tab" aria-selected="false" class="sub-tab hidden" data-domain="rings" data-view="ring1" data-i18n="nav_ring1">Vòng 1 · Web &amp; API</button>
+          <button type="button" role="tab" aria-selected="false" class="sub-tab hidden" data-domain="rings" data-view="ring2" data-i18n="nav_ring2">Vòng 2 · Cảm biến biên</button>
+          <button type="button" role="tab" aria-selected="false" class="sub-tab hidden" data-domain="rings" data-view="ring3" data-i18n="nav_ring3">Vòng 3 · Nội bộ &amp; AD</button>
           <!-- Domain: forensics -->
-          <button type="button" class="sub-tab hidden" data-domain="forensics" data-view="sessions" data-i18n="nav_sessions">Phiên &amp; Điều tra</button>
-          <button type="button" class="sub-tab hidden" data-domain="forensics" data-view="bait" data-i18n="nav_bait">Honeytoken &amp; Tệp mồi</button>
+          <button type="button" role="tab" aria-selected="false" class="sub-tab hidden" data-domain="forensics" data-view="sessions" data-i18n="nav_sessions">Phiên &amp; Điều tra</button>
+          <button type="button" role="tab" aria-selected="false" class="sub-tab hidden" data-domain="forensics" data-view="bait" data-i18n="nav_bait">Honeytoken &amp; Tệp mồi</button>
           <!-- Domain: governance -->
-          <button type="button" class="sub-tab hidden" data-domain="governance" data-view="connectors" data-i18n="nav_connectors">Website &amp; Bộ kết nối</button>
-          <button type="button" class="sub-tab hidden" data-domain="governance" data-view="policies" data-i18n="nav_policies">Chính sách &amp; Allowlist</button>
-          <button type="button" class="sub-tab hidden" id="nav-tab-license" data-domain="governance" data-view="license" data-i18n="nav_license">Chứng thư Dịch vụ &amp; Định danh</button>
+          <button type="button" role="tab" aria-selected="false" class="sub-tab hidden" data-domain="governance" data-view="connectors" data-i18n="nav_connectors">Website &amp; Bộ kết nối</button>
+          <button type="button" role="tab" aria-selected="false" class="sub-tab hidden" data-domain="governance" data-view="policies" data-i18n="nav_policies">Chính sách &amp; Allowlist</button>
+          <button type="button" role="tab" aria-selected="false" class="sub-tab hidden" id="nav-tab-license" data-domain="governance" data-view="license" data-i18n="nav_license">Chứng thư Dịch vụ &amp; Định danh</button>
           <!-- Domain: siem -->
-          <button type="button" class="sub-tab hidden" data-domain="siem" data-view="reports" data-i18n="nav_siem_storage">Lưu trữ 3 tầng &amp; SIEM</button>
-          <button type="button" class="sub-tab hidden" data-domain="siem" data-view="audit" data-i18n="nav_audit">Nhật ký Kiểm toán</button>
-          <button type="button" class="sub-tab hidden" data-domain="siem" data-view="users" data-i18n="nav_users">Tài khoản &amp; OTP</button>
+          <button type="button" role="tab" aria-selected="false" class="sub-tab hidden" data-domain="siem" data-view="reports" data-i18n="nav_siem_storage">Lưu trữ 3 tầng &amp; SIEM</button>
+          <button type="button" role="tab" aria-selected="false" class="sub-tab hidden" data-domain="siem" data-view="audit" data-i18n="nav_audit">Nhật ký Kiểm toán</button>
+          <button type="button" role="tab" aria-selected="false" class="sub-tab hidden" data-domain="siem" data-view="users" data-i18n="nav_users">Tài khoản &amp; OTP</button>
         </div>
 
         <div class="subbar-meta">
@@ -414,7 +414,7 @@
               <a class="btn btn-sm btn-tinted" href="/api/hub/stix" target="_blank" rel="noopener">STIX 2.1</a>
             </div>
           </div>
-          <div class="table-wrap">
+          <div class="table-wrap" tabindex="0">
             <table class="data-table">
               <thead>
                 <tr>
@@ -503,7 +503,7 @@
               <button type="button" id="btn-quick-allow" class="btn btn-sm btn-tinted" data-i18n="btn_add_allow">+ Allowlist CIDR</button>
             </div>
           </div>
-          <div class="table-wrap">
+          <div class="table-wrap" tabindex="0">
             <table class="data-table">
               <thead>
                 <tr>
@@ -999,13 +999,13 @@
               <div class="storage-card">
                 <div class="storage-k" data-i18n="lic_hostreq">Mã yêu cầu Máy chủ (Host ID)</div>
                 <div class="storage-sub mono" id="lic-hostreq-val">—</div>
-                <button type="button" id="btn-copy-hostreq" class="btn btn-sm btn-tinted mt-8" data-i18n="btn_copy_hostreq">Sao chép MZREQ2</button>
+                <button type="button" id="btn-copy-hostreq" class="btn btn-sm btn-tinted mt-8" data-i18n="btn_copy_hostreq">Sao chép HOST-ID</button>
               </div>
             </div>
             <form id="license-install-form" class="stack-form mt-20">
               <div class="field">
                 <label for="lic-input" data-i18n="lic_install_label">Cài đặt / Nâng cấp Chứng thư Dịch vụ Ký số Ed25519 (Không cần khởi động lại)</label>
-                <textarea id="lic-input" class="ctrl-textarea mono" rows="4" placeholder="-----BEGIN Mazetrix CE SERVICE CERTIFICATE-----&#10;MZLIC1...."></textarea>
+                <textarea id="lic-input" class="ctrl-textarea mono" rows="4" placeholder="-----BEGIN Mazetrix CE SERVICE CERTIFICATE-----&#10;CERT-TOKEN...."></textarea>
               </div>
               <div class="toolbar">
                 <button type="submit" class="btn btn-primary" data-i18n="btn_install_lic">Kích hoạt Chứng thư</button>
@@ -1214,7 +1214,7 @@
               <button type="button" id="btn-audit-refresh" class="btn btn-outline btn-sm" data-i18n="btn_refresh">Làm mới</button>
             </div>
           </div>
-          <div class="table-wrap">
+          <div class="table-wrap" tabindex="0">
             <table class="data-table">
               <thead>
                 <tr>
@@ -1243,7 +1243,7 @@
               </div>
               <button type="button" id="btn-users-refresh" class="btn btn-outline btn-sm" data-i18n="btn_refresh">Làm mới</button>
             </div>
-            <div class="table-wrap">
+            <div class="table-wrap" tabindex="0">
               <table class="data-table">
                 <thead>
                   <tr>

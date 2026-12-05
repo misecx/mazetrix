@@ -1285,7 +1285,7 @@ html[data-theme="dark"] .btn-primary {
 
 .btn-tinted {
   background: var(--brand-tint);
-  color: var(--brand-navy);
+  color: var(--navy-ink);
   border-color: var(--brand-border);
 }
 .btn-tinted:hover { background: var(--brand-soft); }

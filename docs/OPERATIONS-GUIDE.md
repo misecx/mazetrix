@@ -6,7 +6,7 @@ Complete lifecycle reference for operators running Mazetrix Community Edition (G
 
 ## 1. Install and Initialize
 
-Mazetrix ships as a single static Go 1.27 binary (roughly 12 MB) compiled strictly from the Go standard library. Choose one of two topologies:
+Mazetrix ships as a single static Go 1.27 binary (roughly 11 MB) compiled strictly from the Go standard library. Choose one of two topologies:
 
 - Mode 1 (`sidecar`, recommended for production sites): A fail-open (`10 ms` timeout) thin connector inside Nginx, Apache, Windows IIS, Caddy, Traefik, HAProxy, or Envoy asks a local `mazetrix` sidecar how to treat suspicious requests while passing normal traffic straight through.
 - Mode 2 (`gateway`, fastest trial): Mazetrix sits directly in front of your upstream (`-upstream http://127.0.0.1:8080`).
