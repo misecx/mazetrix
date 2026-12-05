@@ -6,7 +6,7 @@ Complete lifecycle reference for operators running Mazetrix Community Edition (G
 
 ## 1. Install and Initialize
 
-Mazetrix ships as a single static Go 1.24 binary (roughly 11 MB) compiled strictly from the Go standard library. Choose one of two topologies:
+Mazetrix ships as a single static Go 1.27 binary (roughly 12 MB) compiled strictly from the Go standard library. Choose one of two topologies:
 
 - Mode 1 (`sidecar`, recommended for production sites): A fail-open (`10 ms` timeout) thin connector inside Nginx, Apache, Windows IIS, Caddy, Traefik, HAProxy, or Envoy asks a local `mazetrix` sidecar how to treat suspicious requests while passing normal traffic straight through.
 - Mode 2 (`gateway`, fastest trial): Mazetrix sits directly in front of your upstream (`-upstream http://127.0.0.1:8080`).
@@ -17,29 +17,29 @@ Install the distro-optimized package (or static binary) from [GitHub Releases](h
 
 ```bash
 # Debian / Ubuntu (.deb — amd64 or arm64; includes systemd, UFW profile, and sysctl tuning)
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.3.1/mazetrix_1.3.0_linux_amd64.deb
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.3.1/SHA256SUMS
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.3.2/mazetrix_1.3.0_linux_amd64.deb
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.3.2/SHA256SUMS
 sha256sum -c SHA256SUMS --ignore-missing && sudo dpkg -i mazetrix_1.3.0_linux_amd64.deb
 
 # RHEL 9 / Rocky 9 / AlmaLinux 9 / Oracle Linux 9 / CentOS Stream 9 (.el9.rpm, x86_64 GOAMD64=v2 or aarch64)
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.3.1/mazetrix-1.3.0-1.el9.x86_64.rpm
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.3.2/mazetrix-1.3.0-1.el9.x86_64.rpm
 sudo rpm -Uvh mazetrix-1.3.0-1.el9.x86_64.rpm
 
 # RHEL 8 / Rocky 8 / AlmaLinux 8 / Oracle Linux 8 / CentOS 7-8 (.el8.rpm)
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.3.1/mazetrix-1.3.0-1.el8.x86_64.rpm
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.3.2/mazetrix-1.3.0-1.el8.x86_64.rpm
 sudo rpm -Uvh mazetrix-1.3.0-1.el8.x86_64.rpm
 
 # Alpine Linux (.apk — includes OpenRC /etc/init.d/mazetrix)
 sudo apk add --allow-untrusted mazetrix_1.3.0_linux_x86_64.apk
 
 # Standalone static binary (use mazetrix-linux-arm64 or mazetrix-darwin-arm64 on ARM/Apple Silicon)
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.3.1/mazetrix-linux-amd64
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.3.1/SHA256SUMS
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.3.2/mazetrix-linux-amd64
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.3.2/SHA256SUMS
 sha256sum -c SHA256SUMS --ignore-missing
 sudo install -m 0755 mazetrix-linux-amd64 /usr/local/bin/mazetrix
 ```
 
-Or compile directly from Go 1.24+ source (`0` third-party packages):
+Or compile directly from Go 1.27+ source (`0` third-party packages):
 
 ```bash
 git clone https://github.com/misecx/mazetrix.git

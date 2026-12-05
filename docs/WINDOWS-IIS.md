@@ -9,7 +9,7 @@ Production deployment guide for Microsoft Windows Server 2016, 2019, 2022, and 2
 | **Server 2025** | NT 10.0 · IIS 10.0 | Supported (verified on `windows-2025` / PS 7) | Supported (`csc.exe /langversion:5`) | Local Sidecar + IIS Module or DMZ Gateway |
 | **Server 2022** | NT 10.0 · IIS 10.0 | Supported (verified on `windows-2022` / WinPS 5.1) | Supported (`csc.exe /langversion:5`) | Local Sidecar + IIS Module or DMZ Gateway |
 | **Server 2019 / 2016** | NT 10.0 · IIS 10.0 | Supported (PE Subsystem `10.0`, WinPS 5.1+) | Supported (`csc.exe /langversion:5`) | Local Sidecar + IIS Module or DMZ Gateway |
-| **Server 2012 R2 / 2012** *(EOL)* | NT 6.3 / 6.2 · IIS 8.5 / 8.0 | Not supported (Go 1.24+ binaries enforce `MajorSubsystemVersion=10.0` + `bcryptprimitives.dll!ProcessPrng`) | Supported via Remote Sidecar (`Install-MazetrixIIS.ps1` only, `.NET 4.5+`) | Install `MazetrixHttpModule` on IIS 8.0/8.5 pointing `-SidecarUrl` to a Linux or Server 2016+ Mazetrix node |
+| **Server 2012 R2 / 2012** *(EOL)* | NT 6.3 / 6.2 · IIS 8.5 / 8.0 | Not supported (Go 1.27 binaries enforce `MajorSubsystemVersion=10.0` + `bcryptprimitives.dll!ProcessPrng`) | Supported via Remote Sidecar (`Install-MazetrixIIS.ps1` only, `.NET 4.5+`) | Install `MazetrixHttpModule` on IIS 8.0/8.5 pointing `-SidecarUrl` to a Linux or Server 2016+ Mazetrix node |
 
 ---
 
@@ -32,7 +32,7 @@ Run all commands in an elevated PowerShell (Administrator) terminal inside your 
 
 ### Step 2.1 Build or Prepare `mazetrix-windows-amd64.exe`
 
-On a build machine with Go 1.24+ installed:
+On a build machine with Go 1.27+ installed:
 
 ```powershell
 $env:GOOS = "windows"

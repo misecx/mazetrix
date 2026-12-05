@@ -42,7 +42,7 @@ docker compose up -d
 - Giao diện Console cục bộ (`127.0.0.1`): `http://127.0.0.1:9090`
 - Kiểm thử bẫy tệp bí mật: `curl -i http://127.0.0.1:8080/.env`
 
-### Cách 2: Cài đặt trực tiếp bằng Go 1.24+
+### Cách 2: Cài đặt trực tiếp bằng Go 1.27+
 
 ```bash
 go install github.com/misecx/mazetrix/cmd/mazetrix@latest
@@ -115,7 +115,7 @@ mazetrix doctor -config mazetrix.json
 
 | Tính năng | Mazetrix | Anubis | Endlessh | Fail2ban | CrowdSec |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| Ngôn ngữ & Thư viện ngoài | Go 1.24 (0 ngoài) | Go | C | Python | Go + SQLite/Hub |
+| Ngôn ngữ & Thư viện ngoài | Go 1.27 (0 ngoài) | Go | C | Python | Go + SQLite/Hub |
 | RFC 9421 + Kiểm tra ngược DNS | Sẵn có | Thủ công | Không | Không | Bouncer riêng |
 | Mê cung Markov + HTTP Tarpit | Sẵn có | Không | Chỉ SSH | Không | Không |
 | PoW thích ứng trên Web Worker | Sẵn có | Có | Không | Không | Bouncer riêng |

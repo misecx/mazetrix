@@ -73,7 +73,7 @@ sha256sum -c --ignore-missing SHA256SUMS && sudo install -m 0755 mazetrix-linux-
 mazetrix selftest -tells
 ```
 
-### Option 3: Build or Install Anywhere with Go 1.24+
+### Option 3: Build or Install Anywhere with Go 1.27+
 
 ```bash
 go install github.com/misecx/mazetrix/cmd/mazetrix@latest
@@ -153,7 +153,7 @@ mazetrix doctor -config mazetrix.json
 
 | Capability | Mazetrix | Anubis | Endlessh | Fail2ban | CrowdSec |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| Language & Runtime Deps | Go 1.24 (0 external) | Go | C | Python | Go + SQLite/Hub |
+| Language & Runtime Deps | Go 1.27 (0 external) | Go | C | Python | Go + SQLite/Hub |
 | RFC 9421 + rDNS Good-Bot Guard | Built-in | Partial / manual | No | No | AppSec / Bouncer |
 | AI Markov Labyrinth + Tarpit | Built-in | No (PoW only) | SSH only | No | No |
 | Adaptive Web-Worker PoW | Built-in | Yes | No | No | Add-on bouncer |
@@ -166,7 +166,7 @@ mazetrix doctor -config mazetrix.json
 
 ## Verified Performance Benchmarks
 
-Measured on Apple M3 Max (14-core ARM64, Go 1.24 with PGO enabled, `profile=balanced`, `enforce=full`, `X-Mazetrix-Connector-Token` enabled, zero external Go modules):
+Measured on Apple M3 Max (14-core ARM64, Go 1.27 with PGO enabled, `profile=balanced`, `enforce=full`, `X-Mazetrix-Connector-Token` enabled, zero external Go modules):
 
 | Workload / Benchmark | Before (Single Mutex + Backtracking Gate) | After (64-Shard Store + Zero-Alloc Hot Path + PGO) | Improvement |
 | :--- | :--- | :--- | :--- |
@@ -177,7 +177,7 @@ Measured on Apple M3 Max (14-core ARM64, Go 1.24 with PGO enabled, `profile=bala
 
 **Telemetry & Prometheus `/metrics`:** `:9090/api/summary` and `:9090/metrics` expose lock-free 281-bucket rolling 60-second `inspect_latency` and `sidecar_latency` histograms (`p50`/`p95`/`p99`/`max`), real OS `process_cpu_sec`, 16-stripe 5-second delta `time_series` buckets, and live Ring 1/2/3 listener status.
 
-**Why Pure Go 1.24 (vs. a Rust Rewrite):** At `0.025 ms` in-process inspection and `0.057–0.069 ms` Sidecar round-trip over Unix/Loopback, OS socket/kernel scheduling outweighs language compute cost. Keeping pure Go 1.24 stdlib preserves zero external dependencies, single-binary cross-compilation (`linux`/`darwin`/`windows`), `GOMEMLIMIT` cgroup auto-tuning, and stdlib TLS/HTTP/2 safety without CGo FFI overhead.
+**Why Pure Go 1.27 (vs. a Rust Rewrite):** At `0.023–0.025 ms` in-process inspection (`BenchmarkGatewayMixedHistogram`) and `0.057–0.069 ms` Sidecar round-trip over Unix/Loopback, OS socket/kernel scheduling outweighs language compute cost. Keeping pure Go 1.27 stdlib preserves zero external dependencies, single-binary cross-compilation (`linux`/`darwin`/`windows`), Green Tea GC, container-aware `GOMAXPROCS`/`GOMEMLIMIT` cgroup auto-tuning, and stdlib post-quantum hybrid TLS 1.3 (`X25519MLKEM768`) without CGo FFI overhead.
 
 ---
 

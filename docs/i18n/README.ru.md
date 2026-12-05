@@ -40,7 +40,7 @@ docker compose up -d
 - Локальная консоль (`127.0.0.1`): `http://127.0.0.1:9090`
 - Проверка ловушки `/.env`: `curl -i http://127.0.0.1:8080/.env`
 
-Либо сборка через Go 1.24+:
+Либо сборка через Go 1.27+:
 
 ```bash
 go install github.com/misecx/mazetrix/cmd/mazetrix@latest

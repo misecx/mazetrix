@@ -40,7 +40,7 @@ docker compose up -d
 - Lokale Konsole (`127.0.0.1`): `http://127.0.0.1:9090`
 - Test der `/.env`-Falle: `curl -i http://127.0.0.1:8080/.env`
 
-Oder mit Go 1.24+ bauen und prüfen:
+Oder mit Go 1.27+ bauen und prüfen:
 
 ```bash
 go install github.com/misecx/mazetrix/cmd/mazetrix@latest

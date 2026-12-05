@@ -40,7 +40,7 @@ docker compose up -d
 - 로컬 콘솔 (`127.0.0.1`): `http://127.0.0.1:9090`
 - 허니팟 트랩 확인: `curl -i http://127.0.0.1:8080/.env`
 
-Go 1.24+로 직접 빌드 및 테스트:
+Go 1.27+로 직접 빌드 및 테스트:
 
 ```bash
 go install github.com/misecx/mazetrix/cmd/mazetrix@latest

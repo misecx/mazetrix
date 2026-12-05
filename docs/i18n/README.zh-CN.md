@@ -40,7 +40,7 @@ docker compose up -d
 - 本地控制台（`127.0.0.1` 回环）：`http://127.0.0.1:9090`
 - 测试敏感文件诱饵：`curl -i http://127.0.0.1:8080/.env`
 
-或使用 Go 1.24+ 直接安装并运行：
+或使用 Go 1.27+ 直接安装并运行：
 
 ```bash
 go install github.com/misecx/mazetrix/cmd/mazetrix@latest

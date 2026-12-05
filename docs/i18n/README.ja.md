@@ -40,7 +40,7 @@ docker compose up -d
 - ローカルコンソール（`127.0.0.1`）：`http://127.0.0.1:9090`
 - おとりエンドポイント確認：`curl -i http://127.0.0.1:8080/.env`
 
-Go 1.24+ での直接ビルド・検証手順：
+Go 1.27+ での直接ビルド・検証手順：
 
 ```bash
 go install github.com/misecx/mazetrix/cmd/mazetrix@latest

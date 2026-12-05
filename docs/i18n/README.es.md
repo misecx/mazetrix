@@ -40,7 +40,7 @@ docker compose up -d
 - Consola local (`127.0.0.1`): `http://127.0.0.1:9090`
 - Probar trampa `/.env`: `curl -i http://127.0.0.1:8080/.env`
 
-O compilar con Go 1.24+:
+O compilar con Go 1.27+:
 
 ```bash
 go install github.com/misecx/mazetrix/cmd/mazetrix@latest

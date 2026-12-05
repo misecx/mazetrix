@@ -22,7 +22,12 @@ func ClientTLSConfig(caFile, certFile, keyFile, serverName string, insecure bool
 		MinVersion:         tls.VersionTLS12,
 		ServerName:         serverName,
 		InsecureSkipVerify: insecure,
-		CurvePreferences:   []tls.CurveID{tls.X25519, tls.CurveP256},
+		CurvePreferences: []tls.CurveID{
+			tls.X25519MLKEM768,
+			tls.SecP256r1MLKEM768,
+			tls.X25519,
+			tls.CurveP256,
+		},
 	}
 	if caFile != "" {
 		pemBytes, err := os.ReadFile(caFile)

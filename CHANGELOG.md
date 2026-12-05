@@ -3,6 +3,20 @@
 All notable changes to Mazetrix Community Edition (GNU AGPL-3.0) are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.2] - 2026-12-05
+
+### Security
+- **Go 1.27.4 Toolchain & Runtime Baseline (`go 1.27`):** Upgraded `go.mod`, Docker builder (`golang:1.27.4-alpine`), and CI/Release workflows from EOL Go 1.24 to Go 1.27.4, remediating `CVE-2026-97054` (HTTP/1 `MaxBytesReader` concurrent header race) and `#cgo` build-time CVEs while activating all Go 1.25–1.27 `GODEBUG` security defaults (`tlssha1=0`, `urlstrictcolons=1`, `x509sha256skid=1`, `containermaxprocs=1`, `updatemaxprocs=1`).
+- **Post-Quantum Hybrid TLS 1.3 (`X25519MLKEM768` + `SecP256r1MLKEM768`):** Enabled ML-KEM hybrid key exchange preferences in `internal/tlsutil` and `internal/pki` (Control Plane, mTLS, and SNI server configs) while maintaining seamless fallback to `X25519`, `P-256`, and TLS 1.2.
+
+### Performance
+- **Go 1.27 Green Tea GC + Small-Object Allocator + Refreshed PGO:** Regenerated `cmd/mazetrix/default.pgo` on Go 1.27.4 (`BenchmarkGatewayMixedHistogram-14` `2,149 ns/op`, `23.00 µs` p50, `465k RPS`, `2,095 B/op`), with native container-aware `GOMAXPROCS` and `encoding/json/v2`-backed stdlib JSON decoding.
+
+## [1.3.1] - 2026-12-04
+
+### Added & Fixed
+- **Native Win32 Service Control Manager (SCM) & Windows Server 2016–2025 Support:** Pure-Go `advapi32.dll` Win32 SCM dispatcher (`StartServiceCtrlDispatcherW` / `RegisterServiceCtrlHandlerExW` / `SetServiceStatus`), BOM-free `mazetrix.json` handling across Windows PowerShell 5.1 and PowerShell 7, `ValidateSafeFileSinkPath` Windows drive-letter normalization, and IIS 8.0–10.0 `MazetrixHttpModule.cs` (`csc.exe /langversion:5`) compatibility matrix.
+
 ## [1.3.0] - 2026-12-04
 
 ### Added

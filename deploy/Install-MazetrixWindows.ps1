@@ -34,7 +34,7 @@ if ($Uninstall) {
 
 $osVer = [System.Environment]::OSVersion.Version
 if ($osVer.Major -lt 10) {
-    throw "Mazetrix agent binary (Go 1.24+, PE Subsystem 10.0) requires Windows Server 2016+ (NT 10.0). Detected Windows $($osVer.Major).$($osVer.Minor). For Windows Server 2012/2012 R2 IIS 8.0/8.5, install only connectors\iis\Install-MazetrixIIS.ps1 pointing to a remote Linux or Windows Server 2016+ Mazetrix sidecar."
+    throw "Mazetrix agent binary (Go 1.27+, PE Subsystem 10.0) requires Windows Server 2016+ (NT 10.0). Detected Windows $($osVer.Major).$($osVer.Minor). For Windows Server 2012/2012 R2 IIS 8.0/8.5, install only connectors\iis\Install-MazetrixIIS.ps1 pointing to a remote Linux or Windows Server 2016+ Mazetrix sidecar."
 }
 
 if (-not (Test-Path $BinaryPath)) {
