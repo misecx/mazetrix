@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 	"unicode"
 )
 
@@ -127,19 +128,19 @@ type Site struct {
 
 // Detection switches the detectors on and off and tunes their points.
 type Detection struct {
-	TLSFingerprint       bool           `json:"tls_fingerprint"`
-	TLSFingerprintHeader string         `json:"tls_fingerprint_header"`
-	TrustConnectorJA4    bool           `json:"trust_connector_ja4,omitempty"`
-	HeaderConsistency    bool           `json:"header_consistency"`
-	IgnoreMissingHeaders []string       `json:"ignore_missing_headers,omitempty"`
-	ExtraPasswordFields  []string       `json:"extra_password_fields,omitempty"`
-	VerifyGoodBots       bool           `json:"verify_good_bots"`
-	GoodBotDNSTimeoutMs  int            `json:"good_bot_dns_timeout_ms"`
-	GoodBotNoRDNS        []string       `json:"good_bot_no_rdns,omitempty"`
-	AssetBehavior        bool           `json:"asset_behavior"`
-	AssetMinPages        int            `json:"asset_min_pages"`
-	SensorJS             bool           `json:"sensor_js"`
-	UARotation           int            `json:"ua_rotation"`
+	TLSFingerprint            bool                  `json:"tls_fingerprint"`
+	TLSFingerprintHeader      string                `json:"tls_fingerprint_header"`
+	TrustConnectorJA4         bool                  `json:"trust_connector_ja4,omitempty"`
+	HeaderConsistency         bool                  `json:"header_consistency"`
+	IgnoreMissingHeaders      []string              `json:"ignore_missing_headers,omitempty"`
+	ExtraPasswordFields       []string              `json:"extra_password_fields,omitempty"`
+	VerifyGoodBots            bool                  `json:"verify_good_bots"`
+	GoodBotDNSTimeoutMs       int                   `json:"good_bot_dns_timeout_ms"`
+	GoodBotNoRDNS             []string              `json:"good_bot_no_rdns,omitempty"`
+	AssetBehavior             bool                  `json:"asset_behavior"`
+	AssetMinPages             int                   `json:"asset_min_pages"`
+	SensorJS                  bool                  `json:"sensor_js"`
+	UARotation                int                   `json:"ua_rotation"`
 	IPRateMultiplier          int                   `json:"ip_rate_multiplier,omitempty"`
 	AllowGraphQLIntrospection bool                  `json:"allow_graphql_introspection,omitempty"`
 	SanctionedAudit           SanctionedAuditConfig `json:"sanctioned_audit,omitempty"`
@@ -157,10 +158,25 @@ type WebBotAuth struct {
 
 // PolymorphicDeception controls anti-fingerprinting & anti-AI-filtering behaviors.
 type PolymorphicDeception struct {
-	RotateCanaryHeader bool `json:"rotate_canary_header,omitempty"`
-	RotatePeriodDays   int  `json:"rotate_period_days,omitempty"`
-	TimingJitterPct    int  `json:"timing_jitter_pct,omitempty"`
-	StealthSteering    bool `json:"stealth_steering,omitempty"`
+	RotateCanaryHeader bool  `json:"rotate_canary_header,omitempty"`
+	RotatePeriodDays   int   `json:"rotate_period_days,omitempty"`
+	EpochHours         int   `json:"epoch_hours,omitempty"`
+	AutoRatchetSwarm   *bool `json:"auto_ratchet_swarm,omitempty"`
+	TimingJitterPct    int   `json:"timing_jitter_pct,omitempty"`
+	StealthSteering    bool  `json:"stealth_steering,omitempty"`
+}
+
+// EffectiveEpochHours returns the polymorphic world-seed rotation period in hours (default 12h).
+func (p PolymorphicDeception) EffectiveEpochHours() int {
+	if p.EpochHours > 0 {
+		return p.EpochHours
+	}
+	return 12
+}
+
+// EffectiveAutoRatchetSwarm reports whether multi-IP swarm confirmation auto-ratchets the site epoch.
+func (p PolymorphicDeception) EffectiveAutoRatchetSwarm() bool {
+	return p.AutoRatchetSwarm == nil || *p.AutoRatchetSwarm
 }
 
 // EscalationPolicy controls per-attacker engagement budgets, natural cool-down,
@@ -263,6 +279,7 @@ func defaultDeception() Deception {
 		Polymorphic: PolymorphicDeception{
 			RotateCanaryHeader: false,
 			RotatePeriodDays:   7,
+			EpochHours:         12,
 			TimingJitterPct:    35,
 			StealthSteering:    true,
 		},
@@ -373,6 +390,7 @@ func ApplyProfile(c *Config, name string) error {
 	c.Deception.UnknownHost = def.Deception.UnknownHost
 	c.Deception.ChallengeStatus = def.Deception.ChallengeStatus
 	c.Deception.Polymorphic.StealthSteering = def.Deception.Polymorphic.StealthSteering
+	c.Deception.Polymorphic.EpochHours = def.Deception.Polymorphic.EpochHours
 	c.Deception.HoneyVuln.Enabled = def.Deception.HoneyVuln.Enabled
 	c.Deception.HoneyVuln.ProtocolCanary = def.Deception.HoneyVuln.ProtocolCanary
 
@@ -403,6 +421,7 @@ func ApplyProfile(c *Config, name string) error {
 		c.Detection.SensorJS = true
 		c.Detection.AssetMinPages = 4
 		c.Deception.UnknownHost = "decoy"
+		c.Deception.Polymorphic.EpochHours = 6
 		pts("library_ua", 20, "header_mismatch", 30, "tls_ua_mismatch", 45, "fake_good_bot", 60)
 	case "paranoid":
 		c.Scoring.ChallengeAt, c.Scoring.DeceiveAt = 20, 40
@@ -412,6 +431,7 @@ func ApplyProfile(c *Config, name string) error {
 		c.Detection.AssetMinPages = 3
 		c.Detection.UARotation = 3
 		c.Deception.UnknownHost = "decoy"
+		c.Deception.Polymorphic.EpochHours = 6
 		c.Tarpit.FirstByteMs, c.Tarpit.MaxHoldSec = 3000, 30
 		pts("library_ua", 30, "header_mismatch", 40, "tls_ua_mismatch", 60, "fake_good_bot", 80, "no_assets", 30, "empty_ua", 40, "session_ip_fanout", 10)
 	case "api":
@@ -432,10 +452,44 @@ func ApplyProfile(c *Config, name string) error {
 			c.Steering.PromptShield.Initialized = true
 		}
 		c.Deception.Polymorphic.StealthSteering = false
+		c.Deception.Polymorphic.EpochHours = 6
 		c.Detection.SensorJS = true
 		pts("library_ua", 25)
 	}
 	return nil
+}
+
+// EffectiveSiteID returns a stable site identifier for per-site world-seed isolation.
+func (c *Config) EffectiveSiteID() string {
+	if s := strings.TrimSpace(c.SiteName); s != "" {
+		return s
+	}
+	if d := strings.TrimSpace(c.Deception.Domain); d != "" {
+		return d
+	}
+	return "default"
+}
+
+// GlobalEpochAt computes the site-wide polymorphic epoch ID at time now plus any atomic ratchet bump.
+// Infrastructure topology seeds depend strictly on (Secret, SiteID, GlobalEpochID) and never on client IP/Cohort,
+// eliminating 2-IP differential mutation oracles while rotating surfaces continuously across time.
+func (c *Config) GlobalEpochAt(now time.Time, manualBump uint32) uint32 {
+	hours := c.Deception.Polymorphic.EffectiveEpochHours()
+	periodSec := int64(hours) * 3600
+	if periodSec <= 0 {
+		periodSec = 12 * 3600
+	}
+	sum := sha256.Sum256([]byte("mz-epoch-phase|" + c.Secret + "|" + c.EffectiveSiteID()))
+	phase := int64(uint32(sum[0])<<24|uint32(sum[1])<<16|uint32(sum[2])<<8|uint32(sum[3])) % periodSec
+	if now.IsZero() {
+		now = time.Now()
+	}
+	unix := now.UTC().Unix()
+	if unix < 0 {
+		unix = 0
+	}
+	base := uint32((unix + phase) / periodSec)
+	return base + manualBump
 }
 
 // EffectiveAdminBase returns the normalized fake admin console base path (default "/admin-staging").

@@ -84,7 +84,7 @@
         <div id="login-error" class="alert-err hidden" role="alert"></div>
         <button type="submit" class="btn btn-primary btn-block" data-i18n="login_submit">Đăng nhập an toàn</button>
       </form>
-      <div class="login-footer" id="login-footer-version">Mazetrix v1.3.2 &bull; &copy; 2026 PhuongNA (@misecx)</div>
+      <div class="login-footer" id="login-footer-version">Mazetrix v1.4.0 &bull; &copy; 2026 PhuongNA (@misecx)</div>
     </div>
   </div>
 
@@ -317,22 +317,66 @@
           </div>
         </div>
 
-        <!-- Golden Ratio 1.618 : 1 Middle Split -->
+        <!-- 6-Card Live System Health & Polymorphic Moving-Target Defense Cockpit Strip -->
+        <div class="cockpit-strip-6" id="cockpit-strip">
+          <div class="cockpit-card">
+            <div class="cockpit-k" data-i18n="cp_latency">Độ trễ quyết định (p50/p99)</div>
+            <div class="cockpit-v mono" id="cp-val-latency">—</div>
+            <div class="cockpit-sub mono" id="cp-sub-latency">Inspect / Sidecar 60s</div>
+          </div>
+          <div class="cockpit-card">
+            <div class="cockpit-k" data-i18n="cp_tarpit_arena">Tarpit &amp; Arena 0-Pointer</div>
+            <div class="cockpit-v mono" id="cp-val-arena">0 / 4,096</div>
+            <div class="cockpit-sub mono" id="cp-sub-arena">Tarpit: 0 / 512 · &le;13.6 MiB</div>
+          </div>
+          <div class="cockpit-card cockpit-card-mtd">
+            <div class="cockpit-head-row">
+              <span class="cockpit-k" data-i18n="cp_epoch">Epoch Đa hình (MTD)</span>
+              <button type="button" id="btn-cockpit-ratchet" class="btn btn-xs btn-tinted" data-i18n="btn_rotate_epoch">Xoay Epoch</button>
+            </div>
+            <div class="cockpit-v mono" id="cp-val-epoch">#0</div>
+            <div class="cockpit-sub mono" id="cp-sub-epoch">12h · 0 ratchets · Auto-Swarm ON</div>
+          </div>
+          <div class="cockpit-card">
+            <div class="cockpit-k" data-i18n="cp_swarms">Chiến dịch Swarm &amp; AI</div>
+            <div class="cockpit-v mono" id="cp-val-swarms">0 Swarm · 0 AI</div>
+            <div class="cockpit-sub mono" id="cp-sub-swarms">0 Pivot đa IP xác thực</div>
+          </div>
+          <div class="cockpit-card">
+            <div class="cockpit-k" data-i18n="cp_asymmetry">Bất đối xứng Tiêu hao</div>
+            <div class="cockpit-v mono" id="cp-val-asym">0x</div>
+            <div class="cockpit-sub mono" id="cp-sub-asym">Giữ 0s vs CPU 0.00s</div>
+          </div>
+          <div class="cockpit-card">
+            <div class="cockpit-k" data-i18n="cp_runtime">Sức khỏe Runtime</div>
+            <div class="cockpit-v mono" id="cp-val-runtime">— MB</div>
+            <div class="cockpit-sub mono" id="cp-sub-runtime">0 goroutines · 0 drop</div>
+          </div>
+        </div>
+
+        <!-- Golden Ratio 1.618 : 1 Middle Split (Unified Macro Modes: 5m Bars + Option C Sankey + Option B 3-Ring Topology) -->
         <div class="mid-grid">
           <div class="panel">
-            <div class="panel-head">
+            <div class="panel-head panel-head-wrap">
               <div class="panel-title-wrap">
                 <svg class="ic panel-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18l5-6 4 3 5-7 4 4"/><path d="M3 20h18"/></svg>
-                <h2 data-i18n="chart_title">Lưu lượng &amp; Hoạt động đánh lừa</h2>
+                <h2 data-i18n="chart_title">Lưu lượng &amp; Bản đồ Toàn cảnh</h2>
               </div>
-              <div class="legend">
-                <span><i class="s-dot dot-ok"></i><span data-i18n="leg_real">Hợp lệ</span></span>
-                <span><i class="s-dot dot-chal-bar"></i><span data-i18n="leg_chal">Thử thách</span></span>
-                <span><i class="s-dot dot-crit"></i><span data-i18n="leg_dec">Đánh lừa / AI</span></span>
+              <div class="viz-head-right">
+                <div class="seg-group" id="overview-viz-tabs" role="tablist" aria-label="Overview Visualization Mode">
+                  <button type="button" role="tab" aria-selected="true" class="seg active" data-viz="bars" data-i18n="viz_tab_bars">5 Phút (60 mốc)</button>
+                  <button type="button" role="tab" aria-selected="false" class="seg" data-viz="sankey" data-i18n="viz_tab_sankey">Sankey Luồng (C)</button>
+                  <button type="button" role="tab" aria-selected="false" class="seg" data-viz="topology" data-i18n="viz_tab_topo">Tô-pô 3 Vòng (B)</button>
+                </div>
+                <div class="legend" id="overview-viz-legend">
+                  <span><i class="s-dot dot-ok"></i><span data-i18n="leg_real">Hợp lệ</span></span>
+                  <span><i class="s-dot dot-chal-bar"></i><span data-i18n="leg_chal">Thử thách</span></span>
+                  <span><i class="s-dot dot-crit"></i><span data-i18n="leg_dec">Đánh lừa / AI</span></span>
+                </div>
               </div>
             </div>
             <div class="panel-body">
-              <svg id="traffic-chart" class="chart-svg" viewBox="0 0 760 220" preserveAspectRatio="xMidYMid meet"></svg>
+              <svg id="traffic-chart" class="chart-svg" viewBox="0 0 760 250" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Live Deception Telemetry Visualization"></svg>
             </div>
           </div>
 
@@ -481,8 +525,62 @@
         </div>
       </section>
 
-      <!-- VIEW 5: Sessions & Forensics -->
+      <!-- VIEW 5: Sessions, Correlated Actor Swarms & Attack Story Map (Option A Swimlane DAG + Option C Waterfall) -->
       <section id="view-sessions" class="view-pane hidden">
+        <!-- Correlated Actor & AI Campaign Roster + Attack Story Panel -->
+        <div class="panel attack-story-panel">
+          <div class="panel-head panel-head-wrap">
+            <div class="panel-title-wrap">
+              <svg class="ic panel-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8.5 6h7M7.3 8.2l3.4 7.6M16.7 8.2l-3.4 7.6"/></svg>
+              <div>
+                <h2 data-i18n="story_heading">Bản đồ Đường đi Kẻ tấn công &amp; Kiểm soát Chiến thuật</h2>
+                <div class="story-subtitle" id="story-target-meta" data-i18n="story_sub_idle">Chọn một chiến dịch Swarm đa IP hoặc phiên bên dưới để dựng đồ thị đường đi 6 giai đoạn &amp; thác nước điểm nghi vấn.</div>
+              </div>
+            </div>
+            <div class="tactical-bar" id="tactical-bar">
+              <button type="button" id="btn-tac-quarantine" class="btn btn-sm btn-crimson-soft" data-i18n="tac_quarantine">Cách ly Chiến dịch</button>
+              <button type="button" id="btn-tac-tarpit" class="btn btn-sm btn-amber-soft" data-i18n="tac_deep_tarpit">Tarpit Sâu</button>
+              <button type="button" id="btn-tac-rotate" class="btn btn-sm btn-tinted" data-i18n="tac_rotate_trap">Xoay Bẫy Đa hình</button>
+              <button type="button" id="btn-tac-release" class="btn btn-sm btn-outline" data-i18n="tac_release">Mở khóa</button>
+              <button type="button" id="btn-tac-bundle" class="btn btn-sm btn-outline" data-i18n="tac_export_bundle">Xuất Hồ sơ (SHA-256)</button>
+            </div>
+          </div>
+
+          <div class="panel-body story-workspace">
+            <!-- Correlated Actor / Swarm Horizontal Roster Strip -->
+            <div class="roster-header-row">
+              <span class="storage-k" data-i18n="roster_lbl">Tác nhân Tương quan Đa IP &amp; Phiên Đáng ngờ Hàng đầu</span>
+              <span class="mono roster-stats" id="roster-stats-pill">0 Actors · Epoch #0</span>
+            </div>
+            <div class="roster-strip" id="forensic-roster" tabindex="0" aria-label="Correlated Threat Actors and Sessions"></div>
+
+            <!-- Option A: 6-Stage Behavioral Kill-Chain Swimlane SVG DAG (>=768px) -->
+            <div class="story-section-head">
+              <span class="storage-k" data-i18n="dag_title">Phương án A · Đồ thị Chuỗi Hành vi 6 Giai đoạn (Kill-Chain Swimlane DAG &amp; Vòng cung Pivot Đa IP)</span>
+              <span class="story-legend-inline">
+                <span class="badge badge-sky" data-i18n="dag_leg_loop">×N Gom vòng lặp</span>
+                <span class="badge badge-amber" data-i18n="dag_leg_pivot">Nét đứt: Pivot Đa IP</span>
+                <span class="badge badge-crimson">MITRE ATT&amp;CK</span>
+              </span>
+            </div>
+            <div class="story-dag-scroll story-dag-desktop" tabindex="0" aria-label="6-Swimlane Attack Path Graph">
+              <svg id="attack-dag-svg" class="attack-dag-svg" viewBox="0 0 1140 310" preserveAspectRatio="xMidYMid meet" role="img" aria-label="6-Stage Behavioral Kill-Chain DAG"></svg>
+            </div>
+
+            <!-- Mobile (<768px / 320px) Zero-Overflow Vertical 6-Stage Kill-Chain Stepper -->
+            <ol id="attack-stepper-mobile" class="story-stepper-mobile" aria-label="6-Stage Attack Path Stepper"></ol>
+
+            <!-- Option C: Synchronized Suspicion Score Step-Curve & Tarpit Hold Waterfall -->
+            <div class="story-section-head">
+              <span class="storage-k" data-i18n="wf_title">Phương án C · Đường bậc Điểm Nghi vấn &amp; Thác nước Thời gian Giam giữ Tarpit</span>
+              <span class="mono roster-stats" id="wf-summary-pill">—</span>
+            </div>
+            <div class="waterfall-scroll" tabindex="0" aria-label="Suspicion Score and Tarpit Hold Waterfall">
+              <svg id="attack-waterfall-svg" class="waterfall-svg" viewBox="0 0 1140 195" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Suspicion Score Step-Curve and Tarpit Hold Waterfall"></svg>
+            </div>
+          </div>
+        </div>
+
         <div class="panel">
           <div class="panel-head">
             <div class="panel-title-wrap">
@@ -540,7 +638,7 @@
             </form>
             <div id="bait-result" class="result-box hidden"></div>
           </div>
-          <div class="table-wrap border-top">
+          <div class="table-wrap border-top" tabindex="0">
             <table class="data-table">
               <thead>
                 <tr>
@@ -690,7 +788,7 @@
                 <button type="submit" class="btn btn-primary" data-i18n="btn_add_short">Thêm</button>
               </form>
             </div>
-            <div class="table-wrap border-top">
+            <div class="table-wrap border-top" tabindex="0">
               <table class="data-table">
                 <thead>
                   <tr>
@@ -787,7 +885,7 @@
                   <label class="ps-check"><input type="checkbox" id="sp-rr-skip-body"> <span>skip_body</span></label>
                   <button type="button" class="btn btn-sm btn-outline" id="sp-btn-add-route" data-i18n="btn_add_short">Thêm</button>
                 </div>
-                <div class="table-wrap mt-8">
+                <div class="table-wrap mt-8" tabindex="0">
                   <table class="data-table">
                     <thead>
                       <tr>
@@ -883,7 +981,7 @@
               <pre id="ps-preview-out" class="ps-pre"></pre>
             </div>
 
-            <div class="table-wrap border-top mt-16">
+            <div class="table-wrap border-top mt-16" tabindex="0">
               <table class="data-table">
                 <thead>
                   <tr>
@@ -1158,7 +1256,7 @@
             </form>
           </div>
 
-          <div class="table-wrap border-top">
+          <div class="table-wrap border-top" tabindex="0">
             <table class="data-table">
               <thead>
                 <tr>
@@ -1330,7 +1428,7 @@
                 <pre id="apikey-created-val"></pre>
               </div>
             </div>
-            <div class="table-wrap border-top">
+            <div class="table-wrap border-top" tabindex="0">
               <table class="data-table">
                 <thead>
                   <tr>
@@ -1349,7 +1447,7 @@
 
       <!-- Institutional Footer -->
       <footer class="workspace-footer">
-        <span id="footer-product-version">Mazetrix CE v1.3.2 &bull; ASM &amp; Cyber Deception Platform</span>
+        <span id="footer-product-version">Mazetrix CE v1.4.0 &bull; ASM &amp; Cyber Deception Platform</span>
         <span id="workspace-copyright">&copy; 2026 PhuongNA (@misecx). Licensed under GNU AGPL-3.0.</span>
       </footer>
     </main>

@@ -11,7 +11,7 @@ const ShortName = "Mazetrix"
 
 // Version, Commit, BuildDate, and Footer can be injected via Go -ldflags -X at build time.
 var (
-	Version   = "1.3.2"
+	Version   = "1.4.0"
 	Commit    = "dev"
 	BuildDate = "unknown"
 	Footer    string

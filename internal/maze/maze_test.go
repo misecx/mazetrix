@@ -273,3 +273,46 @@ func TestVietnameseLocaleAndVerticalPacksAndOPSEC(t *testing.T) {
 		t.Fatalf("truncateRunes broke UTF-8: valid=%v runes=%d", utf8.ValidString(cut), utf8.RuneCountInString(cut))
 	}
 }
+
+func TestPolymorphicInfraSeedZeroOracleAndEpochGrace(t *testing.T) {
+	m, _ := newMaze(t, func(c *config.Config) {
+		c.Deception.Polymorphic.EpochHours = 6
+	})
+	// 1. Zero 2-IP Mutation Oracle: two unrelated sessions fetching API/doc/env at the same epoch
+	// observe identical structural totals, link targets, and >=90% identical .env lines.
+	apiA := string(m.Serve("/kb-archive/api/v1/users", url.Values{"page": {"1"}}, "1111111111").Body)
+	apiB := string(m.Serve("/kb-archive/api/v1/users", url.Values{"page": {"1"}}, "2222222222").Body)
+	var docA, docB map[string]any
+	_ = json.Unmarshal([]byte(apiA), &docA)
+	_ = json.Unmarshal([]byte(apiB), &docB)
+	if docA["total"] != docB["total"] || int(docA["total"].(float64)) == 184250+5000 {
+		t.Fatalf("expected identical non-magic total across sessions, got A=%v B=%v", docA["total"], docB["total"])
+	}
+
+	// 2. Capture a signed link in Epoch E, ratchet to Epoch E+1, verify Epoch-1 grace accepts the old slug
+	// while the world content & totals genuinely morph on Epoch E+1!
+	ep0 := m.CurrentEpoch()
+	linkE0 := m.EntryLink("crawler-in-flight")
+	title0, ok0 := m.VerifyDocPath(linkE0.Href)
+	if !ok0 || title0 == "" {
+		t.Fatalf("linkE0 failed verification in ep0: %q", linkE0.Href)
+	}
+
+	ep1, ratcheted := m.RatchetEpoch(false)
+	if !ratcheted || ep1 != ep0+1 {
+		t.Fatalf("expected ratchet ep0=%d -> ep0+1, got ep1=%d ratcheted=%v", ep0, ep1, ratcheted)
+	}
+	// Cooldown blocks non-forced back-to-back swarm ratchet within 30m:
+	if _, r2 := m.RatchetEpoch(false); r2 {
+		t.Fatal("expected 30m cooldown to block non-forced rapid ratchet")
+	}
+	// Epoch-1 grace still validates linkE0!
+	if titleGrace, okGrace := m.VerifyDocPath(linkE0.Href); !okGrace || titleGrace != title0 {
+		t.Fatalf("Epoch-1 grace rejected in-flight link %q: ok=%v title=%q", linkE0.Href, okGrace, titleGrace)
+	}
+	// New epoch link differs from old epoch link!
+	linkE1 := m.EntryLink("crawler-in-flight")
+	if linkE1.Href == linkE0.Href {
+		t.Fatalf("expected EntryLink to morph after epoch ratchet, both=%q", linkE1.Href)
+	}
+}

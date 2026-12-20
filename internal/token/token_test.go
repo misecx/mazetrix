@@ -304,3 +304,45 @@ func TestKerckhoffsPolymorphicPasswordPrefixes(t *testing.T) {
 		}
 	}
 }
+
+func TestTier128APIKeyZeroSeamUniformBase62AndLineage(t *testing.T) {
+	m := New("tier128-zero-seam-secret-0123456789abcdef")
+	upperInHead := 0
+	forbiddenB32DigitsInHead := 0
+	upperFirstChar := 0
+
+	for i := 0; i < 200; i++ {
+		sid := fmt.Sprintf("a0b1c2%04x", i)
+		ep := uint16((4800 + i) & 0x0fff)
+		slot := uint8((i % 7) + 1)
+		depth := uint8(i % 16)
+		key := m.APIKeyWithLineage(sid, ep, slot, depth)
+		if len(key) != 107 || !strings.HasPrefix(key, "sk_live_51") {
+			t.Fatalf("unexpected APIKey length/prefix: len=%d key=%q", len(key), key)
+		}
+		head16 := key[10:26] // formerly [a-z2-7]{16} seam!
+		if head16[0] >= 'B' {
+			upperFirstChar++
+		}
+		for j := 0; j < len(head16); j++ {
+			c := head16[j]
+			if c >= 'A' && c <= 'Z' {
+				upperInHead++
+			}
+			if c == '0' || c == '1' || c == '8' || c == '9' {
+				forbiddenB32DigitsInHead++
+			}
+		}
+		hits := m.Scan("Authorization: Bearer " + key)
+		if len(hits) != 1 {
+			t.Fatalf("iter %d: expected 1 hit, got %+v", i, hits)
+		}
+		if hits[0].SessionID != sid || hits[0].Epoch != ep || hits[0].Slot != slot || hits[0].HopDepth != depth {
+			t.Fatalf("iter %d: lineage mismatch got=%+v want=(%s,%d,%d,%d)", i, hits[0], sid, ep, slot, depth)
+		}
+	}
+	if upperInHead == 0 || forbiddenB32DigitsInHead == 0 || upperFirstChar == 0 {
+		t.Fatalf("alphabet seam or leading-char bias detected: upperInHead=%d digits0189=%d upperFirstChar=%d",
+			upperInHead, forbiddenB32DigitsInHead, upperFirstChar)
+	}
+}

@@ -49,19 +49,19 @@ Every GitHub Release includes hardened, PGO-optimized packages (`LimitNOFILE=104
 
 ```bash
 # Debian / Ubuntu (.deb — amd64 or arm64)
-curl -fsSLO https://github.com/misecx/mazetrix/releases/latest/download/mazetrix_1.3.2_linux_amd64.deb
+curl -fsSLO https://github.com/misecx/mazetrix/releases/latest/download/mazetrix_1.4.0_linux_amd64.deb
 curl -fsSLO https://github.com/misecx/mazetrix/releases/latest/download/SHA256SUMS
-sha256sum -c --ignore-missing SHA256SUMS && sudo dpkg -i mazetrix_1.3.2_linux_amd64.deb
+sha256sum -c --ignore-missing SHA256SUMS && sudo dpkg -i mazetrix_1.4.0_linux_amd64.deb
 
 # RHEL 9 / Rocky 9 / AlmaLinux 9 / Oracle Linux 9 / CentOS Stream 9 (.el9.rpm, GOAMD64=v2)
-sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/latest/download/mazetrix-1.3.2-1.el9.x86_64.rpm
+sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/latest/download/mazetrix-1.4.0-1.el9.x86_64.rpm
 
 # RHEL 8 / Rocky 8 / AlmaLinux 8 / Oracle Linux 8 / CentOS 7-8 (.el8.rpm, GOAMD64=v1)
-sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/latest/download/mazetrix-1.3.2-1.el8.x86_64.rpm
+sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/latest/download/mazetrix-1.4.0-1.el8.x86_64.rpm
 
 # Alpine Linux (.apk — x86_64 or aarch64, includes /etc/init.d/mazetrix)
-curl -fsSLO https://github.com/misecx/mazetrix/releases/latest/download/mazetrix_1.3.2_linux_x86_64.apk
-sudo apk add --allow-untrusted mazetrix_1.3.2_linux_x86_64.apk
+curl -fsSLO https://github.com/misecx/mazetrix/releases/latest/download/mazetrix_1.4.0_linux_x86_64.apk
+sudo apk add --allow-untrusted mazetrix_1.4.0_linux_x86_64.apk
 ```
 
 Or install the standalone static binary directly (`linux/amd64`, `linux/arm64`, `darwin/arm64`, `windows/amd64`):
@@ -83,7 +83,7 @@ set -a; . ./mazetrix.env; set +a
 mazetrix run -config mazetrix.json
 ```
 
-Verify stealth against 28 automated honeypot-tell checks at any time:
+Verify stealth against 31 automated honeypot-tell checks at any time:
 
 ```bash
 mazetrix selftest -tells
@@ -116,10 +116,10 @@ See [Windows Server &amp; IIS 10+ Guide](./docs/WINDOWS-IIS.md) for ARR setup, A
 | Pillar | What It Defends Against | How It Works |
 | :--- | :--- | :--- |
 | 1. RFC 9421 Web Bot Auth & SEO Guard | Blocking Googlebot/Bingbot by mistake, or bots spoofing search UAs | Verifies Ed25519/HTTP Message Signatures (`Signature` / `Signature-Input`) plus reverse DNS/ASN checks for search engines and ACME. |
-| 2. AI Labyrinth & HTTP Tarpit | Blind LLM scrapers (`Bytespider`, `CCBot`, `GPTBot`) ignoring `robots.txt` | Injects CSP-compliant hidden trap links into HTML; unauthorized crawlers hit an infinite Markov corpus throttled with small RAM-light byte drips. |
+| 2. Polymorphic AI Labyrinth & HTTP Tarpit | Blind LLM scrapers (`Bytespider`, `CCBot`, `GPTBot`) & autonomous agents | Epoch-rotating (`12h`/`6h`) route grammars, split-secret `/labyrinth/` quorum sinks, and `X-Cursor-Lease` provenance leases throttled with RAM-light byte drips. |
 | 3. JA4 + Agentic Signatures + 8 CMS Stacks | Autonomous pentest agents (`Artex`, `Strix`, `PentAGI`) & scanner noise | Detects `JA4`-to-User-Agent mismatches, OAST callbacks, IMDS SSRF, JWT `alg:none`, GraphQL alias abuse, and ships 8 built-in profiles (`generic`, `wordpress`, `joomla`, `drupal`, `ghost`, `strapi`, `laravel`, `nextjs-spa`). |
 | 4. Adaptive Web-Worker PoW & Polymorphic Honeycreds | Credential scanners probing `/.env`, `/.git/config`, `/backup.sql` | Real browsers never see an interstitial; flagged clients solve an inline SHA-256 PoW inside a Web Worker; `.env` probes receive per-secret HMAC-derived honeycreds that fire high-confidence alerts if replayed. |
-| 5. SSH Slow-Banner Tarpit & Exhaustion Telemetry | Port-22 brute force and spray bots | Endless slow-banner SSH listener (`internal/tcpdecoy`) plus live attacker-hours and LLM-token burn counters in `:9090`. |
+| 5. Attack Story DAG, Sankey & SSH Tarpit | Multi-step reconnaissance, lateral pivots & port-22 spray bots | Zero-pointer `13.5 MiB` journey arena powering 6-Stage Kill-Chain Swimlane DAG, Sankey flow, 3-Ring radar, 1-click tactical controls, and slow-banner SSH tarpit in `:9090`. |
 
 ---
 

@@ -477,6 +477,70 @@ func runTwelveTellAudit(baseURL string) ([]TellCheck, error) {
 		}
 	}
 
+	// T33: Tier-128 zero-seam pure Base62 sk_live_51 API key (107 chars, 0 '_'/'-' inside 99-char body, lineage recovery).
+	sk128 := tokA.APIKeyWithLineage("0a1b2c3d4e", 42, token.SlotMazeAPI, 5)
+	skBody := strings.TrimPrefix(sk128, "sk_live_")
+	skPureBase62 := len(sk128) == 107 && strings.HasPrefix(sk128, "sk_live_51") && len(skBody) == 99
+	for i := 0; i < len(skBody) && skPureBase62; i++ {
+		c := skBody[i]
+		if !((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')) {
+			skPureBase62 = false
+		}
+	}
+	skHits := tokA.Scan("Authorization: Bearer " + sk128)
+	t33 := skPureBase62 && len(skHits) == 1 && skHits[0].SessionID == "0a1b2c3d4e" &&
+		skHits[0].Epoch == 42 && skHits[0].Slot == token.SlotMazeAPI && skHits[0].HopDepth == 5
+
+	// T34: Cool-down response after engagement budget omits X-Robots-Tag: noindex and preserves Server header parity.
+	t34 := false
+	{
+		cdCfg := config.Default()
+		cdCfg.Secret = "selftest-t34-cooldown-secret-0123456789"
+		cdCfg.Upstream = baseURL
+		cdCfg.TrustedProxies = []string{"127.0.0.0/8", "::1/128"}
+		cdCfg.Tarpit.Enabled = false
+		cdCfg.Deception.Escalation.QuietMode = true
+		_ = cdCfg.Validate()
+		if cdSt, err := core.NewStore(cdCfg); err == nil {
+			defer cdSt.Close()
+			cdTok := token.New(cdCfg.Secret)
+			cdMz := maze.New(cdCfg, cdTok, nil)
+			if cdGW, err := gateway.New(cdCfg, cdSt, cdTok, cdMz, decoy.New(cdCfg, cdTok, cdMz, cdSt), nil); err == nil {
+				cdRec := httptest.NewRecorder()
+				cdReq := httptest.NewRequest(http.MethodGet, "/.env", nil)
+				cdReq.RemoteAddr = "127.0.0.1:44123"
+				cdReq.Header.Set("X-Forwarded-For", "198.51.100.249")
+				cdReq.Header.Set("User-Agent", selftestUA)
+				cdGW.ServeHTTP(cdRec, cdReq)
+				t34 = cdRec.Code == http.StatusServiceUnavailable &&
+					!strings.Contains(cdRec.Header().Get("X-Robots-Tag"), "noindex") &&
+					cdRec.Header().Get("Retry-After") == "3600" &&
+					strings.Contains(cdRec.Body.String(), "Scheduled Maintenance")
+			}
+		}
+	}
+
+	// T35: Polymorphic InfraSeed zero 2-IP oracle + epoch ratchet rotation + cl1. cursor_lease round-trip.
+	t35 := false
+	{
+		epCfg := config.Default()
+		epCfg.Secret = "selftest-t35-polymorphic-mtd-secret-01"
+		_ = epCfg.Validate()
+		epTok := token.New(epCfg.Secret)
+		epMz := maze.New(epCfg, epTok, nil)
+		a1 := string(epMz.Serve("/kb-archive/", nil, "0a0b0c0d01").Body)
+		a2 := string(epMz.Serve("/kb-archive/", nil, "0a0b0c0d02").Body)
+		hrRE := regexp.MustCompile(`href="(/kb-archive/[^"?]+)"`)
+		linksEq := strings.Join(hrRE.FindAllString(a1, -1), "|") == strings.Join(hrRE.FindAllString(a2, -1), "|")
+		tot0 := epMz.EpochTotalRecords("accounts")
+		ep0, _ := epMz.RatchetEpoch(true)
+		a3 := string(epMz.Serve("/kb-archive/", nil, "0a0b0c0d01").Body)
+		linksRot := strings.Join(hrRE.FindAllString(a1, -1), "|") != strings.Join(hrRE.FindAllString(a3, -1), "|")
+		lease := epTok.IssueCursorLease("0a0b0c0d01", ep0)
+		lSID, lEp, lOK := epTok.VerifyCursorLease(lease)
+		t35 = linksEq && linksRot && tot0 > 50000 && strings.HasPrefix(lease, "cl1.") && lOK && lSID == "0a0b0c0d01" && lEp == ep0
+	}
+
 	checks := []TellCheck{
 		{ID: "T01", Name: "No markup injected after </html>", Passed: !selftestAfterHTMLRE.MatchString(home)},
 		{ID: "T02", Name: "No static TODO(ops) HTML comment", Passed: !strings.Contains(home, "TODO(ops)")},
@@ -509,6 +573,9 @@ func runTwelveTellAudit(baseURL string) ([]TellCheck, error) {
 		TellCheck{ID: "T30", Name: "Generic WWW-Authenticate Bearer realm=\"restricted\"", Passed: t30},
 		TellCheck{ID: "T31", Name: "Polymorphic per-secret HMAC credential prefixes", Passed: t31},
 		TellCheck{ID: "T32", Name: "Sidecar init auto internal_prefix & mazetrix.env sync", Passed: t32},
+		TellCheck{ID: "T33", Name: "Tier-128 zero-seam Base62 sk_live_ & lineage recovery", Passed: t33},
+		TellCheck{ID: "T34", Name: "Cool-down 503 omits X-Robots-Tag noindex tell", Passed: t34},
+		TellCheck{ID: "T35", Name: "Polymorphic InfraSeed zero-oracle & cursor_lease HMAC", Passed: t35},
 	)
 	return checks, nil
 }

@@ -44,6 +44,20 @@ var (
 	big62      = big.NewInt(62)
 	bigTwo176  = new(big.Int).Lsh(big.NewInt(1), 176)
 	bigMask176 = new(big.Int).Sub(bigTwo176, big.NewInt(1))
+	big62Pow30 = new(big.Int).Exp(big.NewInt(62), big.NewInt(30), nil)
+)
+
+// Lineage slot identifiers embedded in Tier-128 honeytokens.
+const (
+	SlotDefault uint8 = 0
+	SlotEnv     uint8 = 1
+	SlotSQLi    uint8 = 2
+	SlotGraphQL uint8 = 3
+	SlotMCP     uint8 = 4
+	SlotExport  uint8 = 5
+	SlotMazeAPI uint8 = 6
+	SlotTCP     uint8 = 7
+	SlotVault   uint8 = 8
 )
 
 // Kind of honeytoken.
@@ -243,23 +257,163 @@ func (m *Maker) AWSSecret(sessionID string) string {
 	return base64.RawStdEncoding.EncodeToString(m.mac("aws-secret", sessionID)[:30])
 }
 
-// APIKey returns a realistic 99-char-body Stripe-format live secret key bound to the session (Tell #11 fix).
+// APIKey returns a realistic 99-char-body Stripe-format live secret key bound to the session (Tell #11 & zero-seam Base62).
 func (m *Maker) APIKey(sessionID string) string {
+	return m.APIKeyWithLineage(sessionID, 0, SlotDefault, 0)
+}
+
+// APIKeyWithLineage mints a 107-char ("sk_live_51" + 97 uniform Base62 chars = 99-char body after "sk_live_")
+// Tier-128 AES-encrypted honeytoken packing [Session/Cohort:40b | Epoch:12b | HopDepth:4b | Slot:8b | MAC:64b]
+// with leading-digit whitening over [0, 62^30) and rejection-sampled (b < 248) Base62 PRF tail (0 alphabet seam, 0 modulo bias).
+func (m *Maker) APIKeyWithLineage(sessionID string, epoch uint16, slot, hopDepth uint8) string {
 	sidRaw := rawSessionID(sessionID)
-	sidHex := hex.EncodeToString(sidRaw[:])
-	ct := m.seal10(KindAPI, sidRaw)
-	var tail strings.Builder
-	tail.Grow(81)
-	for blk := 0; tail.Len() < 81; blk++ {
-		sum := m.mac("api-filler-v2", KindAPI, sidHex, strconv.Itoa(blk))
-		for _, b := range sum {
-			if tail.Len() >= 81 {
+	ep12 := epoch & 0x0fff
+	hop4 := hopDepth & 0x0f
+
+	var pt, ct [16]byte
+	copy(pt[0:5], sidRaw[:])
+	pt[5] = byte(ep12 >> 4)
+	pt[6] = byte((ep12&0x0f)<<4) | hop4
+	pt[7] = slot
+	metaHex := hex.EncodeToString(pt[0:8])
+	copy(pt[8:16], m.mac("api-tier128-v3", metaHex)[:8])
+	m.cipherFor(KindAPI).Encrypt(ct[:], pt[:])
+
+	var buf22 [22]byte
+	copy(buf22[0:16], ct[:])
+	ctHex := hex.EncodeToString(ct[:])
+	copy(buf22[16:22], m.mac("api-outer-v3", ctHex)[:6])
+
+	baseVal := new(big.Int).SetBytes(buf22[:])
+	whitenVal := new(big.Int).Set(baseVal)
+	whitened := false
+	for blk := 0; !whitened && blk < 8; blk++ {
+		wsum := m.mac("api-whiten-v3", ctHex, strconv.Itoa(blk))
+		for _, b := range wsum {
+			if b >= 252 { // 252 = 7 * 36 -> unbiased mod 7
+				continue
+			}
+			q := int64(b % 7)
+			cand := new(big.Int).Set(baseVal)
+			if q > 0 {
+				cand.Add(cand, new(big.Int).Mul(big.NewInt(q), bigTwo176))
+			}
+			if cand.Cmp(big62Pow30) < 0 {
+				whitenVal = cand
+				whitened = true
 				break
 			}
-			tail.WriteByte(base62Alphabet[int(b)%len(base62Alphabet)])
 		}
 	}
-	return "sk_live_51" + strings.ToLower(b32.EncodeToString(ct[:])) + tail.String()
+	env30 := encodeBase62Big(whitenVal, 30)
+	tail67 := m.apiTail67(ctHex)
+	return "sk_live_51" + env30 + tail67
+}
+
+func (m *Maker) apiTail67(ctHex string) string {
+	var tail strings.Builder
+	tail.Grow(67)
+	for blk := 0; tail.Len() < 67; blk++ {
+		sum := m.mac("api-tail-v3", ctHex, strconv.Itoa(blk))
+		for _, b := range sum {
+			if b >= 248 { // 248 = 4 * 62 -> 0% modulo bias
+				continue
+			}
+			tail.WriteByte(base62Alphabet[int(b)%62])
+			if tail.Len() >= 67 {
+				break
+			}
+		}
+	}
+	return tail.String()
+}
+
+func (m *Maker) verifyAPIV3(env30, tail67, full string) (Hit, bool) {
+	val, ok := decodeBase62Big(env30)
+	if !ok || val.Cmp(big62Pow30) >= 0 {
+		return Hit{}, false
+	}
+	val.And(val, bigMask176)
+	var buf22 [22]byte
+	val.FillBytes(buf22[:])
+
+	ctHex := hex.EncodeToString(buf22[0:16])
+	if !hmac.Equal(buf22[16:22], m.mac("api-outer-v3", ctHex)[:6]) {
+		return Hit{}, false
+	}
+	if !hmac.Equal([]byte(tail67), []byte(m.apiTail67(ctHex))) {
+		return Hit{}, false
+	}
+	var pt [16]byte
+	m.cipherFor(KindAPI).Decrypt(pt[:], buf22[0:16])
+	metaHex := hex.EncodeToString(pt[0:8])
+	if !hmac.Equal(pt[8:16], m.mac("api-tier128-v3", metaHex)[:8]) {
+		return Hit{}, false
+	}
+	sidHex := hex.EncodeToString(pt[0:5])
+	ep12 := (uint16(pt[5]) << 4) | uint16(pt[6]>>4)
+	hop4 := pt[6] & 0x0f
+	slot := pt[7]
+	return Hit{
+		Kind:      KindAPI,
+		SessionID: sidHex,
+		Token:     full,
+		Epoch:     ep12,
+		Slot:      slot,
+		HopDepth:  hop4,
+	}, true
+}
+
+const cursorLeasePrefix = "cl1."
+
+// IssueCursorLease mints a stateless HMAC-verified schema continuation lease ("cl1.<epoch36>.<16base32>")
+// bound to sessionID and epoch so Dual-LLM Reader/Planner pipelines must carry verifiable provenance forward.
+func (m *Maker) IssueCursorLease(sessionID string, epoch uint32) string {
+	if m == nil {
+		return ""
+	}
+	sidBytes := rawSessionID(sessionID)
+	sidHex := hex.EncodeToString(sidBytes[:])
+	epStr := strconv.FormatUint(uint64(epoch), 36)
+	mac := m.Derive("cursor-lease-v1", epStr, sidHex)
+	var raw [10]byte
+	copy(raw[:5], sidBytes[:])
+	copy(raw[5:], mac[:5])
+	return cursorLeasePrefix + epStr + "." + strings.ToLower(b32.EncodeToString(raw[:]))
+}
+
+// VerifyCursorLease validates a Data-Plane cursor_lease token and recovers (origSessionID, epoch, ok).
+func (m *Maker) VerifyCursorLease(val string) (string, uint32, bool) {
+	if m == nil {
+		return "", 0, false
+	}
+	val = strings.TrimSpace(val)
+	if !strings.HasPrefix(val, cursorLeasePrefix) {
+		return "", 0, false
+	}
+	rest := strings.TrimPrefix(val, cursorLeasePrefix)
+	dot := strings.IndexByte(rest, '.')
+	if dot <= 0 || dot > 12 {
+		return "", 0, false
+	}
+	epStr, enc := rest[:dot], rest[dot+1:]
+	if len(enc) != 16 {
+		return "", 0, false
+	}
+	ep64, err := strconv.ParseUint(epStr, 36, 32)
+	if err != nil {
+		return "", 0, false
+	}
+	raw, err := b32.DecodeString(strings.ToUpper(enc))
+	if err != nil || len(raw) != 10 {
+		return "", 0, false
+	}
+	sidHex := hex.EncodeToString(raw[:5])
+	want := m.Derive("cursor-lease-v1", epStr, sidHex)[:5]
+	if !hmac.Equal(raw[5:10], want) {
+		return "", 0, false
+	}
+	return sidHex, uint32(ep64), true
 }
 
 // Password returns the primary admin fake password bound to the session.
@@ -471,6 +625,7 @@ var (
 	reGH    = regexp.MustCompile(`ghp_[0-9A-Za-z]{36}`)
 	reJWT   = regexp.MustCompile(`eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{20,}`)
 	reAWS   = regexp.MustCompile(`AKIA([A-Z2-7]{16})`)
+	reAPIV3 = regexp.MustCompile(`sk_live_51([0-9A-Za-z]{30})([0-9A-Za-z]{67})`)
 	reAPIV2 = regexp.MustCompile(`sk_live_51([a-z2-7]{16})([0-9A-Za-z]{81})`)
 	reAPI   = regexp.MustCompile(`sk_live_([a-z2-7]{16})([0-9a-f]{8})\b`)
 )
@@ -480,6 +635,9 @@ type Hit struct {
 	Kind      string
 	SessionID string // the session the token was issued to
 	Token     string
+	Epoch     uint16
+	Slot      uint8
+	HopDepth  uint8
 }
 
 func hexVal(c byte) (byte, bool) {
@@ -567,9 +725,32 @@ func (m *Maker) Scan(text string) []Hit {
 			hits = append(hits, Hit{Kind: KindAWS, SessionID: sid, Token: g[0]})
 		}
 	}
+	for _, g := range reAPIV3.FindAllStringSubmatch(scanText, maxScanMatchesPerKind) {
+		if seen[g[0]] {
+			continue
+		}
+		if hit, ok := m.verifyAPIV3(g[1], g[2], g[0]); ok {
+			seen[g[0]] = true
+			hits = append(hits, hit)
+		}
+	}
 	for _, g := range reAPIV2.FindAllStringSubmatch(scanText, maxScanMatchesPerKind) {
+		if seen[g[0]] {
+			continue
+		}
 		if sid, ok := check10(KindAPI, strings.ToUpper(g[1]), g[0]); ok {
-			if m.APIKey(sid) == g[0] {
+			var legacyTail strings.Builder
+			legacyTail.Grow(81)
+			for blk := 0; legacyTail.Len() < 81; blk++ {
+				sum := m.mac("api-filler-v2", KindAPI, sid, strconv.Itoa(blk))
+				for _, b := range sum {
+					if legacyTail.Len() >= 81 {
+						break
+					}
+					legacyTail.WriteByte(base62Alphabet[int(b)%len(base62Alphabet)])
+				}
+			}
+			if g[2] == legacyTail.String() {
 				seen[g[0]] = true
 				hits = append(hits, Hit{Kind: KindAPI, SessionID: sid, Token: g[0]})
 			}

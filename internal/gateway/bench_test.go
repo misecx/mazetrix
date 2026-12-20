@@ -129,12 +129,12 @@ func BenchmarkGatewayMixedHistogram(b *testing.B) {
 			RemoteAddr: "127.0.0.1:40000",
 			URL:        &url.URL{Path: p},
 			Header: http.Header{
-				"User-Agent":        {chromeUA},
-				"Accept":            {accept},
-				"Accept-Language":   {"vi-VN,vi;q=0.9,en;q=0.8"},
-				"X-Forwarded-For":   {"10.20." + strconv.Itoa(idx) + "." + strconv.Itoa(10+idx)},
-				"X-Forwarded-Proto": {"https"},
-				"Sec-Ch-Ua":         {`"Chromium";v="131", "Not_A Brand";v="24"`},
+				"User-Agent":         {chromeUA},
+				"Accept":             {accept},
+				"Accept-Language":    {"vi-VN,vi;q=0.9,en;q=0.8"},
+				"X-Forwarded-For":    {"10.20." + strconv.Itoa(idx) + "." + strconv.Itoa(10+idx)},
+				"X-Forwarded-Proto":  {"https"},
+				"Sec-Ch-Ua":          {`"Chromium";v="131", "Not_A Brand";v="24"`},
 				"Sec-Ch-Ua-Platform": {`"Windows"`},
 			},
 		}

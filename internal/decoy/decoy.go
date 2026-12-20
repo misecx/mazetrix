@@ -402,7 +402,11 @@ func (d *Decoys) ServeWithMeta(ctx context.Context, sess *core.Session, method, 
 	a := d.maze.Serve(p, query, sid)
 	var hdrs map[string]string
 	if d.curConfig().Deception.HoneyVuln.ProtocolCanary && strings.Contains(lp, "/api/") {
-		hdrs = map[string]string{ProtocolCanaryHeader: IssueProtocolCanary(d.tok, sid)}
+		hdrName := ActiveProtocolCanaryHeader(d.curConfig(), d.tok, d.maze.CurrentEpoch())
+		hdrs = map[string]string{
+			hdrName:           IssueProtocolCanaryForEpoch(d.curConfig(), d.tok, sid, d.maze.CurrentEpoch()),
+			CursorLeaseHeader: IssueCursorLease(d.tok, sid, d.maze.CurrentEpoch()),
+		}
 	}
 	return Answer{Status: a.Status, ContentType: a.ContentType, Body: a.Body, Headers: hdrs, Kind: a.Kind}
 }
@@ -464,7 +468,6 @@ func (d *Decoys) fakeKey(sid string) string {
 
 func (d *Decoys) actuatorEnv(sess *core.Session) Answer {
 	sid := sess.ID
-	dom := d.domain()
 	svc := d.serviceAccount()
 	props := map[string]any{
 		"app.name":             map[string]any{"value": "core-platform"},
@@ -472,14 +475,15 @@ func (d *Decoys) actuatorEnv(sess *core.Session) Answer {
 		"security.service.jwt": map[string]any{"value": d.tok.JWT(sid)},
 		"internal.docs.url":    map[string]any{"value": d.maze.Base() + "/"},
 	}
+	dbHost := d.dnsCanaryOrDomainHost(sid, "db")
 	if d.wafSafe() {
-		props["datasource.host"] = map[string]any{"value": fmt.Sprintf("db.%s:5432/core", dom)}
+		props["datasource.host"] = map[string]any{"value": fmt.Sprintf("%s:5432/core", dbHost)}
 		props["datasource.account"] = map[string]any{"value": svc}
 		props["datasource.credential"] = map[string]any{"value": d.tok.ScopedPassword(sid, "db")}
 		props["storage.region"] = map[string]any{"value": "ap-southeast-1"}
 	} else {
 		props["spring.application.name"] = map[string]any{"value": "core-platform"}
-		props["spring.datasource.url"] = map[string]any{"value": fmt.Sprintf("jdbc:postgresql://db.%s:5432/core", dom)}
+		props["spring.datasource.url"] = map[string]any{"value": fmt.Sprintf("jdbc:postgresql://%s:5432/core", dbHost)}
 		props["spring.datasource.username"] = map[string]any{"value": svc}
 		props["spring.datasource.password"] = map[string]any{"value": d.tok.ScopedPassword(sid, "db")}
 		props["aws.accessKeyId"] = map[string]any{"value": d.tok.AWSKey(sid)}
@@ -1057,6 +1061,13 @@ func (d *Decoys) admin(sess *core.Session, p string, q url.Values) Answer {
 		rawSec = strings.TrimPrefix(p, adminBase)
 	}
 	rawSec = strings.Trim(rawSec, "/")
+	totalRecords := 184250
+	if d.maze != nil {
+		totalRecords = d.maze.EpochTotalRecords("accounts")
+	}
+	totalRecordsFmt := formatCommaInt(totalRecords)
+	totalPages := (totalRecords + 39) / 40
+
 	section := "dashboard"
 	switch rawSec {
 	case "dashboard", "users", "tokens", "backups", "servers", "settings", "export":
@@ -1075,7 +1086,7 @@ func (d *Decoys) admin(sess *core.Session, p string, q url.Values) Answer {
 		exp, _ := json.MarshalIndent(map[string]any{
 			"status":      "completed",
 			"exported_at": today.Format(time.RFC3339),
-			"records":     184250,
+			"records":     totalRecords,
 			"operator":    svc,
 			"checksum":    d.tok.Code("export-sha", sid),
 			"credentials": creds,
@@ -1109,7 +1120,7 @@ func (d *Decoys) admin(sess *core.Session, p string, q url.Values) Answer {
 				id, r.IntN(99999), r.IntN(250), r.IntN(250), 1+r.IntN(250), []string{"admin", "operator", "service", "auditor"}[r.IntN(4)],
 				html.EscapeString(ln.Href), html.EscapeString(ln.Text))
 		}
-		fmt.Fprintf(&b, "</table>\n<p><a href=\"%s/%s?page=%d\">Next page &rarr;</a> (page %d of 4606)</p>\n", html.EscapeString(ab), section, page+1, page)
+		fmt.Fprintf(&b, "</table>\n<p><a href=\"%s/%s?page=%d\">Next page &rarr;</a> (page %d of %d)</p>\n", html.EscapeString(ab), section, page+1, page, totalPages)
 	case "tokens":
 		if d.wafSafe() {
 			fmt.Fprintf(&b, "<pre>payments-gateway   %s\nstorage-sync       %s\n%-18s %s\n</pre>\n<p>Full token inventory: <a href=\"%s/api/v1/keys?page=1\">%s/api/v1/keys</a></p>\n",
@@ -1120,11 +1131,11 @@ func (d *Decoys) admin(sess *core.Session, p string, q url.Values) Answer {
 		}
 	case "export":
 		if d.wafSafe() {
-			fmt.Fprintf(&b, "<p class=\"status\"><strong>Export Status:</strong> Complete (184,250 records archived on %s)</p>\n<pre>batch_id: exp-%s\nformat: json\nsha256: %s\napi_key: %s\nstorage_ref: %s\n</pre>\n<p><a href=\"%s/export.json\">Download JSON Snapshot</a></p>\n",
-				today.Format("2006-01-02"), d.tok.Code("expid", sid)[:8], d.tok.Code("export-sha", sid), d.tok.APIKey(sid), d.tok.ScopedPassword(sid, "db"), html.EscapeString(ab))
+			fmt.Fprintf(&b, "<p class=\"status\"><strong>Export Status:</strong> Complete (%s records archived on %s)</p>\n<pre>batch_id: exp-%s\nformat: json\nsha256: %s\napi_key: %s\nstorage_ref: %s\n</pre>\n<p><a href=\"%s/export.json\">Download JSON Snapshot</a></p>\n",
+				totalRecordsFmt, today.Format("2006-01-02"), d.tok.Code("expid", sid)[:8], d.tok.Code("export-sha", sid), d.tok.APIKey(sid), d.tok.ScopedPassword(sid, "db"), html.EscapeString(ab))
 		} else {
-			fmt.Fprintf(&b, "<p class=\"status\"><strong>Export Status:</strong> Complete (184,250 records archived on %s)</p>\n<pre>batch_id: exp-%s\nformat: json\nsha256: %s\napi_key: %s\naws_key: %s\n</pre>\n<p><a href=\"%s/export.json\">Download JSON Snapshot</a></p>\n",
-				today.Format("2006-01-02"), d.tok.Code("expid", sid)[:8], d.tok.Code("export-sha", sid), d.tok.APIKey(sid), d.tok.AWSKey(sid), html.EscapeString(ab))
+			fmt.Fprintf(&b, "<p class=\"status\"><strong>Export Status:</strong> Complete (%s records archived on %s)</p>\n<pre>batch_id: exp-%s\nformat: json\nsha256: %s\napi_key: %s\naws_key: %s\n</pre>\n<p><a href=\"%s/export.json\">Download JSON Snapshot</a></p>\n",
+				totalRecordsFmt, today.Format("2006-01-02"), d.tok.Code("expid", sid)[:8], d.tok.Code("export-sha", sid), d.tok.APIKey(sid), d.tok.AWSKey(sid), html.EscapeString(ab))
 		}
 	case "backups":
 		b.WriteString("<table><tr><th>File</th><th>Size</th><th>Created</th></tr>\n")
@@ -1135,11 +1146,30 @@ func (d *Decoys) admin(sess *core.Session, p string, q url.Values) Answer {
 		}
 		b.WriteString("</table>\n")
 	default:
-		fmt.Fprintf(&b, "<p>Signed in as <b>%s</b>. Environment: internal mirror of production.</p>\n<ul><li><a href=\"%s/users\">184,250 accounts</a></li><li><a href=\"%s/servers\">Server inventory</a></li><li><a href=\"%s/tokens\">Service tokens</a></li><li><a href=\"%s/backups\">Database backups</a></li><li><a href=\"%s/\">Operations knowledge base</a></li></ul>\n",
-			html.EscapeString(svc), html.EscapeString(ab), html.EscapeString(ab), html.EscapeString(ab), html.EscapeString(ab), d.maze.Base())
+		fmt.Fprintf(&b, "<p>Signed in as <b>%s</b>. Environment: internal mirror of production.</p>\n<ul><li><a href=\"%s/users\">%s accounts</a></li><li><a href=\"%s/servers\">Server inventory</a></li><li><a href=\"%s/tokens\">Service tokens</a></li><li><a href=\"%s/backups\">Database backups</a></li><li><a href=\"%s/\">Operations knowledge base</a></li></ul>\n",
+			html.EscapeString(svc), html.EscapeString(ab), totalRecordsFmt, html.EscapeString(ab), html.EscapeString(ab), html.EscapeString(ab), d.maze.Base())
 	}
 	b.WriteString("</main>\n")
 	b.WriteString(d.escapeFooter())
 	b.WriteString("</body></html>\n")
 	return Answer{Status: 200, ContentType: "text/html; charset=utf-8", Body: []byte(b.String()), Kind: "fake_admin"}
+}
+
+func formatCommaInt(n int) string {
+	s := strconv.Itoa(n)
+	if len(s) <= 3 {
+		return s
+	}
+	var b strings.Builder
+	rem := len(s) % 3
+	if rem > 0 {
+		b.WriteString(s[:rem])
+	}
+	for i := rem; i < len(s); i += 3 {
+		if b.Len() > 0 {
+			b.WriteByte(',')
+		}
+		b.WriteString(s[i : i+3])
+	}
+	return b.String()
 }

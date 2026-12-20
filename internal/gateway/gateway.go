@@ -392,11 +392,16 @@ func New(cfg *config.Config, store *core.Store, tok *token.Maker, mz *maze.Maze,
 				}
 				return false
 			})
+			store.SetEpochController(func() (uint32, uint32, int64) {
+				bumps, last := mz.RatchetStats()
+				return mz.CurrentEpoch(), bumps, last
+			}, mz.RatchetEpoch)
 		}
 		if tp != nil {
 			tp.SetConfigProvider(store.Config)
 		}
 	}
+	g.attachDNSCanaryHooks()
 	g.transport = &http.Transport{
 		Proxy:                 nil,
 		DialContext:           runtimegate.WrapDialContext((&net.Dialer{Timeout: 5 * time.Second, KeepAlive: 30 * time.Second}).DialContext),
@@ -458,6 +463,7 @@ func New(cfg *config.Config, store *core.Store, tok *token.Maker, mz *maze.Maze,
 				pr.Out.Header.Del("Accept-Encoding")
 			}
 			pr.Out.Header.Del(steer.CanaryHeader)
+			pr.Out.Header.Del(decoy.CursorLeaseHeader)
 			pr.Out.Header.Del("X-Mazetrix-Audit-Token")
 			if ah := cfgNow.Detection.SanctionedAudit.EffectiveHeaderName(); ah != "" {
 				pr.Out.Header.Del(ah)
@@ -465,6 +471,9 @@ func New(cfg *config.Config, store *core.Store, tok *token.Maker, mz *maze.Maze,
 			if cfgNow.Deception.Polymorphic.RotateCanaryHeader {
 				rotHdr, _ := steer.CanaryNames(cfgNow.Secret, time.Now().UTC(), cfgNow.Deception.Polymorphic.RotatePeriodDays)
 				pr.Out.Header.Del(rotHdr)
+				for _, ph := range decoy.ProtocolCanaryHeaderPool {
+					pr.Out.Header.Del(ph)
+				}
 			}
 		},
 		ModifyResponse: g.modifyResponse,
@@ -1651,6 +1660,18 @@ func (g *Gateway) ServeAction(w http.ResponseWriter, r *http.Request, dec Decisi
 			return
 		}
 		if sidecarMode {
+			// Operator 1-click Deep Tarpit in Sidecar mode: enforce async_backoff 429 Retry-After
+			// so customer Nginx/IIS/Envoy workers are NEVER stalled!
+			if g.store != nil && dec.Session != nil && g.store.TacticalMode(dec.Session) == core.TacticalDeepTarpit {
+				retry := 45
+				w.Header().Set("Retry-After", strconv.Itoa(retry))
+				setNoStoreHeaders(w.Header(), r, cfg)
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusTooManyRequests)
+				fmt.Fprintf(w, `{"error":"rate_limited","retry_after":%d}`+"\n", retry)
+				g.store.DecoyHop(dec.Session, r.Method, dec.CanonPath, extractLocalRefererPath(r), "sidecar_backoff_429", 48, 0, 0)
+				return
+			}
 			// Model 1 Add-on anti-worker-drain safeguard:
 			// Never hold customer Nginx/IIS/Apache workers for 20-900s!
 			switch cfg.Sidecar.BackoffMode {
@@ -1860,6 +1881,44 @@ func firstHdrString(h http.Header, canonical string) string {
 	return ""
 }
 
+func (g *Gateway) transportTierFor(r *http.Request) uint8 {
+	h, ok := g.hello(r)
+	if !ok {
+		return 0
+	}
+	switch h.Family {
+	case fingerprint.FamGrease, fingerprint.FamFirefox, fingerprint.FamBrowser:
+		return core.TransportTierBrowser
+	case fingerprint.FamLibrary, fingerprint.FamAutomation:
+		return core.TransportTierNonBrowser
+	default:
+		return 0
+	}
+}
+
+func classifyKillChainStage(method, cpath string, shape detect.RouteShape) uint8 {
+	switch {
+	case strings.HasPrefix(cpath, "/.well-known/") || cpath == "/robots.txt" || cpath == "/llms.txt" ||
+		cpath == "/llms-full.txt" || cpath == "/openapi.json" || cpath == "/.env" ||
+		strings.HasPrefix(cpath, "/.env.") || strings.HasPrefix(cpath, "/.git/"):
+		return core.StageDiscovery
+	case cpath == "/graphql" || cpath == "/api/graphql" || cpath == "/v1/graphql" ||
+		cpath == "/mcp" || cpath == "/mcp/sse" || strings.HasPrefix(cpath, "/mcp/") ||
+		cpath == "/swagger.json" || cpath == "/api-docs" || cpath == "/v2/api-docs" || cpath == "/v3/api-docs":
+		return core.StageIntrospect
+	case cpath == "/login" || cpath == "/admin/login" || cpath == "/api/login" ||
+		cpath == "/api/v1/login" || cpath == "/auth/login" || cpath == "/oauth/token" ||
+		strings.HasSuffix(cpath, "/login"):
+		return core.StageAuthProbe
+	case shape.IsAPI && (method == http.MethodPost || method == http.MethodPut || method == http.MethodPatch || method == http.MethodDelete):
+		return core.StageMutation
+	case shape.HasIntID || (shape.IsAPI && shape.IDHash != 0):
+		return core.StageIDEnum
+	default:
+		return core.StageOther
+	}
+}
+
 func (g *Gateway) observeHypothesisOutcome(sess *core.Session, r *http.Request, cpath string, statusCode int) {
 	if g.store == nil || sess == nil || r == nil {
 		return
@@ -2034,6 +2093,8 @@ func (g *Gateway) collect(sess *core.Session, r *http.Request, cpath, body strin
 				Net32Or64:      net32or64,
 				Net24Or48:      net24or48,
 				UAHash:         core.HashUA64(ua),
+				TransportTier:  g.transportTierFor(r),
+				StageHint:      classifyKillChainStage(r.Method, cpath, shape),
 			})
 			for i := 0; i < hypRes.Count; i++ {
 				hf := hypRes.Findings[i]
@@ -2160,8 +2221,8 @@ func (g *Gateway) collect(sess *core.Session, r *http.Request, cpath, body strin
 		}
 	}
 
-	// Protocol Canary (WS2): catches OpenAPI/SDK/injection-resistant agents presenting X-Api-Version.
-	pcanHdr := firstHdrString(r.Header, decoy.ProtocolCanaryHeader)
+	// Protocol Canary (WS2): catches OpenAPI/SDK/injection-resistant agents presenting X-Api-Version or rotated API canary headers.
+	pcanHdr := decoy.ExtractProtocolCanary(r.Header)
 	pcanQ := ""
 	if rawQuery != "" && strings.Contains(rawQuery, "api_version=") {
 		pcanQ = r.URL.Query().Get("api_version")
@@ -2183,6 +2244,35 @@ func (g *Gateway) collect(sess *core.Session, r *http.Request, cpath, body strin
 					g.store.LinkActorHard(tenant, "pcan:"+origSID, sess, nil, cpath, "cross-IP protocol canary reuse")
 				}
 				batchRes.Level = g.store.Once(sess, "protocol_canary", cfg.Scoring.DeceiveAt+20, cpath, detail)
+				break
+			}
+		}
+	}
+
+	// Data-Plane State Entanglement (Weapon 1): cursor_lease replayed via X-Cursor-Lease or ?cursor_lease=
+	// links Reader/Planner/Executor splits across IPs without relying on prompt injection.
+	leaseHdr := firstHdrString(r.Header, decoy.CursorLeaseHeader)
+	leaseQ := ""
+	if rawQuery != "" && strings.Contains(rawQuery, decoy.CursorLeaseParam+"=") {
+		leaseQ = r.URL.Query().Get(decoy.CursorLeaseParam)
+	}
+	if leaseHdr != "" || leaseQ != "" {
+		for _, lv := range [2]string{leaseHdr, leaseQ} {
+			if lv == "" {
+				continue
+			}
+			if origSID, _, ok := decoy.VerifyCursorLease(g.tok, lv); ok {
+				g.store.Tag(sess, "ai_agent")
+				g.store.Tag(sess, "honeytoken_user")
+				detail := fmt.Sprintf("presented decoy cursor_lease bound to session %s", origSID)
+				if src := g.store.ByID(origSID); src != nil && src != sess {
+					detail += fmt.Sprintf(" (first issued to %s)", g.store.View(src).IP)
+					g.store.Note(src, "cursor_lease_reused", cpath, "cursor_lease reused by session "+sess.ID)
+					g.store.LinkActorHard(tenant, "lease:"+origSID, sess, src, cpath, "cross-IP cursor_lease provenance reuse")
+				} else if origSID != sess.ID {
+					g.store.LinkActorHard(tenant, "lease:"+origSID, sess, nil, cpath, "cross-IP cursor_lease provenance reuse")
+				}
+				batchRes.Level = g.store.Once(sess, "cursor_lease_pivot", cfg.Scoring.DeceiveAt+15, cpath, detail)
 				break
 			}
 		}
@@ -2715,9 +2805,13 @@ func (g *Gateway) renderDecoyAnswerWithMode(r *http.Request, sess *core.Session,
 			clientIP = g.ClientIP(r)
 		}
 		authHash, authKind, _, net32or64, _ := core.ExtractAuthAndNetKeys(r, clientIP, cfg.Deception.Persona.SessionCookieName, 0)
-		pcan := firstHdrString(r.Header, decoy.ProtocolCanaryHeader)
+		pcan := decoy.ExtractProtocolCanary(r.Header)
 		if pcan == "" && r.URL != nil && strings.Contains(r.URL.RawQuery, "api_version=") {
 			pcan = r.URL.Query().Get("api_version")
+		}
+		clease := firstHdrString(r.Header, decoy.CursorLeaseHeader)
+		if clease == "" && r.URL != nil && strings.Contains(r.URL.RawQuery, decoy.CursorLeaseParam+"=") {
+			clease = r.URL.Query().Get(decoy.CursorLeaseParam)
 		}
 		ctrace := firstHdrString(r.Header, steer.CanaryHeader)
 		if ctrace == "" && r.URL != nil && strings.Contains(r.URL.RawQuery, steer.CanaryParam+"=") {
@@ -2759,6 +2853,7 @@ func (g *Gateway) renderDecoyAnswerWithMode(r *http.Request, sess *core.Session,
 			RawCookie:      strings.Join(r.Header["Cookie"], "; "),
 			RawAuthHeader:  rawAuth,
 			ProtocolCanary: pcan,
+			CursorLease:    clease,
 			CanaryTrace:    ctrace,
 			DecoyCSRF:      decoyCSRF,
 			RawBody:        body,
@@ -2799,43 +2894,46 @@ func (g *Gateway) shouldCoolDown(sess *core.Session, cfg *config.Config) bool {
 }
 
 // serveCoolDown ends a deception session gracefully with an unprovocative operational status
-// (503 maintenance, 403 policy lock, or fast 429) without consuming tarpit slots or leaking OPSEC.
+// (503 maintenance, 403 policy lock, or fast 429) without consuming tarpit slots, leaking X-Robots-Tag (T08),
+// or breaking upstream header/gzip/mimic parity (T07/T13/T21).
 func (g *Gateway) serveCoolDown(w http.ResponseWriter, r *http.Request, sess *core.Session, cfg *config.Config) {
 	h := w.Header()
-	setNoStoreHeaders(h, r, cfg)
-	h.Set("X-Robots-Tag", "noindex, nofollow")
+	g.applyDecoyHeaders(h, r, sess)
+	h.Del("X-AI-Policy")
+	h.Del("X-Robots-Tag")
 	var body []byte
+	var contentType string
 	var status int
 	switch cfg.Deception.Escalation.CoolDownAction {
 	case "403_locked":
 		status = http.StatusForbidden
 		if wantsHTML(r) {
-			h.Set("Content-Type", "text/html; charset=utf-8")
-			body = []byte("<!doctype html><html><head><title>403 Forbidden</title></head><body><h1>Access Restricted</h1><p>This resource is currently restricted by access policy.</p></body></html>\n")
+			contentType = "text/html; charset=utf-8"
+			body = []byte("<!doctype html><html><head><title>403 Forbidden</title></head><body><main><h1>Access Restricted</h1><p>This resource is currently restricted by access policy.</p></main></body></html>\n")
 		} else {
-			h.Set("Content-Type", "application/json; charset=utf-8")
+			contentType = "application/json; charset=utf-8"
 			body = []byte(`{"error":"access_restricted","code":403}` + "\n")
 		}
 	case "429_drop":
 		status = http.StatusTooManyRequests
 		h.Set("Retry-After", "120")
-		h.Set("Content-Type", "application/json; charset=utf-8")
+		contentType = "application/json; charset=utf-8"
 		body = []byte(`{"error":"rate_limited","retry_after":120}` + "\n")
 	default: // "503_maint"
 		status = http.StatusServiceUnavailable
 		h.Set("Retry-After", "3600")
 		if wantsHTML(r) {
-			h.Set("Content-Type", "text/html; charset=utf-8")
-			body = []byte("<!doctype html><html><head><title>503 Service Unavailable</title></head><body><h1>Scheduled Maintenance</h1><p>This service is temporarily unavailable for routine maintenance. Please try again later.</p></body></html>\n")
+			contentType = "text/html; charset=utf-8"
+			body = []byte("<!doctype html><html><head><title>503 Service Unavailable</title></head><body><main><h1>Scheduled Maintenance</h1><p>This service is temporarily unavailable for routine maintenance. Please try again later.</p></main></body></html>\n")
 		} else {
-			h.Set("Content-Type", "application/json; charset=utf-8")
+			contentType = "application/json; charset=utf-8"
 			body = []byte(`{"error":"service_unavailable","status":"maintenance","retry_after":3600}` + "\n")
 		}
 	}
-	w.WriteHeader(status)
-	if r.Method != http.MethodHead {
-		_, _ = w.Write(body)
+	if cfg.Deception.MimicSite && strings.HasPrefix(contentType, "text/html") && len(body) > 0 {
+		body = g.mimic.wrap(body)
 	}
+	g.writeMaybeGzip(w, r, status, contentType, body)
 	if sess != nil {
 		g.store.Decoy(sess, int64(len(body)), 0, 0)
 	}
@@ -2905,6 +3003,9 @@ func (g *Gateway) shouldTarpit(r *http.Request, sess *core.Session, ans decoyAns
 	if sess == nil {
 		return false
 	}
+	if g.store != nil && sess != nil && g.store.TacticalMode(sess) == core.TacticalDeepTarpit {
+		return true
+	}
 	if g.store.HasTag(sess, "ai_agent_suspected") || g.store.HasTag(sess, "ai_agent") {
 		return false
 	}
@@ -2913,6 +3014,26 @@ func (g *Gateway) shouldTarpit(r *http.Request, sess *core.Session, ans decoyAns
 		return true
 	}
 	return false
+}
+
+func extractLocalRefererPath(r *http.Request) string {
+	if r == nil {
+		return ""
+	}
+	ref := firstHdrString(r.Header, "Referer")
+	if ref == "" {
+		return ""
+	}
+	if strings.HasPrefix(ref, "/") {
+		if q := strings.IndexByte(ref, '?'); q >= 0 {
+			ref = ref[:q]
+		}
+		return ref
+	}
+	if u, err := url.Parse(ref); err == nil && u.Path != "" {
+		return u.Path
+	}
+	return ""
 }
 
 // serveDecoyFast answers from the virtual world without slow drip tarpit (used by Model 1 Sidecar).
@@ -2951,10 +3072,11 @@ func (g *Gateway) serveDecoyFast(w http.ResponseWriter, r *http.Request, sess *c
 	for k, v := range ans.Headers {
 		h.Set(k, v)
 	}
+	refPath := extractLocalRefererPath(r)
 	if ans.Location != "" {
 		h.Set("Location", ans.Location)
 		w.WriteHeader(ans.Status)
-		g.store.Decoy(sess, 0, 0, gen)
+		g.store.DecoyHop(sess, r.Method, p, refPath, ans.Kind, 0, 0, gen)
 		return
 	}
 	h.Set("Content-Type", ans.ContentType)
@@ -2963,15 +3085,15 @@ func (g *Gateway) serveDecoyFast(w http.ResponseWriter, r *http.Request, sess *c
 			chunk := ans.Stream(64 << 10)
 			w.WriteHeader(ans.Status)
 			n, _ := w.Write(chunk)
-			g.store.Decoy(sess, int64(n), 0, gen)
+			g.store.DecoyHop(sess, r.Method, p, refPath, ans.Kind, int64(n), 0, gen)
 			return
 		}
 		n := g.writeMaybeGzip(w, r, ans.Status, ans.ContentType, ans.Body)
-		g.store.Decoy(sess, n, 0, gen)
+		g.store.DecoyHop(sess, r.Method, p, refPath, ans.Kind, n, 0, gen)
 		return
 	}
 	w.WriteHeader(ans.Status)
-	g.store.Decoy(sess, 0, 0, gen)
+	g.store.DecoyHop(sess, r.Method, p, refPath, ans.Kind, 0, 0, gen)
 }
 
 func (g *Gateway) serveDecoy(w http.ResponseWriter, r *http.Request, sess *core.Session, body string) {
@@ -3032,22 +3154,23 @@ func (g *Gateway) serveDecoy(w http.ResponseWriter, r *http.Request, sess *core.
 	for k, v := range ans.Headers {
 		h.Set(k, v)
 	}
+	refPath := extractLocalRefererPath(r)
 	if ans.Location != "" {
 		h.Set("Location", ans.Location)
 		w.WriteHeader(ans.Status)
-		g.store.Decoy(sess, 0, 0, gen)
+		g.store.DecoyHop(sess, r.Method, p, refPath, ans.Kind, 0, 0, gen)
 		return
 	}
 	h.Set("Content-Type", ans.ContentType)
 	if r.Method == http.MethodHead {
 		w.WriteHeader(ans.Status)
-		g.store.Decoy(sess, 0, 0, gen)
+		g.store.DecoyHop(sess, r.Method, p, refPath, ans.Kind, 0, 0, gen)
 		return
 	}
 	if ans.Stream != nil {
 		w.WriteHeader(ans.Status)
 		held, n := g.tarpit.StreamForIP(r.Context(), w, sess.IP, ans.Stream)
-		g.store.Decoy(sess, n, held, gen)
+		g.store.DecoyHop(sess, r.Method, p, refPath, ans.Kind, n, held, gen)
 		return
 	}
 	if !g.shouldTarpit(r, sess, ans) {
@@ -3058,12 +3181,12 @@ func (g *Gateway) serveDecoy(w http.ResponseWriter, r *http.Request, sess *core.
 		case <-time.After(jitter):
 		}
 		n := g.writeMaybeGzip(w, r, ans.Status, ans.ContentType, ans.Body)
-		g.store.Decoy(sess, n, jitter, gen)
+		g.store.DecoyHop(sess, r.Method, p, refPath, ans.Kind, n, jitter, gen)
 		return
 	}
 	w.WriteHeader(ans.Status)
 	held, n := g.tarpit.WriteForIP(r.Context(), w, sess.IP, ans.Body)
-	g.store.Decoy(sess, n, held, gen)
+	g.store.DecoyHop(sess, r.Method, p, refPath, ans.Kind, n, held, gen)
 }
 
 // --- rewriting answers from the real site -----------------------------------

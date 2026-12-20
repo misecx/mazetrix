@@ -11,6 +11,17 @@ const (
 	AuthKindNone   uint8 = 0
 	AuthKindCookie uint8 = 1
 	AuthKindHeader uint8 = 2
+
+	TransportTierUnknown    uint8 = 0
+	TransportTierBrowser    uint8 = 1
+	TransportTierNonBrowser uint8 = 2
+
+	StageOther      uint8 = 0
+	StageDiscovery  uint8 = 1
+	StageIntrospect uint8 = 2
+	StageAuthProbe  uint8 = 3
+	StageIDEnum     uint8 = 4
+	StageMutation   uint8 = 5
 )
 
 type enterpriseCoreState struct{}
@@ -23,12 +34,13 @@ func (sh *storeShard) pruneEnterpriseLocked(time.Time) {}
 
 // ActorRecord represents linked attacker campaign state (Enterprise Edition).
 type ActorRecord struct {
-	ID         string    `json:"id"`
-	Tenant     string    `json:"tenant"`
-	HardLinked bool      `json:"hard_linked"`
-	Sessions   []string  `json:"sessions"`
-	IPs        []string  `json:"ips"`
-	UpdatedAt  time.Time `json:"updated_at"`
+	ID         string           `json:"id"`
+	Tenant     string           `json:"tenant"`
+	HardLinked bool             `json:"hard_linked"`
+	Sessions   []string         `json:"sessions"`
+	IPs        []string         `json:"ips"`
+	Links      []ActorPivotEdge `json:"links,omitempty"`
+	UpdatedAt  time.Time        `json:"updated_at"`
 }
 
 // HypothesisFinding represents a stack-allocated behavioral signal (Enterprise Edition).
@@ -67,6 +79,8 @@ type HypothesisInput struct {
 	Net32Or64      uint64
 	Net24Or48      uint32
 	UAHash         uint64
+	TransportTier  uint8
+	StageHint      uint8
 }
 
 // HypothesisEngine is an Enterprise Edition cross-IP correlator; in Community Edition it is a zero-cost no-op.
@@ -80,12 +94,12 @@ func (e *HypothesisEngine) ObserveOutcome(HypothesisInput, int) HypothesisResult
 	return HypothesisResult{}
 }
 
-func (s *Store) initEnterpriseCore(string)                 {}
-func (s *Store) Hypothesis() *HypothesisEngine             { return nil }
+func (s *Store) initEnterpriseCore(string)     {}
+func (s *Store) Hypothesis() *HypothesisEngine { return nil }
 func (s *Store) prepareEnterpriseEnumLocked(*Session, *ipAgg, string, time.Time) (bool, *swarmProbeInput) {
 	return false, nil
 }
-func (s *Store) applySwarmProbe(swarmProbeInput) {}
+func (s *Store) applySwarmProbe(swarmProbeInput)      {}
 func (s *Store) pruneEnterpriseStateLocked(time.Time) {}
 
 func (s *Store) LinkActorHard(string, string, *Session, *Session, string, string) ActorRecord {
@@ -94,8 +108,9 @@ func (s *Store) LinkActorHard(string, string, *Session, *Session, string, string
 func (s *Store) LinkActorSoft(string, string, *Session, *Session, string, string) ActorRecord {
 	return ActorRecord{}
 }
-func (s *Store) ActorOf(*Session) (ActorRecord, bool)       { return ActorRecord{}, false }
-func (s *Store) HardActorID(*Session) (string, bool)        { return "", false }
+func (s *Store) ActorOf(*Session) (ActorRecord, bool) { return ActorRecord{}, false }
+func (s *Store) HardActorID(*Session) (string, bool)  { return "", false }
+func (s *Store) SnapshotActors() []ActorRecord        { return nil }
 func (s *Store) ObserveBehavior(*Session, string, string, string, bool, bool, bool) (bool, int) {
 	return false, 0
 }
@@ -103,6 +118,7 @@ func (s *Store) observeBehaviorLocked(*Session, string, string, string, bool, bo
 	return false, 0
 }
 func (s *Store) RecordReconProbe(*Session, string) {}
+func (s *Store) SessionAIConfidence(*Session) int  { return 0 }
 
 func HashBody64(string) uint64 { return 0 }
 func HashUA64(string) uint64   { return 0 }

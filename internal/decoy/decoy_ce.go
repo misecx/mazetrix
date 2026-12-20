@@ -13,6 +13,12 @@ type enterpriseDecoyState struct{}
 
 func (d *Decoys) initEnterpriseState() {}
 
+func (d *Decoys) SetDNSCanaryHostFunc(func(string, string) string) {}
+
+func (d *Decoys) dnsCanaryOrDomainHost(_, role string) string {
+	return role + "." + d.domain()
+}
+
 func (d *Decoys) serveEnterpriseInteractive(context.Context, *core.Session, string, string, url.Values, url.Values, DecoyReqMeta, bool) (Answer, bool) {
 	return Answer{}, false
 }

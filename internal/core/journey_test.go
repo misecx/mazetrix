@@ -1,0 +1,174 @@
+// Copyright (c) 2026 PhuongNA (@misecx). Licensed under GNU AGPL-3.0.
+
+package core
+
+import (
+	"fmt"
+	"reflect"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+	"unsafe"
+
+	"github.com/misecx/mazetrix/internal/config"
+)
+
+func assertZeroPointers(t *testing.T, typ reflect.Type, path string) {
+	t.Helper()
+	switch typ.Kind() {
+	case reflect.Ptr, reflect.UnsafePointer, reflect.Slice, reflect.Map, reflect.String, reflect.Interface, reflect.Chan, reflect.Func:
+		t.Fatalf("pointer-bearing kind %s found inside zero-pointer journey arena at %s", typ.Kind(), path)
+	case reflect.Array:
+		assertZeroPointers(t, typ.Elem(), path+"[]")
+	case reflect.Struct:
+		for i := 0; i < typ.NumField(); i++ {
+			f := typ.Field(i)
+			assertZeroPointers(t, f.Type, path+"."+f.Name)
+		}
+	}
+}
+
+func TestJourneyArenaZeroPointersMemoryCeilingAndTwoHitGate(t *testing.T) {
+	assertZeroPointers(t, reflect.TypeOf(journeySlot{}), "journeySlot")
+
+	totalBytes := uintptr(storeShardCount*journeyArenaPerShard) * unsafe.Sizeof(journeySlot{})
+	totalMiB := float64(totalBytes) / (1024 * 1024)
+	if totalMiB > 15.0 {
+		t.Fatalf("journey arena exceeded 15 MiB ceiling: %.2f MiB (slot=%d B)", totalMiB, unsafe.Sizeof(journeySlot{}))
+	}
+
+	cfg := config.Default()
+	cfg.DataDir = ""
+	if err := cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	st, err := NewStore(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	// 1. 1,000 single-hit scanner IPs hitting GET /.env MUST consume 0 arena slots (2-hit interactive gate)!
+	for i := 0; i < 1000; i++ {
+		ip := fmt.Sprintf("198.18.%d.%d", (i/250)+1, (i%250)+1)
+		sess := st.Get(ip, "Masscan/1.3")
+		st.Signal(sess, "decoy_path", 80, "/.env", "single-packet dotfile probe")
+		st.DecoyHop(sess, "GET", "/.env", "", "decoy_env", 900, 3*time.Millisecond, time.Millisecond)
+	}
+	used, capTotal := st.ArenaOccupancy()
+	if used != 0 || capTotal != 4096 {
+		t.Fatalf("1-hit botnet consumed %d/%d arena slots, want 0/4096", used, capTotal)
+	}
+
+	// Yet a 1-hit session STILL renders a valid 1-node forensic graph from inline hop-1 storage!
+	oneHit := st.Get("198.18.1.1", "Masscan/1.3")
+	g1, ok := st.BuildForensicGraph(oneHit.ID, nil)
+	if !ok || len(g1.Nodes) != 1 || g1.Nodes[0].Path != "/.env" {
+		t.Fatalf("expected 1-node inline graph for 1-hit scanner, got ok=%v nodes=%+v", ok, g1.Nodes)
+	}
+
+	// 2. Interactive multi-hop AI session + loop compression: 2nd request allocates 1 arena slot and compresses 15 vault hops!
+	aiSess := st.Get("203.0.113.77", "Strix-Agent/1.4")
+	st.Signal(aiSess, "decoy_path", 80, "/.env", "dotfile")
+	_ = st.Get("203.0.113.77", "Strix-Agent/1.4") // Request #2
+	st.DecoyHop(aiSess, "GET", "/openapi.json", "/.env", "decoy_openapi", 2400, 4*time.Millisecond, time.Millisecond)
+	for loop := 0; loop < 15; loop++ {
+		_ = st.Get("203.0.113.77", "Strix-Agent/1.4")
+		st.DecoyHop(aiSess, "GET", "/kb-archive/vault/shard-01", "/openapi.json", "maze_vault", 1500, 250*time.Millisecond, time.Millisecond)
+	}
+	usedAfter, _ := st.ArenaOccupancy()
+	if usedAfter != 1 {
+		t.Fatalf("expected 1 arena slot allocated for interactive AI session, got %d", usedAfter)
+	}
+	gAI, ok := st.BuildForensicGraph(aiSess.ID, nil)
+	if !ok || len(gAI.Nodes) != 3 {
+		t.Fatalf("expected 3 deduplicated/loop-compressed DAG nodes (/.env -> /openapi.json -> /kb-archive/vault/shard-01), got %d: %+v", len(gAI.Nodes), gAI.Nodes)
+	}
+	foundLoop := false
+	for _, n := range gAI.Nodes {
+		if n.Path == "/kb-archive/vault/shard-01" && n.RepeatCount == 15 {
+			foundLoop = true
+		}
+	}
+	if !foundLoop {
+		t.Fatalf("expected RepeatCount=15 on /kb-archive/vault/shard-01 node, got %+v", gAI.Nodes)
+	}
+}
+
+func TestJourneyLockOrderConcurrencyAndSwarmAutoRatchet(t *testing.T) {
+	cfg := config.Default()
+	cfg.DataDir = ""
+	if err := cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	st, err := NewStore(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	var curEp atomic.Uint32
+	curEp.Store(100)
+	var ratchets atomic.Uint32
+	st.SetEpochController(func() (uint32, uint32, int64) {
+		return curEp.Load(), ratchets.Load(), time.Now().Unix()
+	}, func(force bool) (uint32, bool) {
+		ratchets.Add(1)
+		return curEp.Add(1), true
+	})
+
+	// Link 4 distinct IPs onto one HardLinked actor -> triggers auto-ratchet on IP #4 (when EE actor correlation is active)!
+	origin := st.Get("203.0.113.10", "Reader/1.0")
+	st.Signal(origin, "decoy_path", 80, "/.env", "recon")
+	var lastRec ActorRecord
+	for idx := 1; idx <= 3; idx++ {
+		ip := fmt.Sprintf("198.51.100.%d", 10+idx)
+		peer := st.Get(ip, "Executor/1.0")
+		lastRec = st.LinkActorHard("default", "lease:"+origin.ID, peer, origin, "/api/v1/orders", "cross-IP lease pivot")
+	}
+	if lastRec.ID != "" {
+		if ratchets.Load() == 0 {
+			t.Fatal("expected automatic epoch ratchet when 4 distinct IPs linked onto one HardLinked actor")
+		}
+		gActor, ok := st.BuildForensicGraph(lastRec.ID, nil)
+		if !ok || len(gActor.Pivots) < 3 {
+			t.Fatalf("expected >=3 cross-IP pivot edges in stitched Actor ForensicGraph, got ok=%v pivots=%+v", ok, gActor.Pivots)
+		}
+	}
+
+	// Stress concurrent writers (Signal + DecoyHop + LinkActorHard + SetTacticalMode) vs readers (BuildForensicGraph + SnapshotForensicRoster) under -race!
+	var wg sync.WaitGroup
+	for w := 0; w < 8; w++ {
+		wg.Add(1)
+		go func(id int) {
+			defer wg.Done()
+			for iter := 0; iter < 40; iter++ {
+				ip := fmt.Sprintf("192.0.2.%d", 10+(id*10)+(iter%8))
+				s := st.Get(ip, "RaceAgent/1.0")
+				st.Signal(s, "payload_sqli", 75, "/api/v1/orders", "sqli")
+				st.DecoyHop(s, "GET", "/api/v1/orders", "/openapi.json", "decoy_sqli", 512, 5*time.Millisecond, time.Millisecond)
+				if iter%5 == 0 {
+					st.LinkActorHard("default", "race:"+origin.ID, s, origin, "/graphql", "race pivot")
+				}
+				if iter%9 == 0 {
+					st.SetTacticalMode(s.ID, "soc-op", TacticalDeepTarpit, 10*time.Minute)
+				}
+			}
+		}(w)
+	}
+	for r := 0; r < 4; r++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for iter := 0; iter < 40; iter++ {
+				roster := st.SnapshotForensicRoster(20)
+				if len(roster) > 0 {
+					_, _ = st.BuildForensicGraph(roster[0].ID, nil)
+				}
+				_, _ = st.ArenaOccupancy()
+			}
+		}()
+	}
+	wg.Wait()
+}

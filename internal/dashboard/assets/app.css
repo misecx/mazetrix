@@ -1920,3 +1920,327 @@ html[data-theme="dark"] .toast {
 .pol-guide-title { font-weight: 700; color: var(--ink-heading); margin-bottom: 6px; }
 .pol-guide-list { margin: 6px 0 0; padding-left: 18px; }
 .pol-guide-list li { margin-bottom: 4px; }
+
+/* ==================== v1.4.0 UNIFIED COCKPIT, SANKEY (C), 3-RING TOPOLOGY (B) & 6-SWIMLANE ATTACK STORY (A+C) ==================== */
+.cockpit-strip-6 {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+}
+.cockpit-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  padding: 11px 13px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+}
+.cockpit-card-mtd {
+  border-color: var(--brand-border);
+  background: linear-gradient(180deg, var(--brand-tint), var(--bg-surface) 68%);
+}
+.cockpit-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+.cockpit-k {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cockpit-v {
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--ink-heading);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cockpit-sub {
+  font-size: 11px;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.btn-xs {
+  height: 22px;
+  padding: 0 8px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+.btn-crimson-soft {
+  background: var(--crimson-bg);
+  color: var(--crimson-ink);
+  border: 1px solid var(--crimson-border);
+}
+.btn-crimson-soft:hover {
+  filter: brightness(0.96);
+}
+.btn-amber-soft {
+  background: var(--amber-bg);
+  color: var(--amber-ink);
+  border: 1px solid var(--amber-border);
+}
+.btn-amber-soft:hover {
+  filter: brightness(0.96);
+}
+.panel-head-wrap {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.viz-head-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+}
+.topo-threat-node,
+.dag-node-group {
+  cursor: pointer;
+}
+.topo-threat-node:hover circle,
+.dag-node-group:hover rect {
+  stroke-width: 2.4;
+}
+
+.attack-story-panel {
+  margin-bottom: 16px;
+}
+.story-subtitle {
+  font-size: 12px;
+  color: var(--ink-muted);
+  margin-top: 2px;
+  line-height: 1.4;
+}
+.tactical-bar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+.story-workspace {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.roster-header-row,
+.story-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.roster-stats {
+  font-size: 11.5px;
+  color: var(--ink-secondary);
+}
+.story-legend-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.roster-strip {
+  display: flex;
+  gap: 9px;
+  overflow-x: auto;
+  padding: 2px 2px 6px;
+  max-width: 100%;
+  -webkit-overflow-scrolling: touch;
+}
+.roster-empty {
+  font-size: 12.5px;
+  color: var(--ink-muted);
+  padding: 10px 12px;
+  background: var(--bg-subtle);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--r-card);
+  width: 100%;
+}
+.roster-card {
+  appearance: none;
+  text-align: left;
+  font-family: inherit;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  padding: 9px 12px;
+  min-width: 215px;
+  max-width: 265px;
+  flex-shrink: 0;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  color: var(--ink-primary);
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.roster-card:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-strong);
+}
+.roster-card.active {
+  background: var(--bg-surface);
+  border-color: var(--brand-navy);
+  box-shadow: 0 0 0 2px var(--brand-tint);
+}
+.roster-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.roster-id {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-heading);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.roster-meta {
+  font-size: 11px;
+  color: var(--ink-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.roster-stages {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.stage-pip {
+  width: 15px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--border-strong);
+}
+.stage-pip.on {
+  background: var(--brand-navy);
+}
+.stage-pip.on-crit {
+  background: var(--crimson-dot);
+}
+
+.story-dag-scroll,
+.waterfall-scroll {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-light);
+  border-radius: var(--r-card);
+  padding: 8px;
+  -webkit-overflow-scrolling: touch;
+}
+.attack-dag-svg {
+  display: block;
+  width: 100%;
+  min-width: 780px;
+  height: auto;
+}
+.waterfall-svg {
+  display: block;
+  width: 100%;
+  min-width: 640px;
+  height: auto;
+}
+
+.story-stepper-mobile {
+  display: none;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  flex-direction: column;
+  gap: 8px;
+}
+.stepper-stage-item {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.stepper-stage-item.has-hits {
+  border-color: var(--brand-border);
+  background: var(--bg-surface);
+}
+.stepper-stage-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.stepper-stage-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink-heading);
+}
+.stepper-hop-card {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-light);
+  border-radius: 6px;
+  padding: 7px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.stepper-hop-path {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-heading);
+  word-break: break-all;
+}
+.stepper-hop-sub {
+  font-size: 11px;
+  color: var(--ink-secondary);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.chart-card,
+#traffic-chart,
+.topo-threat-node,
+.dag-node-group {
+  scroll-margin-top: 112px;
+}
+
+@media (max-width: 1240px) {
+  .cockpit-strip-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 767px) {
+  .cockpit-strip-6 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .story-dag-desktop { display: none; }
+  .story-stepper-mobile { display: flex; }
+  .waterfall-svg { min-width: 0; }
+  .roster-card { min-width: 185px; max-width: 235px; }
+  .tactical-bar .btn { flex: 1 1 auto; justify-content: center; }
+}
+@media (max-width: 480px) {
+  .cockpit-strip-6 { grid-template-columns: 1fr; }
+}

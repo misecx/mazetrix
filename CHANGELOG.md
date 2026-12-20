@@ -3,6 +3,19 @@
 All notable changes to Mazetrix Community Edition (GNU AGPL-3.0) are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.0] - 2026-12-20
+
+### Added
+- **Polymorphic Moving-Target Deception (`InfraSeed` Epoch Rotation & Ratchet):** Decoupled decoy topology seeds (`InfraSeed = HMAC(Secret, "infra", SiteID, GlobalEpochID)`) from client IP/cohort (`0` two-IP differential mutation oracle) while rotating maze route grammars (8 layouts with `Epoch-1` link grace), table dimensions, vault shard caps/sizes, and log-normally distributed API & Redis record counts every `12h` (`6h` on `strict`/`paranoid`/`ai-shield`) or immediately on operator 1-click epoch ratchet.
+- **Tier-128 Zero-Seam Base62 Honeytokens & Lineage Recovery:** Upgraded `sk_live_51...` API honeytokens (`107` chars, `99`-char pure Base62 body with whitened `q in 0..6` AES-128/HMAC envelope and zero-modulo-bias PRF tail) carrying statelessly recoverable `(SessionID, Epoch12, Slot8, HopDepth4)` lineage with zero internal `_`/`-` seam tells.
+- **Data-Plane State Entanglement (`X-Cursor-Lease` / `cursor_lease`) & Split-Secret Quorum Labyrinth:** Added cryptographic continuation leases (`cl1.<epoch36>.<16base32>`) across OpenAPI specs and paginated decoy collections plus 3-step `/labyrinth/` quorum custody slices to attribute multi-IP Dual-LLM Reader/Executor pipelines without relying on prompt injection.
+- **Zero-Pointer `13.5 MiB` Forensic Journey Arena & Unified A+B+C Attack Map Console:** Added a 64-shard, 4,096-slot pointer-free (`0` GC pointers, 2-hit interactive allocation gate) behavioral journey arena powering:
+  - **Overview (`#view-command`):** 6-card live runtime & MTD epoch cockpit, 60-slot 5-minute traffic bars, **Live Pipeline Sankey Flow (C)**, and **Concentric 3-Ring Deception Topology Radar (B)**.
+  - **Forensics (`#view-sessions`):** Correlated threat roster, **6-Stage Behavioral Kill-Chain Swimlane SVG DAG (A)** (with automatic `< 768px` / `320px` zero-overflow vertical stepper reflow), **Synchronized Suspicion Score Step-Curve & Tarpit Hold Waterfall (C)**, 1-click tactical response controls (`Quarantine`, mode-aware `Deep Tarpit`, `Rotate Epoch`, `Release`), and SHA-256 signed incident bundle export.
+
+### Security
+- Expanded `mazetrix selftest -tells` from `28/28` to **`31/31`** checks (`T33` Tier-128 zero-seam Base62 lineage, `T34` cool-down 503 `X-Robots-Tag` zero-tell parity, `T35` polymorphic `InfraSeed` zero-oracle & `cursor_lease` HMAC), while keeping strict `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'` across all new SVG Console views.
+
 ## [1.3.2] - 2026-12-05
 
 ### Security

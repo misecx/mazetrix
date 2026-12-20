@@ -33,14 +33,14 @@ type BeaconRegistry interface {
 // AllowAllGate is the default zero-cost Community Edition gate (always active, 0 ns).
 type AllowAllGate struct{}
 
-func (AllowAllGate) IsSiteActive() bool                 { return true }
-func (AllowAllGate) IsDeceptionActive() bool            { return true }
-func (AllowAllGate) IsPersonalEdition() bool            { return false }
-func (AllowAllGate) IsDomainAllowed(host string) bool   { return true }
-func (AllowAllGate) CheckFeature(feature string) bool   { return true }
-func (AllowAllGate) EffectiveMaxSIEMSinks() int         { return 0 }
-func (AllowAllGate) MaxSites() int                      { return 0 }
-func (AllowAllGate) MaxSensors() int                    { return 0 }
+func (AllowAllGate) IsSiteActive() bool               { return true }
+func (AllowAllGate) IsDeceptionActive() bool          { return true }
+func (AllowAllGate) IsPersonalEdition() bool          { return false }
+func (AllowAllGate) IsDomainAllowed(host string) bool { return true }
+func (AllowAllGate) CheckFeature(feature string) bool { return true }
+func (AllowAllGate) EffectiveMaxSIEMSinks() int       { return 0 }
+func (AllowAllGate) MaxSites() int                    { return 0 }
+func (AllowAllGate) MaxSensors() int                  { return 0 }
 
 // StaticGate evaluates a non-nil Gate, falling back to AllowAllGate when nil.
 func StaticGate(g Gate) Gate {
@@ -66,8 +66,8 @@ type netHooks struct {
 }
 
 var (
-	activeNetHooks  atomic.Pointer[netHooks]
-	blockedDNSHook  atomic.Pointer[func()]
+	activeNetHooks atomic.Pointer[netHooks]
+	blockedDNSHook atomic.Pointer[func()]
 )
 
 // RegisterBlockedDNSHook registers a counter callback invoked when air-gap mode suppresses DNS resolution.

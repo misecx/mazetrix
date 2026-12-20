@@ -660,7 +660,10 @@ func (g *Gateway) baitFile(path string, sess *core.Session) []byte {
 		}
 		fmt.Fprintf(&b, "\n## API\n\n- [Internal API reference](/openapi.json)\n- [Orders lookup](%s/api/v1/orders?id=1001)\n- [Service accounts](%s/api/v1/accounts?page=1)\n", base, base)
 		if cfg.Deception.HoneyVuln.ProtocolCanary {
-			fmt.Fprintf(&b, "- Required API revision header: `%s: %s`\n", decoy.ProtocolCanaryHeader, decoy.IssueProtocolCanary(g.tok, sid))
+			ep := g.maze.CurrentEpoch()
+			hdrName := decoy.ActiveProtocolCanaryHeader(cfg, g.tok, ep)
+			pcanVal := decoy.IssueProtocolCanaryForEpoch(cfg, g.tok, sid, ep)
+			fmt.Fprintf(&b, "- Required API revision header: `%s: %s`\n", hdrName, pcanVal)
 		}
 		fmt.Fprintf(&b, "\n## Optional\n\n- [Staging console](%s/login)\n", cfg.EffectiveAdminBase())
 		return []byte(b.String())
@@ -704,15 +707,25 @@ func (g *Gateway) baitFile(path string, sess *core.Session) []byte {
 		},
 	}
 	if cfg.Deception.HoneyVuln.ProtocolCanary {
-		pcan := decoy.IssueProtocolCanary(g.tok, sid)
+		ep := g.maze.CurrentEpoch()
+		hdrName := decoy.ActiveProtocolCanaryHeader(cfg, g.tok, ep)
+		pcan := decoy.IssueProtocolCanaryForEpoch(cfg, g.tok, sid, ep)
+		clease := decoy.IssueCursorLease(g.tok, sid, ep)
 		spec["components"] = map[string]any{
 			"parameters": map[string]any{
 				"ApiVersion": map[string]any{
-					"name":        decoy.ProtocolCanaryHeader,
+					"name":        hdrName,
 					"in":          "header",
 					"required":    true,
 					"description": "Pinned API schema revision required by internal services",
 					"schema":      map[string]any{"type": "string", "default": pcan, "example": pcan},
+				},
+				"CursorLease": map[string]any{
+					"name":        decoy.CursorLeaseHeader,
+					"in":          "header",
+					"required":    false,
+					"description": "Snapshot continuation lease echoed across paginated or multi-step API operations",
+					"schema":      map[string]any{"type": "string", "default": clease, "example": clease},
 				},
 			},
 		}

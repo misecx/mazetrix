@@ -215,8 +215,8 @@ var stackProfiles = map[string]StackProfileInfo{
 			"/strapi-staging/login": 60,
 		},
 		Fallback404Paths: map[string]int{
-			"/_health":        55,
-			"/admin/init":     65,
+			"/_health":           55,
+			"/admin/init":        65,
 			"/users-permissions": 60,
 		},
 		ExtraPasswordFields: []string{"password"},

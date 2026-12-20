@@ -52,7 +52,7 @@ jobs:
         run: |
           go vet ./...
           go test ./...
-      - name: Build Windows binary, inspect PE header & verify 28-point selftest
+      - name: Build Windows binary, inspect PE header & verify 31-point selftest
         shell: pwsh
         run: |
           $env:CGO_ENABLED = "0"
@@ -89,7 +89,7 @@ jobs:
           .\dist\mazetrix-windows-amd64.exe healthcheck
           if ($LASTEXITCODE -ne 0) { throw "healthcheck failed" }
           $h = (Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:9090/healthz").Content
-          if ($h -match "mazetrix|1\.3") { throw "T29 leak in /healthz: $h" }
+          if ($h -match "mazetrix|1\.[34]") { throw "T29 leak in /healthz: $h" }
           .\deploy\Install-MazetrixWindows.ps1 -Uninstall
           $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
           & $csc /nologo /langversion:5 /target:library /optimize+ /out:dist\MazetrixHttpModule.dll /r:System.dll /r:System.Core.dll /r:System.Configuration.dll /r:System.Web.dll /r:System.Net.Http.dll connectors\iis\MazetrixHttpModule.cs

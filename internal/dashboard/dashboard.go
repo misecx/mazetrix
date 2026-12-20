@@ -783,6 +783,16 @@ func (d *Dashboard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, out)
 	case path == "/api/v1/stream":
 		d.handleSSE(w, r)
+	case path == "/api/v1/system/cockpit":
+		d.handleSystemCockpit(w, r)
+	case path == "/api/v1/forensics/actors":
+		d.handleForensicActors(w, r, limit(80))
+	case path == "/api/v1/forensics/graph":
+		d.handleForensicGraph(w, r)
+	case path == "/api/v1/forensics/bundle":
+		d.handleForensicBundle(w, r, principal)
+	case path == "/api/v1/actions/tactical":
+		d.handleTacticalAction(w, r, principal)
 	case path == "/api/v1/allowlist":
 		d.handleAllowlist(w, r, principal)
 	case path == "/api/v1/actions/release" && r.Method == http.MethodPost:
@@ -890,9 +900,11 @@ func (d *Dashboard) setSessionCookie(w http.ResponseWriter, r *http.Request, sid
 
 func (d *Dashboard) handleBootstrapStatus(w http.ResponseWriter, r *http.Request) {
 	needs := !d.auth.HasAnyUsers()
+	_, authed, _ := d.auth.AuthenticateRequest(r)
 	resp := map[string]any{
 		"needs_setup":         needs,
 		"requires_setup_code": d.auth.RequiresSetupCode(),
+		"authenticated":       authed,
 	}
 	if needs && r.URL.Query().Get("gen_totp") == "1" {
 		userHint := strings.TrimSpace(r.URL.Query().Get("username"))
@@ -1110,9 +1122,14 @@ func (d *Dashboard) handleSessionDetail(w http.ResponseWriter, r *http.Request, 
 			timeline = append(timeline, ev)
 		}
 	}
+	var graphVal any
+	if g, ok := store.BuildForensicGraph(id, lookupMITREForForensics); ok {
+		graphVal = g
+	}
 	writeJSON(w, map[string]any{
 		"session":  view,
 		"timeline": timeline,
+		"graph":    graphVal,
 	})
 }
 

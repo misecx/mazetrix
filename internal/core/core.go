@@ -65,6 +65,8 @@ type storeShard struct {
 	proxiedCount    atomic.Int64
 	challengedCount atomic.Int64
 	decoyCount      atomic.Int64
+	journeyGenSeq   uint32
+	journeys        [journeyArenaPerShard]journeySlot
 	shardEnterpriseState
 	_ [96]byte // cache-line padding to eliminate false sharing across cores (128B Apple Silicon + x86)
 }
@@ -115,8 +117,8 @@ type Session struct {
 	uaCounted       bool
 	uaCountedAtomic atomic.Bool
 	DecoyBytes      int64
-	HeldMs        int64
-	GenNs         int64
+	HeldMs          int64
+	GenNs           int64
 
 	rateStart         time.Time
 	rateCount         int
@@ -151,12 +153,30 @@ type Session struct {
 	FP           string // JA4 TLS fingerprint, when known
 	FPFamily     string // client family derived from handshake or JA4 DB
 	fpSnap       atomic.Pointer[[2]string]
-	Pages        int    // HTML pages read from the real site
-	Assets       int    // styles, scripts, images, fonts fetched
+	Pages        int // HTML pages read from the real site
+	Assets       int // styles, scripts, images, fonts fetched
 	assetsAtomic atomic.Int32
 	SensorOK     bool   // browser sensor reported back
 	BotStatus    string // good bot verification: verified, spoofed, ""
 	Agent        string // verified signed agent (Web Bot Auth), if any
+
+	// Zero-pointer inline journey & tactical fields (2-hit interactive arena gate).
+	journeyGen        uint32
+	trapEpoch         uint32
+	firstHopHeldMs    uint32
+	firstHopBytes     uint32
+	journeyHopsInline int
+	firstHopScore     int16
+	firstHopPoints    int16
+	journeyIdx        uint8
+	tacticalMode      uint8
+	stageMaskInline   uint8
+	firstHopStage     uint8
+	firstHopKind      uint8
+	firstHopMethod    uint8
+	firstHopSig       uint8
+	firstHopPathLen   uint8
+	firstHopPath      [maxFirstHopPathBytes]byte
 }
 
 type ipAgg struct {
@@ -226,13 +246,13 @@ type Store struct {
 
 	// mu protects cold/global metadata only (byID, dynAllow, recent, totals.Signals, ipUAs, unknownHosts, actors/swarm).
 	// Lock ordering invariant: shard.mu -> store.mu ONLY. Never acquire shard.mu while holding store.mu.
-	mu       sync.Mutex
-	muAcqs   atomic.Uint64
-	byID     map[string]*Session
-	dynAllow map[string]*AllowEntry
+	mu          sync.Mutex
+	muAcqs      atomic.Uint64
+	byID        map[string]*Session
+	dynAllow    map[string]*AllowEntry
 	hasDynAllow atomic.Bool
-	recent   []Event
-	totals   Totals
+	recent      []Event
+	totals      Totals
 
 	// Lock-free atomic headline counters (never require store.mu or shard.mu reads).
 	atomicStartedUnixNano atomic.Int64
@@ -294,6 +314,12 @@ type Store struct {
 	InspectLatency *LatencyHistogram
 	SidecarLatency *LatencyHistogram
 	series         *TrafficSeries
+
+	epochMu            sync.RWMutex
+	epochStatusFn      func() (uint32, uint32, int64)
+	epochRatchetFn     func(bool) (uint32, bool)
+	forensicCacheMu    sync.Mutex
+	forensicGraphCache map[string]ForensicGraph
 
 	enterpriseCoreState
 
@@ -820,6 +846,7 @@ func (s *Store) removeSessionLocked(sh *storeShard, sess *Session) {
 		sh.lru.Remove(sess.lruElem)
 		sess.lruElem = nil
 	}
+	sh.releaseJourneySlotLocked(sess)
 	delete(sh.byKey, sess.key)
 	if m := sh.byIP[sess.IP]; m != nil {
 		delete(m, sess.ID)
@@ -1037,14 +1064,14 @@ func (s *Store) Get(ip, ua string) *Session {
 		} else {
 			until, ok := sh.ipTrapped[ip]
 			fromExternal := ok && !hardOK
-			if (!ok || !now.Before(until)) {
+			if !ok || !now.Before(until) {
 				if rep := s.getRep(); rep != nil {
 					if u, rok := rep.Until(ip); rok && now.Before(u) {
 						until, ok, fromExternal = u, true, true
 					}
 				}
 			}
-			if (!ok || !now.Before(until)) {
+			if !ok || !now.Before(until) {
 				if ss := s.getStateSync(); ss != nil {
 					if u, sok := ss.CheckIP(ip); sok && now.Before(u) {
 						until, ok, fromExternal = u, true, true
@@ -1427,6 +1454,18 @@ func (s *Store) signalLockedForensic(sess *Session, name string, points int, pat
 	}
 	if after == Deceive && sess.HasHardSignal {
 		s.markIPHardLocked(sh, sess.IP, sess.DeceiveUntil)
+	}
+	if points != 0 || IsHardSignal(name) {
+		stage := classifySignalSwimlane(name, path)
+		stepKind := JourneyStepSignal
+		forceAlloc := false
+		if stage == SwimlanePivot {
+			stepKind = JourneyStepPivot
+			forceAlloc = true
+		} else if stage == SwimlaneChallenge {
+			stepKind = JourneyStepChallenge
+		}
+		s.appendJourneyStepLocked(sh, sess, now, stage, stepKind, 0, encodeJourneySig(name), path, "", points, int(math.Round(sess.score)), 0, 0, forceAlloc)
 	}
 	s.emitLocked(sess, Event{
 		Type:         "signal",
@@ -1912,21 +1951,7 @@ func (s *Store) ObserveSidecarLatency(d time.Duration) {
 
 // Decoy records one answer served from the virtual world.
 func (s *Store) Decoy(sess *Session, bytes int64, held, gen time.Duration) {
-	idx := shardIdxForIP(sess.IP)
-	sh := &s.shards[idx]
-	sh.mu.Lock()
-	sess.DecoyRequests++
-	sess.DecoyBytes += bytes
-	sess.HeldMs += held.Milliseconds()
-	sess.GenNs += gen.Nanoseconds()
-	sh.mu.Unlock()
-	sh.decoyCount.Add(1)
-	s.atomicDecoyBytes.Add(bytes)
-	s.atomicHeldMs.Add(held.Milliseconds())
-	s.atomicGenNs.Add(gen.Nanoseconds())
-	if s.series != nil {
-		s.series.RecordStripe(idx, "decoy", s.now())
-	}
+	s.DecoyHop(sess, "", "", "", "", bytes, held, gen)
 }
 
 // Count bumps a named total (lock-free atomic).
@@ -2058,8 +2083,10 @@ func (s *Store) ChallengeShown(sess *Session) int {
 // PoWSolved records a solved challenge.
 func (s *Store) PoWSolved(sess *Session, path string) {
 	sh := s.shardForIP(sess.IP)
+	now := s.now()
 	sh.mu.Lock()
 	sess.PoWSolved++
+	s.appendJourneyStepLocked(sh, sess, now, SwimlaneChallenge, JourneyStepChallenge, 2, encodeJourneySig("pow_solved"), path, "", 0, int(math.Round(sess.score)), 0, 0, false)
 	s.emitLocked(sess, Event{Type: "pow_solved", Path: path})
 	sh.mu.Unlock()
 }
@@ -2609,6 +2636,17 @@ type SessionView struct {
 	Assets        int            `json:"assets"`
 	BotStatus     string         `json:"bot_status,omitempty"`
 	Agent         string         `json:"signed_agent,omitempty"`
+	ActorID       string         `json:"actor_id,omitempty"`
+	AIConfidence  int            `json:"ai_confidence"`
+	ThinkPauses   int            `json:"think_pauses,omitempty"`
+	TrapSeedEpoch uint32         `json:"trap_seed_epoch,omitempty"`
+	TacticalMode  string         `json:"tactical_mode,omitempty"`
+	PoWSolved     int            `json:"pow_solved,omitempty"`
+	ChallengeSeen int            `json:"challenge_seen,omitempty"`
+	HasHardSignal bool           `json:"has_hard_signal,omitempty"`
+	FromHubRing23 bool           `json:"from_hub_ring23,omitempty"`
+	JourneyHops   int            `json:"journey_hops,omitempty"`
+	StageMask     uint8          `json:"stage_mask,omitempty"`
 }
 
 func (s *Store) viewLocked(sess *Session, cfg *config.Config) SessionView {
@@ -2628,6 +2666,11 @@ func (s *Store) viewLocked(sess *Session, cfg *config.Config) SessionView {
 		LoginTries: sess.LoginTries, LoggedIn: sess.LoggedIn, Escaped: sess.Escaped,
 		Site: siteName, FP: sess.FP, FPFamily: sess.FPFamily, Pages: sess.Pages, Assets: sess.Assets,
 		BotStatus: sess.BotStatus, Agent: sess.Agent,
+		ActorID: sess.ActorID, AIConfidence: sess.AIConfidence, ThinkPauses: sess.ThinkPauses,
+		TrapSeedEpoch: sess.trapEpoch, TacticalMode: TacticalModeName(sess.tacticalMode),
+		PoWSolved: sess.PoWSolved, ChallengeSeen: sess.ChallengeSeen,
+		HasHardSignal: sess.HasHardSignal, FromHubRing23: sess.FromHubRing23,
+		JourneyHops: sess.journeyHopsInline, StageMask: sess.stageMaskInline,
 	}
 	for k, n := range sess.Signals {
 		v.Signals[k] = n

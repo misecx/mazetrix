@@ -30,12 +30,12 @@ func (S3Config) PutObject(context.Context, string, string, []byte) error { retur
 // DiskSpool in Community Edition provides a bounded in-memory ring queue for SIEM sinks.
 // Persistent disk WAL spooling and DLQ replay are Enterprise Edition features.
 type DiskSpool struct {
-	mu      sync.Mutex
+	mu       sync.Mutex
 	maxBytes int64
 	curBytes int64
-	seq     int64
-	items   [][]byte
-	dropped int64
+	seq      int64
+	items    [][]byte
+	dropped  int64
 }
 
 // OpenDiskSpool initializes a bounded in-memory spool queue in Community Edition.

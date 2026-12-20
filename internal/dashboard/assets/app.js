@@ -296,6 +296,36 @@
       live_on: 'LIVE',
       live_paused: 'TẠM DỪNG',
       live_reconn: 'KẾT NỐI LẠI',
+      cp_latency: 'Độ trễ quyết định (p50/p99)',
+      cp_tarpit_arena: 'Tarpit & Arena 0-Pointer',
+      cp_epoch: 'Epoch Đa hình (MTD)',
+      btn_rotate_epoch: 'Xoay Epoch',
+      cp_swarms: 'Chiến dịch Swarm & AI',
+      cp_asymmetry: 'Bất đối xứng Tiêu hao',
+      cp_runtime: 'Sức khỏe Runtime',
+      viz_tab_bars: '5 Phút (60 mốc)',
+      viz_tab_sankey: 'Sankey Luồng (C)',
+      viz_tab_topo: 'Tô-pô 3 Vòng (B)',
+      story_heading: 'Bản đồ Đường đi Kẻ tấn công & Kiểm soát Chiến thuật',
+      story_sub_idle: 'Chọn một chiến dịch Swarm đa IP hoặc phiên bên dưới để dựng đồ thị đường đi 6 giai đoạn & thác nước điểm nghi vấn.',
+      tac_quarantine: 'Cách ly Chiến dịch',
+      tac_deep_tarpit: 'Tarpit Sâu',
+      tac_rotate_trap: 'Xoay Bẫy Đa hình',
+      tac_release: 'Mở khóa',
+      tac_export_bundle: 'Xuất Hồ sơ (SHA-256)',
+      roster_lbl: 'Tác nhân Tương quan Đa IP & Phiên Đáng ngờ Hàng đầu',
+      roster_empty: 'Chưa ghi nhận chiến dịch tấn công hay phiên đáng ngờ nào. Hệ thống đang giám sát sạch.',
+      dag_title: 'Phương án A · Đồ thị Chuỗi Hành vi 6 Giai đoạn (Kill-Chain Swimlane DAG & Vòng cung Pivot Đa IP)',
+      dag_leg_loop: '×N Gom vòng lặp',
+      dag_leg_pivot: 'Nét đứt: Pivot Đa IP',
+      wf_title: 'Phương án C · Đường bậc Điểm Nghi vấn & Thác nước Thời gian Giam giữ Tarpit',
+      btn_map: 'Bản đồ',
+      sw_stage_1: '1 · Trinh sát & Dò tìm',
+      sw_stage_2: '2 · Thử thách TLS / JS',
+      sw_stage_3: '3 · Dò Schema / MCP',
+      sw_stage_4: '4 · Khai thác & Auth',
+      sw_stage_5: '5 · Mê cung & Tarpit',
+      sw_stage_6: '6 · Honeytoken & Pivot',
     },
     en: {
       setup_heading: 'Create Initial Super Admin',
@@ -588,6 +618,36 @@
       live_on: 'LIVE',
       live_paused: 'PAUSED',
       live_reconn: 'RECONNECTING',
+      cp_latency: 'Decision Latency (p50/p99)',
+      cp_tarpit_arena: 'Tarpit & 0-Ptr Arena',
+      cp_epoch: 'Polymorphic Epoch (MTD)',
+      btn_rotate_epoch: 'Rotate Epoch',
+      cp_swarms: 'Swarm & AI Campaigns',
+      cp_asymmetry: 'Time Asymmetry',
+      cp_runtime: 'Runtime Health',
+      viz_tab_bars: '5-Min (60 slots)',
+      viz_tab_sankey: 'Sankey Flow (C)',
+      viz_tab_topo: '3-Ring Topology (B)',
+      story_heading: 'Attacker Path Story Map & Tactical Controls',
+      story_sub_idle: 'Select a correlated multi-IP swarm or suspicious session below to inspect its 6-stage kill-chain DAG & score waterfall.',
+      tac_quarantine: 'Quarantine Actor',
+      tac_deep_tarpit: 'Deep Tarpit',
+      tac_rotate_trap: 'Rotate Trap Epoch',
+      tac_release: 'Release',
+      tac_export_bundle: 'Export Bundle (SHA-256)',
+      roster_lbl: 'Correlated Multi-IP Actors & Top Suspicious Sessions',
+      roster_empty: 'No active attack campaigns or suspicious sessions recorded yet. Clean baseline monitoring active.',
+      dag_title: 'Option A · 6-Stage Behavioral Kill-Chain Swimlane DAG & Cross-IP Pivot Arcs',
+      dag_leg_loop: '×N Loop Compressed',
+      dag_leg_pivot: 'Dashed: Cross-IP Pivot',
+      wf_title: 'Option C · Synchronized Suspicion Score Step-Curve & Tarpit Hold Waterfall',
+      btn_map: 'Attack Map',
+      sw_stage_1: '1 · Recon & Discovery',
+      sw_stage_2: '2 · Challenge TLS / JS',
+      sw_stage_3: '3 · Schema & MCP Map',
+      sw_stage_4: '4 · Exploit & Auth',
+      sw_stage_5: '5 · Deception & Tarpit',
+      sw_stage_6: '6 · Honeytoken & Pivot',
     },
   };
 
@@ -675,6 +735,11 @@
     spExtra: {},
     spExclude: [],
     spRoutes: [],
+    cockpit: null,
+    overviewViz: 'bars',
+    forensicActors: null,
+    selectedTarget: '',
+    forensicGraph: null,
   };
 
   const $ = (id) => document.getElementById(id);
@@ -721,7 +786,8 @@
     const isDark = state.theme === 'dark';
     if ($('theme-icon-moon')) $('theme-icon-moon').classList.toggle('hidden', isDark);
     if ($('theme-icon-sun')) $('theme-icon-sun').classList.toggle('hidden', !isDark);
-    if (state.chartHistory.length) renderChart();
+    renderChart(true);
+    if (state.forensicGraph) renderAttackStory();
   }
 
   function applyI18n() {
@@ -743,6 +809,10 @@
     populateProfilesCatalogSelects();
     renderSitePolicySummary();
     renderComplianceAndGuide();
+    renderCockpit();
+    renderChart(true);
+    renderForensicRoster();
+    if (state.forensicGraph) renderAttackStory();
   }
 
   const BASE_PREFIX = (() => {
@@ -832,6 +902,10 @@
     if (v === 'audit') loadAudit();
     if (v === 'users') loadUsersView();
     if (v === 'bait' || v === 'ring3') loadPlacements();
+    if (v === 'sessions') {
+      renderForensicRoster();
+      loadForensicGraph(state.selectedTarget);
+    }
   }
 
   function setRingProgress(elId, pct, r) {
@@ -1041,6 +1115,16 @@
   }
 
   function pushChartSample() {
+    const cpSeries = state.cockpit && Array.isArray(state.cockpit.time_series) ? state.cockpit.time_series : null;
+    if (cpSeries && cpSeries.length > 0) {
+      state.chartHistory = cpSeries.map((pt) => ({
+        label: pt.label || '',
+        real: pt.proxied || 0,
+        chal: pt.challenged || 0,
+        dec: pt.decoy || 0,
+      }));
+      return;
+    }
     if (!state.summary) return;
     const s = state.summary.summary || {};
     if (Array.isArray(s.time_series) && s.time_series.length > 0) {
@@ -1052,7 +1136,6 @@
       }));
       return;
     }
-    // Fallback delta calculation if time_series absent
     const curReal = s.proxied || 0;
     const curChal = s.challenged || 0;
     const curDec = s.decoy_requests || 0;
@@ -1066,14 +1149,77 @@
       chal: Math.max(0, curChal - prev.chal),
       dec: Math.max(0, curDec - prev.dec),
     });
-    if (state.chartHistory.length > 24) state.chartHistory.shift();
+    if (state.chartHistory.length > 60) state.chartHistory.shift();
   }
 
-  function renderChart() {
+  function mkSVG(tag, attrs, text) {
+    const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, String(v)));
+    if (text !== undefined && text !== null) el.textContent = String(text);
+    return el;
+  }
+
+  function renderCockpit() {
+    const cp = state.cockpit;
+    if (!cp || !$('cp-val-latency')) return;
+    const isVI = state.lang === 'vi';
+    const rt = cp.runtime || {};
+    const iLat = rt.inspect_latency || {};
+    const scLat = rt.sidecar_latency || {};
+    if ((scLat.count || 0) > 0) {
+      $('cp-val-latency').textContent = fmtLatMs(scLat.p50_ms) + ' / ' + fmtLatMs(scLat.p99_ms);
+      $('cp-sub-latency').textContent = 'Sidecar 60s · n=' + fmtNum(scLat.count);
+    } else if ((iLat.count || 0) > 0) {
+      $('cp-val-latency').textContent = fmtLatMs(iLat.p50_ms) + ' / ' + fmtLatMs(iLat.p99_ms);
+      $('cp-sub-latency').textContent = 'Inspect 60s · n=' + fmtNum(iLat.count);
+    } else {
+      $('cp-val-latency').textContent = '—';
+      $('cp-sub-latency').textContent = isVI ? 'Chưa có mẫu 60s' : 'Idle (60s window)';
+    }
+
+    const ar = cp.arena || {};
+    const tp = cp.tarpit || {};
+    $('cp-val-arena').textContent = fmtNum(ar.used || 0) + ' / ' + fmtNum(ar.capacity || 4096);
+    $('cp-sub-arena').textContent = 'Tarpit ' + fmtNum(tp.active || 0) + '/' + fmtNum(tp.max_concurrent || 512) + ' · 0-GC-ptr';
+
+    const pm = cp.polymorphic || {};
+    $('cp-val-epoch').textContent = '#' + fmtNum(pm.global_epoch || 0);
+    $('cp-sub-epoch').textContent = (pm.epoch_hours || 12) + 'h · ' + fmtNum(pm.ratchet_count || 0) + ' ratchets · ' + (pm.auto_ratchet_swarm ? 'Auto ON' : 'Manual');
+
+    $('cp-val-swarms').textContent = fmtNum(cp.multi_ip_swarms || 0) + ' Swarm · ' + fmtNum(cp.ai_campaigns || 0) + ' AI';
+    $('cp-sub-swarms').textContent = fmtNum(cp.pivot_campaigns || 0) + (isVI ? ' Pivot đa IP xác thực' : ' verified cross-IP pivots');
+
+    const sum = cp.summary || {};
+    const held = (sum.held_sec || 0) + (sum.tcp_held_sec || 0);
+    const asym = Math.round(rt.time_asymmetry || sum.time_asymmetry || 0);
+    $('cp-val-asym').textContent = fmtNum(asym) + 'x';
+    $('cp-sub-asym').textContent = (isVI ? 'Giữ ' : 'Held ') + fmtDur(held) + ' vs CPU ' + Number(rt.defender_cpu_sec || 0).toFixed(2) + 's';
+
+    const heapMB = Number(rt.heap_alloc_bytes || 0) / (1024 * 1024);
+    $('cp-val-runtime').textContent = heapMB.toFixed(1) + ' MB';
+    $('cp-sub-runtime').textContent = fmtNum(rt.goroutines || 0) + ' goroutines · ' + fmtNum(rt.dropped_events || 0) + ' drop';
+  }
+
+  function renderChart(force) {
     const svg = $('traffic-chart');
     if (!svg) return;
+    if (!force && state.overviewViz === 'topology' && svg.matches(':hover')) return;
     while (svg.firstChild) svg.removeChild(svg.firstChild);
+    if ($('overview-viz-legend')) {
+      $('overview-viz-legend').classList.toggle('hidden', state.overviewViz !== 'bars');
+    }
+    if (state.overviewViz === 'sankey') {
+      renderSankeySVG(svg);
+      return;
+    }
+    if (state.overviewViz === 'topology') {
+      renderConcentricTopologySVG(svg);
+      return;
+    }
+    renderTrafficBars60SVG(svg);
+  }
 
+  function renderTrafficBars60SVG(svg) {
     const cs = getComputedStyle(document.documentElement);
     const gridCol = cs.getPropertyValue('--chart-grid').trim() || 'rgba(0,0,0,0.06)';
     const axisCol = cs.getPropertyValue('--chart-axis').trim() || '#6E6E73';
@@ -1081,7 +1227,7 @@
     const chalCol = cs.getPropertyValue('--chart-warn').trim() || '#0066FF';
     const critCol = cs.getPropertyValue('--chart-crit').trim() || '#D70015';
 
-    const maxCols = 20;
+    const maxCols = 60;
     const rawPts = state.chartHistory.slice(-maxCols);
     const pts = [];
     for (let i = 0; i < maxCols - rawPts.length; i++) {
@@ -1094,100 +1240,707 @@
     const step = Math.ceil(rawMax / 4);
     const maxV = step * 4;
 
-    const W = 760, H = 220;
-    const padL = 48, padR = 14, padT = 14, padB = 26;
+    const W = 760, H = 250;
+    const padL = 46, padR = 14, padT = 16, padB = 28;
     const plotW = W - padL - padR;
     const plotH = H - padT - padB;
     const baselineY = padT + plotH;
 
-    const mkNS = (tag, attrs, text) => {
-      const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
-      Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, String(v)));
-      if (text !== undefined) el.textContent = String(text);
-      return el;
-    };
-
-    // Horizontal hairline gridlines + Y-axis labels
     for (let i = 0; i <= 4; i++) {
       const y = padT + plotH * (i / 4);
       const val = Math.round(maxV * (1 - i / 4));
-      svg.appendChild(mkNS('line', {
+      svg.appendChild(mkSVG('line', {
         x1: padL, y1: y.toFixed(1), x2: W - padR, y2: y.toFixed(1),
         stroke: gridCol, 'stroke-width': 1,
       }));
-      svg.appendChild(mkNS('text', {
+      svg.appendChild(mkSVG('text', {
         x: padL - 8, y: (y + 3.5).toFixed(1),
-        'text-anchor': 'end', fill: axisCol, 'font-size': 11, 'font-family': 'var(--font-mono)',
+        'text-anchor': 'end', fill: axisCol, 'font-size': 10.5, 'font-family': 'var(--font-mono)',
       }, fmtNum(val)));
     }
 
-    // Option A: Multi-Band Rounded Stepped Bars (Real base -> Challenge Cobalt -> Deceive Crimson)
     const slotW = plotW / maxCols;
-    const barW = Math.max(10, slotW * 0.62);
-    const gap = 2.5;
+    const barW = Math.max(5.5, slotW * 0.68);
+    const gap = 1.6;
 
     pts.forEach((p, idx) => {
       const x = padL + idx * slotW + (slotW - barW) / 2;
       if (p.empty) {
-        svg.appendChild(mkNS('rect', {
-          x: x.toFixed(1), y: (baselineY - 4).toFixed(1),
-          width: barW.toFixed(1), height: 4, rx: 2,
+        svg.appendChild(mkSVG('rect', {
+          x: x.toFixed(1), y: (baselineY - 3).toFixed(1),
+          width: barW.toFixed(1), height: 3, rx: 1.5,
           fill: gridCol, opacity: 0.7,
         }));
         return;
       }
-
       const vReal = Math.max(0, p.real || 0);
       const vChal = Math.max(0, p.chal || 0);
       const vDec = Math.max(0, p.dec || 0);
+      if (vReal + vChal + vDec === 0) {
+        svg.appendChild(mkSVG('rect', {
+          x: x.toFixed(1), y: (baselineY - 3).toFixed(1),
+          width: barW.toFixed(1), height: 3, rx: 1.5,
+          fill: gridCol, opacity: 0.85,
+        }));
+        return;
+      }
 
       let cursorY = baselineY;
       const pushSeg = (val, col) => {
         if (val <= 0) return;
         const rawH = (val / maxV) * plotH;
-        const h = Math.max(4, rawH);
+        const h = Math.max(3.5, rawH);
         const y = Math.max(padT, cursorY - h);
-        const actualH = Math.max(3, cursorY - y);
-        svg.appendChild(mkNS('rect', {
+        const actualH = Math.max(2.5, cursorY - y);
+        svg.appendChild(mkSVG('rect', {
           x: x.toFixed(1), y: y.toFixed(1),
           width: barW.toFixed(1), height: actualH.toFixed(1),
-          rx: 4, fill: col, opacity: 0.92,
+          rx: 2.5, fill: col, opacity: 0.93,
         }));
         cursorY = y - gap;
       };
-
       pushSeg(vReal, okCol);
       pushSeg(vChal, chalCol);
       pushSeg(vDec, critCol);
     });
 
-    // Sparse X-axis time ticks aligned with populated bar centers (min 3-slot gap prevents overlap)
     const nonEmptyIdxs = [];
     pts.forEach((p, i) => { if (!p.empty && p.label) nonEmptyIdxs.push(i); });
-    const pickTicks = [];
     if (nonEmptyIdxs.length > 0) {
-      const candidates = nonEmptyIdxs.length <= 4
-        ? nonEmptyIdxs
-        : [
-            nonEmptyIdxs[0],
-            nonEmptyIdxs[Math.floor((nonEmptyIdxs.length - 1) / 3)],
-            nonEmptyIdxs[Math.floor(((nonEmptyIdxs.length - 1) * 2) / 3)],
-            nonEmptyIdxs[nonEmptyIdxs.length - 1],
-          ];
-      candidates.forEach((idx) => {
-        if (!pickTicks.length || idx - pickTicks[pickTicks.length - 1] >= 3) {
-          pickTicks.push(idx);
-        }
+      const picks = [
+        nonEmptyIdxs[0],
+        nonEmptyIdxs[Math.floor((nonEmptyIdxs.length - 1) * 0.33)],
+        nonEmptyIdxs[Math.floor((nonEmptyIdxs.length - 1) * 0.66)],
+        nonEmptyIdxs[nonEmptyIdxs.length - 1],
+      ];
+      let lastIdx = -99;
+      picks.forEach((idx) => {
+        if (idx - lastIdx < 8) return;
+        lastIdx = idx;
+        const cx = padL + idx * slotW + slotW / 2;
+        svg.appendChild(mkSVG('text', {
+          x: cx.toFixed(1), y: H - 7,
+          'text-anchor': 'middle',
+          fill: axisCol, 'font-size': 10, 'font-family': 'var(--font-mono)',
+        }, pts[idx].label));
       });
     }
-    pickTicks.forEach((idx) => {
-      const cx = padL + idx * slotW + slotW / 2;
-      svg.appendChild(mkNS('text', {
-        x: cx.toFixed(1), y: H - 6,
-        'text-anchor': 'middle',
-        fill: axisCol, 'font-size': 10.5, 'font-family': 'var(--font-mono)',
-      }, pts[idx].label));
+  }
+
+  function renderSankeySVG(svg) {
+    const cs = getComputedStyle(document.documentElement);
+    const ink = cs.getPropertyValue('--ink-heading').trim() || '#1D1D1F';
+    const sub = cs.getPropertyValue('--ink-secondary').trim() || '#515154';
+    const okCol = cs.getPropertyValue('--chart-ok').trim() || '#248A3D';
+    const chalCol = cs.getPropertyValue('--chart-warn').trim() || '#0066FF';
+    const critCol = cs.getPropertyValue('--chart-crit').trim() || '#D70015';
+    const ambCol = cs.getPropertyValue('--amber-dot').trim() || '#C97000';
+    const surf = cs.getPropertyValue('--bg-subtle').trim() || '#F5F5F7';
+    const brd = cs.getPropertyValue('--border-strong').trim() || 'rgba(0,0,0,0.14)';
+
+    const sk = (state.cockpit && state.cockpit.sankey) || {};
+    const s = (state.summary && state.summary.summary) || {};
+    const isVI = state.lang === 'vi';
+    const clean = Math.max(0, sk.clean_proxied != null ? sk.clean_proxied : (s.proxied || 0));
+    const chal = Math.max(0, sk.challenged != null ? sk.challenged : (s.challenged || 0));
+    const dec = Math.max(0, sk.deceived != null ? sk.deceived : (s.decoy_requests || 0));
+    const total = Math.max(1, clean + chal + dec, sk.ingress || s.requests || 0);
+    const htHits = Math.max(0, sk.honeytoken_hits != null ? sk.honeytoken_hits : (s.honeytoken_uses || 0));
+    const heldSec = Math.max(0, sk.tarpit_held_sec != null ? sk.tarpit_held_sec : ((s.held_sec || 0) + (s.tcp_held_sec || 0)));
+
+    // Proportional ribbon thickness (clamped for visual legibility even at 0 baseline)
+    const availH = 148;
+    const wClean = clean > 0 ? Math.max(16, (clean / total) * availH) : (chal + dec === 0 ? 110 : 12);
+    const wChal = chal > 0 ? Math.max(14, (chal / total) * availH) : 10;
+    const wDec = dec > 0 ? Math.max(18, (dec / total) * availH) : 14;
+    const sumW = wClean + wChal + wDec;
+    const scale = availH / sumW;
+    const hClean = wClean * scale;
+    const hChal = wChal * scale;
+    const hDec = wDec * scale;
+
+    const x0 = 26, nw = 140;
+    const x1 = 310;
+    const x2 = 590;
+    const inTop = 50;
+    const inH = hClean + hChal + hDec;
+
+    const ribbon = (sx, sy, sh, tx, ty, th, col, op) => {
+      const mx = (sx + tx) / 2;
+      const d = [
+        'M', sx.toFixed(1), sy.toFixed(1),
+        'C', mx.toFixed(1), sy.toFixed(1), mx.toFixed(1), ty.toFixed(1), tx.toFixed(1), ty.toFixed(1),
+        'L', tx.toFixed(1), (ty + th).toFixed(1),
+        'C', mx.toFixed(1), (ty + th).toFixed(1), mx.toFixed(1), (sy + sh).toFixed(1), sx.toFixed(1), (sy + sh).toFixed(1),
+        'Z',
+      ].join(' ');
+      svg.appendChild(mkSVG('path', { d, fill: col, 'fill-opacity': op }));
+    };
+
+    const yClean = 24;
+    const yChal = 104;
+    const yDec = 174;
+
+    // Stage 1 -> Stage 2 ribbons
+    ribbon(x0 + nw, inTop, hClean, x1, yClean, Math.max(26, hClean * 0.72), okCol, 0.24);
+    ribbon(x0 + nw, inTop + hClean, hChal, x1, yChal, Math.max(24, hChal * 0.8), chalCol, 0.26);
+    ribbon(x0 + nw, inTop + hClean + hChal, hDec, x1, yDec, Math.max(28, hDec * 0.88), critCol, 0.30);
+
+    // Stage 2 (Deceived) -> Stage 3 (Maze/Tarpit & Honeytoken Pivot)
+    const decBoxH = Math.max(36, Math.min(54, hDec * 0.9));
+    ribbon(x1 + nw, yDec, decBoxH * 0.58, x2, 134, 42, ambCol, 0.28);
+    ribbon(x1 + nw, yDec + decBoxH * 0.58, decBoxH * 0.42, x2, 190, 40, critCol, 0.32);
+    ribbon(x1 + nw, yClean + 6, 18, x2, 26, 42, okCol, 0.20);
+
+    const drawNode = (x, y, h, accent, title, valText) => {
+      svg.appendChild(mkSVG('rect', {
+        x, y: y.toFixed(1), width: nw, height: Math.max(36, h).toFixed(1),
+        rx: 8, fill: surf, stroke: brd, 'stroke-width': 1,
+      }));
+      svg.appendChild(mkSVG('rect', {
+        x, y: y.toFixed(1), width: 5, height: Math.max(36, h).toFixed(1),
+        rx: 2.5, fill: accent,
+      }));
+      svg.appendChild(mkSVG('text', {
+        x: x + 13, y: (y + 15).toFixed(1),
+        fill: sub, 'font-size': 10.5, 'font-weight': 600,
+      }, title));
+      svg.appendChild(mkSVG('text', {
+        x: x + 13, y: (y + 30).toFixed(1),
+        fill: ink, 'font-size': 12.5, 'font-weight': 700, 'font-family': 'var(--font-mono)',
+      }, valText));
+    };
+
+    drawNode(x0, inTop, Math.max(54, inH), chalCol, isVI ? 'Tổng lưu lượng vào' : 'Total Ingress', fmtNum(sk.ingress || s.requests || 0) + ' req');
+    drawNode(x1, yClean, 44, okCol, isVI ? 'Hợp lệ đi thẳng' : 'Clean Pass-Through', fmtNum(clean) + ' req');
+    drawNode(x1, yChal, 42, chalCol, isVI ? 'Thử thách PoW / JA4' : 'PoW / JA4 Challenge', fmtNum(chal) + ' req');
+    drawNode(x1, yDec, decBoxH, critCol, isVI ? 'Cô lập Thế giới ảo' : 'Deceived into Maze', fmtNum(dec) + ' req');
+
+    drawNode(x2, 24, 44, okCol, isVI ? 'Upstream được bảo vệ' : 'Protected Origin', '0% ' + (isVI ? 'rò rỉ' : 'impact'));
+    drawNode(x2, 130, 44, ambCol, isVI ? 'Giam giữ Tarpit' : 'Tarpit Time Sink', fmtDur(heldSec));
+    drawNode(x2, 188, 44, critCol, isVI ? 'Honeytoken & Pivot' : 'Honeytoken & Pivot', fmtNum(htHits) + ' hits');
+  }
+
+  function renderConcentricTopologySVG(svg) {
+    const cs = getComputedStyle(document.documentElement);
+    const ink = cs.getPropertyValue('--ink-heading').trim() || '#1D1D1F';
+    const sub = cs.getPropertyValue('--ink-secondary').trim() || '#515154';
+    const okCol = cs.getPropertyValue('--chart-ok').trim() || '#248A3D';
+    const chalCol = cs.getPropertyValue('--chart-warn').trim() || '#0066FF';
+    const critCol = cs.getPropertyValue('--chart-crit').trim() || '#D70015';
+    const ambCol = cs.getPropertyValue('--amber-dot').trim() || '#C97000';
+    const surf = cs.getPropertyValue('--bg-subtle').trim() || '#F5F5F7';
+    const brd = cs.getPropertyValue('--border-strong').trim() || 'rgba(0,0,0,0.14)';
+
+    const isVI = state.lang === 'vi';
+    const cx = 235, cy = 126;
+    const rings = [
+      { r: 108, col: chalCol, lbl: isVI ? 'Vòng 1 · Web/API & Mê cung Đánh lừa' : 'Ring 1 · Edge Web/API & Polymorphic Maze' },
+      { r: 74, col: ambCol, lbl: isVI ? 'Vòng 2 · Bẫy TCP & Host Mồi Biên' : 'Ring 2 · TCP Decoys & Edge Sentinels' },
+      { r: 42, col: critCol, lbl: isVI ? 'Vòng 3 · Nội bộ / AD / DNS Canary' : 'Ring 3 · Internal Bait & DNS Canary' },
+    ];
+
+    rings.forEach((rg) => {
+      svg.appendChild(mkSVG('circle', {
+        cx, cy, r: rg.r, fill: rg.col, 'fill-opacity': 0.04,
+        stroke: rg.col, 'stroke-opacity': 0.42, 'stroke-width': 1.4, 'stroke-dasharray': '4 3',
+        'pointer-events': 'none',
+      }));
     });
+    // Protected Origin Core
+    svg.appendChild(mkSVG('circle', { cx, cy, r: 18, fill: okCol, 'fill-opacity': 0.18, stroke: okCol, 'stroke-width': 1.8, 'pointer-events': 'none' }));
+    svg.appendChild(mkSVG('text', { x: cx, y: cy + 3.5, 'text-anchor': 'middle', fill: ink, 'font-size': 9.5, 'font-weight': 700, 'pointer-events': 'none' }, 'CORE'));
+
+    // Plot live threat actors / sessions around the concentric rings (click to jump to Option A Attack Story!)
+    const threats = ((state.cockpit && state.cockpit.top_threats) || (state.forensicActors && state.forensicActors.items) || []).slice(0, 10);
+    threats.forEach((th, idx) => {
+      const hasPivot = ((th.stage_mask || 0) & 32) !== 0;
+      const radius = hasPivot ? 42 : (th.level === 'deceive' ? 74 : 108);
+      const angle = (-Math.PI / 2) + (idx * (2 * Math.PI / Math.max(1, threats.length)));
+      const nx = cx + radius * Math.cos(angle);
+      const ny = cy + radius * Math.sin(angle);
+      const nCol = th.level === 'deceive' ? critCol : (th.level === 'challenge' ? ambCol : chalCol);
+      const tagTxt = th.ip_count > 1 ? ('Swarm×' + th.ip_count) : (th.primary_ip || th.id).slice(0, 13);
+
+      // Draw radial tether outside the clickable node group so the node's bounding box stays centered on (nx, ny)
+      svg.appendChild(mkSVG('line', {
+        x1: nx.toFixed(1), y1: ny.toFixed(1), x2: cx, y2: cy,
+        stroke: nCol, 'stroke-opacity': 0.25, 'stroke-width': 1, 'stroke-dasharray': '2 2',
+        'pointer-events': 'none',
+      }));
+
+      const g = mkSVG('g', {
+        class: 'topo-threat-node',
+        role: 'button',
+        tabindex: '0',
+        'aria-label': tagTxt + ' (' + (th.level || 'observe') + ')',
+      });
+      g.appendChild(mkSVG('circle', {
+        class: 'topo-node-hit',
+        cx: nx.toFixed(1), cy: ny.toFixed(1), r: 14,
+        fill: 'transparent',
+      }));
+      g.appendChild(mkSVG('circle', {
+        cx: nx.toFixed(1), cy: ny.toFixed(1), r: th.ip_count > 1 ? 8.5 : 6.5,
+        fill: nCol, stroke: '#FFFFFF', 'stroke-width': 1.5,
+      }));
+      g.appendChild(mkSVG('text', {
+        x: (nx + (Math.cos(angle) >= 0 ? 11 : -11)).toFixed(1),
+        y: (ny + 3.5).toFixed(1),
+        'text-anchor': Math.cos(angle) >= 0 ? 'start' : 'end',
+        fill: ink, 'font-size': 9.5, 'font-weight': 600, 'font-family': 'var(--font-mono)',
+      }, tagTxt));
+      g.addEventListener('click', () => jumpToAttackStory(th.id));
+      g.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter' || ev.key === ' ') {
+          ev.preventDefault();
+          jumpToAttackStory(th.id);
+        }
+      });
+      svg.appendChild(g);
+    });
+
+    // Right-hand Topology Posture & Clickable Legend Matrix (x = 430..742)
+    const rs = (state.cockpit && state.cockpit.rings_status) || (state.summary && state.summary.rings_status) || {};
+    const pm = (state.cockpit && state.cockpit.polymorphic) || {};
+    const cards = [
+      { y: 18, col: chalCol, title: rings[0].lbl, stat: ((rs.ring1 && rs.ring1.mode) || 'gateway').toUpperCase() + ' · Epoch #' + fmtNum(pm.global_epoch || 0) },
+      { y: 80, col: ambCol, title: rings[1].lbl, stat: fmtNum((rs.ring2 && rs.ring2.listening) || 0) + (isVI ? ' cổng lắng nghe' : ' active listeners') },
+      { y: 142, col: critCol, title: rings[2].lbl, stat: fmtNum((rs.ring3 && rs.ring3.bait_count) || 0) + ' bait · ' + fmtNum((rs.ring3 && rs.ring3.ad_accounts) || 0) + ' AD' },
+    ];
+    cards.forEach((c) => {
+      svg.appendChild(mkSVG('rect', { x: 432, y: c.y, width: 312, height: 50, rx: 8, fill: surf, stroke: brd, 'stroke-width': 1 }));
+      svg.appendChild(mkSVG('circle', { cx: 448, cy: c.y + 25, r: 5, fill: c.col }));
+      svg.appendChild(mkSVG('text', { x: 462, y: c.y + 20, fill: ink, 'font-size': 11, 'font-weight': 700 }, c.title));
+      svg.appendChild(mkSVG('text', { x: 462, y: c.y + 37, fill: sub, 'font-size': 10.5, 'font-family': 'var(--font-mono)' }, c.stat));
+    });
+    svg.appendChild(mkSVG('text', {
+      x: 434, y: 218, fill: sub, 'font-size': 10.5,
+    }, threats.length > 0
+      ? (isVI ? 'Nhấp vào nút đỏ/cam trên radar để mở đồ thị đường đi 6 giai đoạn.' : 'Click any threat node on the radar to open its 6-stage Attack Story.')
+      : (isVI ? '0 mối đe dọa đang hoạt động trên cả 3 vòng phòng vệ.' : '0 active threats across all 3 defense rings.')));
+  }
+
+  function jumpToAttackStory(targetID) {
+    state.selectedTarget = targetID || '';
+    switchView('sessions', 'forensics');
+    loadForensicGraph(state.selectedTarget);
+  }
+
+  function renderForensicRoster() {
+    const wrap = $('forensic-roster');
+    if (!wrap) return;
+    while (wrap.firstChild) wrap.removeChild(wrap.firstChild);
+    const fa = state.forensicActors || {};
+    const items = Array.isArray(fa.items) ? fa.items : [];
+    const isVI = state.lang === 'vi';
+
+    if ($('roster-stats-pill')) {
+      $('roster-stats-pill').textContent =
+        fmtNum(fa.multi_ip_actors || 0) + ' Swarm · ' +
+        fmtNum(fa.ai_campaigns || 0) + ' AI · Epoch #' + fmtNum(fa.global_epoch || 0);
+    }
+
+    if (items.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'roster-empty';
+      empty.textContent = t('roster_empty');
+      wrap.appendChild(empty);
+      return;
+    }
+
+    if (!state.selectedTarget || !items.some((x) => x.id === state.selectedTarget)) {
+      state.selectedTarget = items[0].id;
+    }
+
+    items.forEach((it) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'roster-card' + (it.id === state.selectedTarget ? ' active' : '');
+
+      const top = document.createElement('div');
+      top.className = 'roster-card-top';
+      const idSpan = document.createElement('span');
+      idSpan.className = 'roster-id mono';
+      idSpan.textContent = it.kind === 'actor'
+        ? (it.id + ' (' + it.ip_count + ' IP)')
+        : ((it.primary_ip || it.id) + ' · ' + it.id.slice(0, 6));
+      const lvlPill = mkPill(levelLabel(it.level), 'pill-' + (it.level || 'observe'));
+      top.append(idSpan, lvlPill);
+
+      const meta = document.createElement('div');
+      meta.className = 'roster-meta mono';
+      const aiPart = (it.max_ai_confidence || 0) > 0 ? (' · AI ' + it.max_ai_confidence + '%') : '';
+      const tacPart = it.tactical_mode ? (' · [' + it.tactical_mode + ']') : '';
+      meta.textContent = (isVI ? 'Điểm ' : 'Score ') + it.max_score + ' · ' + (it.total_hops || 1) + ' hops' + aiPart + tacPart;
+
+      const pips = document.createElement('div');
+      pips.className = 'roster-stages';
+      for (let st = 1; st <= 6; st++) {
+        const pip = document.createElement('span');
+        const hit = ((it.stage_mask || 0) & (1 << (st - 1))) !== 0;
+        pip.className = 'stage-pip' + (hit ? (st >= 5 ? ' on-crit' : ' on') : '');
+        pips.appendChild(pip);
+      }
+
+      btn.append(top, meta, pips);
+      btn.addEventListener('click', () => {
+        state.selectedTarget = it.id;
+        renderForensicRoster();
+        loadForensicGraph(it.id);
+      });
+      wrap.appendChild(btn);
+    });
+  }
+
+  async function loadForensicGraph(targetID) {
+    try {
+      const q = [];
+      if (state.site) q.push('site=' + encodeURIComponent(state.site));
+      if (targetID) q.push('target=' + encodeURIComponent(targetID));
+      const qs = q.length ? ('?' + q.join('&')) : '';
+      state.forensicGraph = await api('/api/v1/forensics/graph' + qs);
+      if (state.forensicGraph && state.forensicGraph.target_id && !state.selectedTarget) {
+        state.selectedTarget = state.forensicGraph.target_id;
+      }
+      renderAttackStory();
+    } catch (_) {}
+  }
+
+  function renderAttackStory() {
+    const dagSvg = $('attack-dag-svg');
+    const wfSvg = $('attack-waterfall-svg');
+    const stepper = $('attack-stepper-mobile');
+    if (!dagSvg || !wfSvg || !stepper) return;
+    while (dagSvg.firstChild) dagSvg.removeChild(dagSvg.firstChild);
+    while (wfSvg.firstChild) wfSvg.removeChild(wfSvg.firstChild);
+    while (stepper.firstChild) stepper.removeChild(stepper.firstChild);
+
+    const g = state.forensicGraph;
+    const isVI = state.lang === 'vi';
+    const cs = getComputedStyle(document.documentElement);
+    const ink = cs.getPropertyValue('--ink-heading').trim() || '#1D1D1F';
+    const sub = cs.getPropertyValue('--ink-secondary').trim() || '#515154';
+    const muted = cs.getPropertyValue('--ink-muted').trim() || '#6E6E73';
+    const surf = cs.getPropertyValue('--bg-surface').trim() || '#FFFFFF';
+    const subtle = cs.getPropertyValue('--bg-subtle').trim() || '#F5F5F7';
+    const brd = cs.getPropertyValue('--border-strong').trim() || 'rgba(0,0,0,0.14)';
+    const gridCol = cs.getPropertyValue('--chart-grid').trim() || 'rgba(0,0,0,0.07)';
+    const okCol = cs.getPropertyValue('--chart-ok').trim() || '#248A3D';
+    const chalCol = cs.getPropertyValue('--chart-warn').trim() || '#0066FF';
+    const critCol = cs.getPropertyValue('--chart-crit').trim() || '#D70015';
+    const ambCol = cs.getPropertyValue('--amber-dot').trim() || '#C97000';
+
+    const stageTitles = [
+      t('sw_stage_1'), t('sw_stage_2'), t('sw_stage_3'),
+      t('sw_stage_4'), t('sw_stage_5'), t('sw_stage_6'),
+    ];
+
+    if (!g || g.empty || !Array.isArray(g.nodes) || g.nodes.length === 0) {
+      if ($('story-target-meta')) $('story-target-meta').textContent = t('story_sub_idle');
+      if ($('wf-summary-pill')) $('wf-summary-pill').textContent = '—';
+      dagSvg.appendChild(mkSVG('text', { x: 570, y: 155, 'text-anchor': 'middle', fill: muted, 'font-size': 13 }, t('roster_empty')));
+      wfSvg.appendChild(mkSVG('text', { x: 570, y: 100, 'text-anchor': 'middle', fill: muted, 'font-size': 12.5 }, t('roster_empty')));
+      stageTitles.forEach((stTitle) => {
+        const li = document.createElement('li');
+        li.className = 'stepper-stage-item';
+        const hd = document.createElement('div');
+        hd.className = 'stepper-stage-head';
+        const sp = document.createElement('span');
+        sp.className = 'stepper-stage-title';
+        sp.textContent = stTitle;
+        hd.appendChild(sp);
+        li.appendChild(hd);
+        stepper.appendChild(li);
+      });
+      return;
+    }
+
+    const sessCount = Array.isArray(g.sessions) ? g.sessions.length : 1;
+    const pivotCnt = Array.isArray(g.pivots) ? g.pivots.length : 0;
+    const tacText = g.tactical_mode ? (' · Tactical: ' + g.tactical_mode.toUpperCase()) : '';
+    if ($('story-target-meta')) {
+      $('story-target-meta').textContent =
+        (g.kind === 'actor' ? 'Actor Swarm ' : 'Session ') + g.target_id +
+        ' · ' + sessCount + (isVI ? ' phiên' : ' sessions') +
+        ' · ' + g.nodes.length + (isVI ? ' nút hành vi' : ' DAG nodes') +
+        (pivotCnt > 0 ? (' · ' + pivotCnt + ' Cross-IP Pivots') : '') +
+        ' · Epoch #' + fmtNum(g.current_epoch || 0) + tacText;
+    }
+
+    // 1. Render Option A: 6-Stage Behavioral Kill-Chain Swimlane SVG DAG (1140 x 310)
+    const W = 1140, H = 310;
+    const colGap = 10, padX = 10, colW = (W - padX * 2 - colGap * 5) / 6;
+    const stageAccent = [chalCol, ambCol, chalCol, critCol, ambCol, critCol];
+
+    const byStage = [[], [], [], [], [], []];
+    g.nodes.forEach((n) => {
+      const idx = Math.max(0, Math.min(5, (n.stage || 1) - 1));
+      byStage[idx].push(n);
+    });
+
+    // Draw 6 swimlane columns + headers
+    for (let c = 0; c < 6; c++) {
+      const x = padX + c * (colW + colGap);
+      const sw = (g.swimlanes && g.swimlanes[c]) || {};
+      dagSvg.appendChild(mkSVG('rect', {
+        x: x.toFixed(1), y: 8, width: colW.toFixed(1), height: H - 16,
+        rx: 10, fill: subtle, stroke: gridCol, 'stroke-width': 1,
+      }));
+      dagSvg.appendChild(mkSVG('rect', {
+        x: x.toFixed(1), y: 8, width: colW.toFixed(1), height: 28,
+        rx: 8, fill: stageAccent[c], 'fill-opacity': 0.12,
+      }));
+      dagSvg.appendChild(mkSVG('text', {
+        x: (x + 9).toFixed(1), y: 26,
+        fill: ink, 'font-size': 10.8, 'font-weight': 700,
+      }, stageTitles[c]));
+      if ((sw.hit_count || 0) > 0) {
+        dagSvg.appendChild(mkSVG('text', {
+          x: (x + colW - 8).toFixed(1), y: 26,
+          'text-anchor': 'end', fill: stageAccent[c], 'font-size': 10, 'font-weight': 700, 'font-family': 'var(--font-mono)',
+        }, '×' + sw.hit_count));
+      }
+    }
+
+    // Compute node coordinates (up to 4 visible cards per swimlane)
+    const nodePos = {};
+    for (let c = 0; c < 6; c++) {
+      const x = padX + c * (colW + colGap) + 7;
+      const nw = colW - 14;
+      const vis = byStage[c].slice(0, 4);
+      vis.forEach((n, rIdx) => {
+        const y = 44 + rIdx * 63;
+        nodePos[n.id] = { x, y, w: nw, h: 55, cx: x + nw / 2, cy: y + 27.5, col: stageAccent[c], node: n };
+      });
+    }
+
+    // Draw directed edges & Cross-IP Pivot Arcs BEHIND node cards
+    (g.edges || []).forEach((e) => {
+      if (e.kind === 'loop') return;
+      const a = nodePos[e.from_node_id];
+      const b = nodePos[e.to_node_id];
+      if (!a || !b) return;
+      const isPivot = e.kind === 'cross_ip_pivot' || e.cross_ip;
+      const sx = a.cx <= b.cx ? a.x + a.w : a.x;
+      const tx = a.cx <= b.cx ? b.x : b.x + b.w;
+      const sy = a.cy;
+      const ty = b.cy;
+      let d;
+      if (Math.abs(a.x - b.x) < 4) {
+        d = `M ${(a.x + a.w / 2).toFixed(1)} ${(a.y + a.h).toFixed(1)} L ${(b.x + b.w / 2).toFixed(1)} ${b.y.toFixed(1)}`;
+      } else if (isPivot) {
+        const midX = (sx + tx) / 2;
+        const arcY = Math.max(18, Math.min(sy, ty) - 28);
+        d = `M ${sx.toFixed(1)} ${sy.toFixed(1)} Q ${midX.toFixed(1)} ${arcY.toFixed(1)} ${tx.toFixed(1)} ${ty.toFixed(1)}`;
+      } else {
+        const mx = (sx + tx) / 2;
+        d = `M ${sx.toFixed(1)} ${sy.toFixed(1)} C ${mx.toFixed(1)} ${sy.toFixed(1)}, ${mx.toFixed(1)} ${ty.toFixed(1)}, ${tx.toFixed(1)} ${ty.toFixed(1)}`;
+      }
+      const attrs = {
+        d, fill: 'none',
+        stroke: isPivot ? ambCol : (b.col || chalCol),
+        'stroke-width': isPivot ? 2.1 : 1.5,
+        'stroke-opacity': isPivot ? 0.92 : 0.55,
+      };
+      if (isPivot) attrs['stroke-dasharray'] = '5 3.5';
+      dagSvg.appendChild(mkSVG('path', attrs));
+    });
+
+    // Draw node cards
+    Object.values(nodePos).forEach((pos) => {
+      const n = pos.node;
+      const grp = mkSVG('g', { class: 'dag-node-group' });
+      grp.appendChild(mkSVG('rect', {
+        x: pos.x.toFixed(1), y: pos.y.toFixed(1),
+        width: pos.w.toFixed(1), height: pos.h,
+        rx: 7, fill: surf, stroke: pos.col, 'stroke-width': 1.35,
+      }));
+      const pathDisp = ((n.method && n.method !== 'REQ' ? n.method + ' ' : '') + (n.path || '/')).slice(0, 21);
+      grp.appendChild(mkSVG('text', {
+        x: (pos.x + 7).toFixed(1), y: (pos.y + 16).toFixed(1),
+        fill: ink, 'font-size': 10.2, 'font-weight': 700, 'font-family': 'var(--font-mono)',
+      }, pathDisp));
+
+      if ((n.repeat_count || 1) > 1) {
+        grp.appendChild(mkSVG('text', {
+          x: (pos.x + pos.w - 6).toFixed(1), y: (pos.y + 16).toFixed(1),
+          'text-anchor': 'end', fill: pos.col, 'font-size': 9.5, 'font-weight': 700, 'font-family': 'var(--font-mono)',
+        }, '×' + n.repeat_count));
+      }
+
+      const mitreTag = (Array.isArray(n.mitre_ids) && n.mitre_ids.length) ? (' · ' + n.mitre_ids[0]) : '';
+      const subLine1 = ((n.label || n.kind || '') + mitreTag).slice(0, 24);
+      grp.appendChild(mkSVG('text', {
+        x: (pos.x + 7).toFixed(1), y: (pos.y + 32).toFixed(1),
+        fill: sub, 'font-size': 9.5, 'font-family': 'var(--font-mono)',
+      }, subLine1));
+
+      const holdTxt = (n.held_ms || 0) > 0 ? (' · ' + (n.held_ms >= 1000 ? (n.held_ms / 1000).toFixed(1) + 's' : n.held_ms + 'ms')) : '';
+      const ipShort = (n.ip || '').slice(0, 15);
+      grp.appendChild(mkSVG('text', {
+        x: (pos.x + 7).toFixed(1), y: (pos.y + 46).toFixed(1),
+        fill: muted, 'font-size': 8.9, 'font-family': 'var(--font-mono)',
+      }, (ipShort + ' · ' + n.score_after + 'pt' + holdTxt).slice(0, 29)));
+
+      if (n.session_id) {
+        grp.addEventListener('click', () => openDrawer(n.session_id));
+      }
+      dagSvg.appendChild(grp);
+    });
+
+    // 2. Render Mobile (<768px / 320px) Vertical 6-Stage Stepper (<ol>)
+    for (let c = 0; c < 6; c++) {
+      const nodesInStage = byStage[c];
+      const li = document.createElement('li');
+      li.className = 'stepper-stage-item' + (nodesInStage.length ? ' has-hits' : '');
+
+      const hd = document.createElement('div');
+      hd.className = 'stepper-stage-head';
+      const titleSpan = document.createElement('span');
+      titleSpan.className = 'stepper-stage-title';
+      titleSpan.textContent = stageTitles[c];
+      const cntBadge = document.createElement('span');
+      cntBadge.className = 'badge ' + (nodesInStage.length ? (c >= 3 ? 'badge-crimson' : 'badge-navy') : 'badge-neutral') + ' mono';
+      cntBadge.textContent = nodesInStage.length + ' nodes';
+      hd.append(titleSpan, cntBadge);
+      li.appendChild(hd);
+
+      nodesInStage.slice(0, 4).forEach((n) => {
+        const card = document.createElement('div');
+        card.className = 'stepper-hop-card';
+        const pLine = document.createElement('div');
+        pLine.className = 'stepper-hop-path mono';
+        pLine.textContent = (n.method && n.method !== 'REQ' ? n.method + ' ' : '') + (n.path || '/') +
+          ((n.repeat_count || 1) > 1 ? ' (×' + n.repeat_count + ')' : '');
+        const sLine = document.createElement('div');
+        sLine.className = 'stepper-hop-sub mono';
+        const mitre = (Array.isArray(n.mitre_ids) && n.mitre_ids.length) ? (' · ' + n.mitre_ids[0]) : '';
+        sLine.textContent = (n.ip || '-') + ' · ' + (n.label || '-') + ' · ' + n.score_after + 'pt' + mitre;
+        card.append(pLine, sLine);
+        li.appendChild(card);
+      });
+      stepper.appendChild(li);
+    }
+
+    // 3. Render Option C: Synchronized Suspicion Score Step-Curve & Tarpit Hold Waterfall (1140 x 195)
+    const wf = Array.isArray(g.waterfall) ? g.waterfall : [];
+    if (wf.length === 0) return;
+    const chalAt = g.challenge_at || 30;
+    const decAt = g.deceive_at || 60;
+    const maxScore = Math.max(decAt + 25, ...wf.map((w) => w.score_after || 0));
+    const maxHeld = Math.max(100, ...wf.map((w) => w.held_ms || 0));
+    const totalHeldMs = wf.reduce((acc, w) => acc + (w.held_ms || 0), 0);
+    if ($('wf-summary-pill')) {
+      $('wf-summary-pill').textContent =
+        wf.length + ' hops · Max ' + Math.max(...wf.map((w) => w.score_after || 0)) + ' pts · Hold ' +
+        (totalHeldMs >= 1000 ? (totalHeldMs / 1000).toFixed(2) + 's' : totalHeldMs + 'ms');
+    }
+
+    const pL = 54, pR = 18, scoreTop = 14, scoreH = 92, holdTop = 122, holdH = 46;
+    const plotW = 1140 - pL - pR;
+    const yForScore = (sc) => scoreTop + scoreH - (Math.min(maxScore, Math.max(0, sc)) / maxScore) * scoreH;
+
+    // ChallengeAt & DeceiveAt threshold lines
+    [
+      { val: chalAt, col: ambCol, lbl: 'Challenge ' + chalAt },
+      { val: decAt, col: critCol, lbl: 'Deceive ' + decAt },
+    ].forEach((th) => {
+      const y = yForScore(th.val);
+      wfSvg.appendChild(mkSVG('line', {
+        x1: pL, y1: y.toFixed(1), x2: 1140 - pR, y2: y.toFixed(1),
+        stroke: th.col, 'stroke-width': 1, 'stroke-dasharray': '4 3', 'stroke-opacity': 0.65,
+      }));
+      wfSvg.appendChild(mkSVG('text', {
+        x: pL - 6, y: (y + 3.5).toFixed(1),
+        'text-anchor': 'end', fill: th.col, 'font-size': 9.5, 'font-weight': 700, 'font-family': 'var(--font-mono)',
+      }, String(th.val)));
+    });
+
+    wfSvg.appendChild(mkSVG('line', {
+      x1: pL, y1: holdTop, x2: 1140 - pR, y2: holdTop,
+      stroke: brd, 'stroke-width': 1,
+    }));
+    wfSvg.appendChild(mkSVG('text', {
+      x: pL - 6, y: holdTop + 14,
+      'text-anchor': 'end', fill: sub, 'font-size': 9.2, 'font-family': 'var(--font-mono)',
+    }, 'HOLD'));
+
+    const stepW = plotW / Math.max(1, wf.length);
+    const barW = Math.max(6, Math.min(28, stepW * 0.62));
+    const pathCmds = [];
+
+    wf.forEach((stepItem, i) => {
+      const xLeft = pL + i * stepW;
+      const xMid = xLeft + stepW / 2;
+      const ySc = yForScore(stepItem.score_after || 0);
+      if (i === 0) {
+        pathCmds.push('M', xLeft.toFixed(1), ySc.toFixed(1), 'L', (xLeft + stepW).toFixed(1), ySc.toFixed(1));
+      } else {
+        pathCmds.push('L', xLeft.toFixed(1), ySc.toFixed(1), 'L', (xLeft + stepW).toFixed(1), ySc.toFixed(1));
+      }
+
+      // Score point marker
+      const ptCol = (stepItem.score_after || 0) >= decAt ? critCol : ((stepItem.score_after || 0) >= chalAt ? ambCol : okCol);
+      wfSvg.appendChild(mkSVG('circle', {
+        cx: xMid.toFixed(1), cy: ySc.toFixed(1), r: 3.3,
+        fill: ptCol,
+      }));
+
+      // Tarpit / jitter hold bar downward from holdTop
+      const heldVal = stepItem.held_ms || 0;
+      const bh = heldVal > 0 ? Math.max(4, (heldVal / maxHeld) * holdH) : 2.5;
+      wfSvg.appendChild(mkSVG('rect', {
+        x: (xMid - barW / 2).toFixed(1), y: (holdTop + 3).toFixed(1),
+        width: barW.toFixed(1), height: bh.toFixed(1),
+        rx: 2.5, fill: heldVal > 0 ? ambCol : gridCol, opacity: 0.9,
+      }));
+
+      // Sparse hop labels along bottom
+      if (wf.length <= 14 || i === 0 || i === wf.length - 1 || i % Math.ceil(wf.length / 10) === 0) {
+        wfSvg.appendChild(mkSVG('text', {
+          x: xMid.toFixed(1), y: 186,
+          'text-anchor': 'middle', fill: muted, 'font-size': 9.2, 'font-family': 'var(--font-mono)',
+        }, '#' + stepItem.seq + ' ' + (stepItem.path || '/').slice(0, 10)));
+      }
+    });
+
+    wfSvg.appendChild(mkSVG('path', {
+      d: pathCmds.join(' '), fill: 'none', stroke: critCol, 'stroke-width': 2.2,
+    }));
+  }
+
+  async function runTacticalAction(action) {
+    try {
+      const target = state.selectedTarget || (state.forensicGraph && state.forensicGraph.target_id) || '';
+      if (action !== 'rotate_trap' && !target) {
+        toast(state.lang === 'vi' ? 'Hãy chọn một chiến dịch hoặc phiên trước.' : 'Select an actor or session first.');
+        return;
+      }
+      const res = await api('/api/v1/actions/tactical' + siteQuery(), {
+        method: 'POST',
+        body: { action, target, ttl_min: 120, site: state.site || '' },
+      });
+      if (action === 'rotate_trap') {
+        toast((state.lang === 'vi' ? 'Đã xoay Epoch Đa hình -> #' : 'Rotated Polymorphic Epoch -> #') + (res.global_epoch || ''));
+      } else {
+        toast(action + ' -> ' + (res.effective_posture || res.status || 'ok'));
+      }
+      await refreshAll();
+    } catch (err) {
+      toast('Tactical error: ' + err.message);
+    }
+  }
+
+  function exportForensicBundle() {
+    const target = state.selectedTarget || (state.forensicGraph && state.forensicGraph.target_id) || '';
+    if (!target) {
+      toast(state.lang === 'vi' ? 'Hãy chọn một chiến dịch hoặc phiên trước.' : 'Select an actor or session first.');
+      return;
+    }
+    const q = ['target=' + encodeURIComponent(target)];
+    if (state.site) q.push('site=' + encodeURIComponent(state.site));
+    window.open(withBase('/api/v1/forensics/bundle?' + q.join('&')), '_blank', 'noopener');
   }
 
   function mkCell(text, cls) {
@@ -1293,12 +2046,21 @@
 
       const tdAct = document.createElement('td');
       tdAct.className = 'col-right';
+      const btnMap = document.createElement('button');
+      btnMap.type = 'button';
+      btnMap.className = 'btn btn-sm btn-tinted';
+      btnMap.textContent = t('btn_map');
+      btnMap.addEventListener('click', () => {
+        state.selectedTarget = s.actor_id || s.id;
+        renderForensicRoster();
+        loadForensicGraph(state.selectedTarget);
+      });
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'btn btn-sm btn-outline';
       btn.textContent = t('investigate');
       btn.addEventListener('click', () => openDrawer(s.id));
-      tdAct.appendChild(btn);
+      tdAct.append(btnMap, ' ', btn);
       tr.appendChild(tdAct);
       tbody.appendChild(tr);
     });
@@ -1554,16 +2316,20 @@
   async function refreshAll() {
     try {
       const sq = siteQuery();
-      const [sum, sess, evs, sites] = await Promise.all([
+      const [sum, sess, evs, sites, cockpit, fActors] = await Promise.all([
         api('/api/summary' + sq),
         api('/api/sessions' + sq),
         api('/api/events' + sq),
         api('/api/sites'),
+        api('/api/v1/system/cockpit' + sq).catch(() => null),
+        api('/api/v1/forensics/actors' + sq).catch(() => null),
       ]);
       state.summary = sum;
       state.sessions = sess || [];
       state.events = evs || [];
       state.sites = sites || [];
+      if (cockpit) state.cockpit = cockpit;
+      if (fActors) state.forensicActors = fActors;
 
       if (state.meta && state.meta.hub_enabled) {
         try { state.hubOverview = await api('/api/hub/overview'); } catch (_) {}
@@ -1571,9 +2337,14 @@
 
       pushChartSample();
       renderSites();
+      renderCockpit();
       renderKPIs();
       renderAlerts();
       renderSessions();
+      renderForensicRoster();
+      if (state.view === 'sessions') {
+        await loadForensicGraph(state.selectedTarget);
+      }
       renderRing2And3();
     } catch (e) {
       if (e.message !== 'unauthorized') {
@@ -2549,6 +3320,34 @@
   }
 
   function wireEvents() {
+    document.querySelectorAll('#overview-viz-tabs [data-viz]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.overviewViz = btn.dataset.viz || 'bars';
+        document.querySelectorAll('#overview-viz-tabs [data-viz]').forEach((b) => {
+          b.classList.toggle('active', b === btn);
+        });
+        renderChart(true);
+      });
+    });
+    if ($('btn-cockpit-ratchet')) {
+      $('btn-cockpit-ratchet').addEventListener('click', () => runTacticalAction('rotate_trap'));
+    }
+    if ($('btn-tac-quarantine')) {
+      $('btn-tac-quarantine').addEventListener('click', () => runTacticalAction('quarantine_actor'));
+    }
+    if ($('btn-tac-tarpit')) {
+      $('btn-tac-tarpit').addEventListener('click', () => runTacticalAction('deep_tarpit'));
+    }
+    if ($('btn-tac-rotate')) {
+      $('btn-tac-rotate').addEventListener('click', () => runTacticalAction('rotate_trap'));
+    }
+    if ($('btn-tac-release')) {
+      $('btn-tac-release').addEventListener('click', () => runTacticalAction('release_actor'));
+    }
+    if ($('btn-tac-bundle')) {
+      $('btn-tac-bundle').addEventListener('click', () => exportForensicBundle());
+    }
+
     if ($('sp-profile')) {
       $('sp-profile').addEventListener('change', () => renderSitePolicySummary());
     }
@@ -3327,7 +4126,16 @@
   applyTheme();
   applyI18n();
   wireEvents();
-  bootAuthenticated().catch(() => showLogin());
+  fetch(withBase('/api/v1/auth/bootstrap-status'), { credentials: 'same-origin' })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((st) => {
+      if (st && st.authenticated === false) {
+        showLogin();
+        return null;
+      }
+      return bootAuthenticated();
+    })
+    .catch(() => showLogin());
 })();
 
 /* WAI-ARIA tab state sync: keeps role="tab" and aria-selected aligned with the visual active class */

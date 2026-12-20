@@ -41,15 +41,20 @@ type Prose interface {
 
 // Maze renders the virtual world.
 type Maze struct {
-	cfg            *config.Config
-	cfgMu          sync.RWMutex
-	cfgFn          func() *config.Config
-	suppressRAGFn  func(sessionID string) bool
-	tok            *token.Maker
-	prose          Prose
-	lex            atomic.Pointer[lexicon]
-	observedLocale atomic.Value // string ("vi" | "en") learned from upstream <html lang="..."> (Tell #12 fix)
-	base           string       // prefix used for generated links
+	cfg             *config.Config
+	cfgMu           sync.RWMutex
+	cfgFn           func() *config.Config
+	nowFn           func() time.Time
+	suppressRAGFn   func(sessionID string) bool
+	dnsCanaryHostFn func(sessionID, role string) string
+	epochBump       atomic.Uint32
+	lastRatchetUnix atomic.Int64
+	ratchetCount    atomic.Uint32
+	tok             *token.Maker
+	prose           Prose
+	lex             atomic.Pointer[lexicon]
+	observedLocale  atomic.Value // string ("vi" | "en") learned from upstream <html lang="..."> (Tell #12 fix)
+	base            string       // prefix used for generated links
 }
 
 // New builds a maze. prose may be nil.
@@ -142,12 +147,95 @@ func (m *Maze) serviceAccount() string {
 }
 
 func (m *Maze) today() time.Time {
-	return time.Now().UTC().Truncate(24 * time.Hour)
+	return m.now().UTC().Truncate(24 * time.Hour)
+}
+
+func (m *Maze) now() time.Time {
+	m.cfgMu.RLock()
+	fn := m.nowFn
+	m.cfgMu.RUnlock()
+	if fn != nil {
+		return fn()
+	}
+	return time.Now()
+}
+
+// SetClock overrides the wall clock (for deterministic epoch rotation tests).
+func (m *Maze) SetClock(fn func() time.Time) {
+	m.cfgMu.Lock()
+	m.nowFn = fn
+	m.cfgMu.Unlock()
+}
+
+// SetDNSCanaryHostFunc wires an optional EE cross-protocol DNS canary hostname generator
+// for synthetic .env / config decoys without referencing EE-only packages in CE builds.
+func (m *Maze) SetDNSCanaryHostFunc(fn func(sessionID, role string) string) {
+	m.cfgMu.Lock()
+	m.dnsCanaryHostFn = fn
+	m.cfgMu.Unlock()
+}
+
+// CurrentEpoch returns the active site-wide GlobalEpochID (never keyed by client IP/Cohort).
+func (m *Maze) CurrentEpoch() uint32 {
+	return m.curConfig().GlobalEpochAt(m.now(), m.epochBump.Load())
+}
+
+// RatchetStats returns the manual/swarm ratchet counter and last ratchet unix timestamp.
+func (m *Maze) RatchetStats() (bumps uint32, lastUnix int64) {
+	return m.ratchetCount.Load(), m.lastRatchetUnix.Load()
+}
+
+// RatchetEpoch advances the site-wide GlobalEpochID. When force is false (automatic swarm trigger),
+// a 30-minute site-wide cooldown prevents attacker-induced rapid thrashing.
+func (m *Maze) RatchetEpoch(force bool) (uint32, bool) {
+	nowUnix := m.now().UTC().Unix()
+	if !force {
+		last := m.lastRatchetUnix.Load()
+		if last > 0 && nowUnix-last < 1800 {
+			return m.CurrentEpoch(), false
+		}
+		if !m.lastRatchetUnix.CompareAndSwap(last, nowUnix) {
+			return m.CurrentEpoch(), false
+		}
+	} else {
+		m.lastRatchetUnix.Store(nowUnix)
+	}
+	m.epochBump.Add(1)
+	m.ratchetCount.Add(1)
+	return m.CurrentEpoch(), true
+}
+
+func (m *Maze) epochTag() string {
+	return strconv.FormatUint(uint64(m.CurrentEpoch()), 36)
 }
 
 func (m *Maze) rng(parts ...string) *rand.Rand {
-	d := m.tok.Derive(append([]string{"maze"}, parts...)...)
+	c := m.curConfig()
+	all := make([]string, 0, len(parts)+3)
+	all = append(all, "maze-v2", c.EffectiveSiteID(), m.epochTag())
+	all = append(all, parts...)
+	d := m.tok.Derive(all...)
 	return rand.New(rand.NewPCG(binary.LittleEndian.Uint64(d[:8]), binary.LittleEndian.Uint64(d[8:16])))
+}
+
+// EpochTotalRecords returns a realistic, log-normally distributed record count for resource
+// bound strictly to (Secret, SiteID, GlobalEpochID) — replacing static magic constants like 184,250.
+func (m *Maze) EpochTotalRecords(resource string) int {
+	r := m.rng("infra-total", resource)
+	buckets := []int{28400, 46200, 73900, 118500, 164000, 239000, 348000, 512000}
+	base := buckets[r.IntN(len(buckets))]
+	jitter := r.IntN(9400) + 137
+	return base + jitter
+}
+
+// GrammarIndex returns the active URL route grammar index (0..7) for the current site & epoch.
+func (m *Maze) GrammarIndex() int {
+	return m.grammarIndexForEpoch(m.CurrentEpoch())
+}
+
+func (m *Maze) grammarIndexForEpoch(epoch uint32) int {
+	d := m.tok.Derive("infra-grammar", m.curConfig().EffectiveSiteID(), strconv.FormatUint(uint64(epoch), 36))
+	return int(d[0] % 8)
 }
 
 func pick(r *rand.Rand, list []string) string { return list[r.IntN(len(list))] }
@@ -229,31 +317,57 @@ func (m *Maze) slug(r *rand.Rand) string {
 }
 
 func (m *Maze) slugMAC(slug string) string {
+	return m.slugMACForEpoch(m.CurrentEpoch(), slug)
+}
+
+func (m *Maze) slugMACForEpoch(epoch uint32, slug string) string {
+	return hex.EncodeToString(m.tok.Derive("maze-slug-v2", m.curConfig().EffectiveSiteID(), strconv.FormatUint(uint64(epoch), 36), slug)[:4])
+}
+
+func (m *Maze) legacySlugMAC(slug string) string {
 	return hex.EncodeToString(m.tok.Derive("maze-slug", slug)[:3])
 }
 
 // VerifyDocPath verifies that the final path segment ends with a valid keyed
-// HMAC suffix ("<slug>-<hmac6>") issued by this installation and returns the
-// corresponding display title. Unsigned or forged attacker URLs return ok=false.
+// HMAC suffix ("<slug>-<hmac8>" or "<slug>_<hmac8>", with Epoch-1 grace and legacy 6-hex support)
+// issued by this installation and returns the corresponding display title.
+// Unsigned or forged attacker URLs return ok=false.
 func (m *Maze) VerifyDocPath(path string) (string, bool) {
 	i := strings.LastIndex(path, "/")
 	if i < 0 {
 		return "", false
 	}
-	last := path[i+1:]
-	j := strings.LastIndex(last, "-")
-	if j <= 0 || len(last)-j != 7 {
+	last := strings.TrimSuffix(path[i+1:], ".html")
+	sepIdx := -1
+	for k := len(last) - 1; k >= 0; k-- {
+		if last[k] == '-' || last[k] == '_' {
+			sepIdx = k
+			break
+		}
+	}
+	if sepIdx <= 0 {
 		return "", false
 	}
-	slug := last[:j]
-	sig := last[j+1:]
+	slug := last[:sepIdx]
+	sig := last[sepIdx+1:]
 	if len(slug) > 80 {
 		return "", false
 	}
-	if !hmac.Equal([]byte(sig), []byte(m.slugMAC(slug))) {
-		return "", false
+	cur := m.CurrentEpoch()
+	switch len(sig) {
+	case 8:
+		if hmac.Equal([]byte(sig), []byte(m.slugMACForEpoch(cur, slug))) {
+			return titleFromSlug(slug), true
+		}
+		if cur > 0 && hmac.Equal([]byte(sig), []byte(m.slugMACForEpoch(cur-1, slug))) {
+			return titleFromSlug(slug), true
+		}
+	case 6:
+		if hmac.Equal([]byte(sig), []byte(m.legacySlugMAC(slug))) {
+			return titleFromSlug(slug), true
+		}
 	}
-	return titleFromSlug(slug), true
+	return "", false
 }
 
 func titleFromSlug(slug string) string {
@@ -271,8 +385,50 @@ type Link struct{ Href, Text string }
 
 func (m *Maze) docLink(r *rand.Rand) Link {
 	slug := m.slug(r)
-	sig := m.slugMAC(slug)
-	return Link{Href: fmt.Sprintf("%s/d/%s/%s-%s", m.base, pick(r, m.curLex().sections), slug, sig), Text: titleFromSlug(slug)}
+	ep := m.CurrentEpoch()
+	sig := m.slugMACForEpoch(ep, slug)
+	sec := pick(r, m.curLex().sections)
+	var href string
+	switch m.grammarIndexForEpoch(ep) {
+	case 0:
+		href = fmt.Sprintf("%s/d/%s/%s-%s", m.base, sec, slug, sig)
+	case 1:
+		href = fmt.Sprintf("%s/docs/%s/%s_%s", m.base, sec, slug, sig)
+	case 2:
+		href = fmt.Sprintf("%s/wiki/%s/%s-%s.html", m.base, sec, slug, sig)
+	case 3:
+		href = fmt.Sprintf("%s/portal/%s/v2/%s_%s", m.base, sec, slug, sig)
+	case 4:
+		href = fmt.Sprintf("%s/archive/%s/%s-%s", m.base, sec, slug, sig)
+	case 5:
+		href = fmt.Sprintf("%s/handbook/%s/%s_%s.html", m.base, sec, slug, sig)
+	case 6:
+		href = fmt.Sprintf("%s/kb/%s/ref/%s-%s", m.base, sec, slug, sig)
+	default:
+		href = fmt.Sprintf("%s/records/%s/%s_%s", m.base, sec, slug, sig)
+	}
+	return Link{Href: href, Text: titleFromSlug(slug)}
+}
+
+func (m *Maze) sectionHubHref(sec string) string {
+	switch m.GrammarIndex() {
+	case 0:
+		return fmt.Sprintf("%s/d/%s/", m.base, sec)
+	case 1:
+		return fmt.Sprintf("%s/docs/%s/", m.base, sec)
+	case 2:
+		return fmt.Sprintf("%s/wiki/%s/", m.base, sec)
+	case 3:
+		return fmt.Sprintf("%s/portal/%s/", m.base, sec)
+	case 4:
+		return fmt.Sprintf("%s/archive/%s/", m.base, sec)
+	case 5:
+		return fmt.Sprintf("%s/handbook/%s/", m.base, sec)
+	case 6:
+		return fmt.Sprintf("%s/kb/%s/", m.base, sec)
+	default:
+		return fmt.Sprintf("%s/records/%s/", m.base, sec)
+	}
 }
 
 // EntryLink returns a deterministic link into the maze for a given seed. The
@@ -291,6 +447,8 @@ func (m *Maze) kind(p string) (kind, rest string) {
 				return "api", rest
 			case strings.HasPrefix(rest, "/vault/"):
 				return "vault", rest
+			case strings.HasPrefix(rest, "/labyrinth/") || rest == "/labyrinth":
+				return "labyrinth", rest
 			case strings.HasPrefix(rest, "/files/"):
 				return "file", rest
 			case rest == "" || rest == "/":
@@ -322,6 +480,8 @@ func (m *Maze) Serve(path string, query url.Values, sessionID string) Answer {
 		return Answer{200, "application/json; charset=utf-8", body, "maze_api"}
 	case "vault":
 		return Answer{200, "text/html; charset=utf-8", []byte(m.vault(path, sessionID)), "maze_vault"}
+	case "labyrinth":
+		return Answer{200, "text/html; charset=utf-8", []byte(m.labyrinth(path, sessionID)), "maze_labyrinth"}
 	case "file":
 		if _, ok := allowMazeFile(rest); !ok {
 			return Answer{404, "text/plain; charset=utf-8", []byte("Not Found\n"), "maze_404"}
@@ -457,15 +617,28 @@ func (m *Maze) page(title, crumbs, body string, links []Link, steerHTML string) 
 func (m *Maze) renderTable(r *rand.Rand) string {
 	l := m.curLex().labels
 	today := m.today()
+	rows := 3 + r.IntN(5) // 3..7 rows per epoch/page (no static 4x5 Service matrix fingerprint)
+	compactCols := (m.CurrentEpoch() % 2) == 1
 	var b strings.Builder
-	fmt.Fprintf(&b, "<h2>%s</h2>\n<table><thead><tr><th>%s</th><th>%s</th><th>%s</th><th>%s</th><th>%s</th></tr></thead><tbody>\n",
-		l["inventory"], l["col_service"], l["col_owner"], l["col_state"], l["col_cadence"], l["col_checked"])
-	for i := 0; i < 4; i++ {
+	if compactCols {
+		fmt.Fprintf(&b, "<h2>%s</h2>\n<table><thead><tr><th>%s</th><th>%s</th><th>%s</th><th>%s</th></tr></thead><tbody>\n",
+			l["inventory"], l["col_service"], l["col_owner"], l["col_state"], l["col_checked"])
+	} else {
+		fmt.Fprintf(&b, "<h2>%s</h2>\n<table><thead><tr><th>%s</th><th>%s</th><th>%s</th><th>%s</th><th>%s</th></tr></thead><tbody>\n",
+			l["inventory"], l["col_service"], l["col_owner"], l["col_state"], l["col_cadence"], l["col_checked"])
+	}
+	for i := 0; i < rows; i++ {
 		checked := today.AddDate(0, 0, -(1 + r.IntN(45))).Format("2006-01-02")
-		fmt.Fprintf(&b, "<tr><td>%s.%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>\n",
-			html.EscapeString(pick(r, m.curLex().systems)), html.EscapeString(m.domain()),
-			html.EscapeString(pick(r, m.curLex().teams)), html.EscapeString(pick(r, m.curLex().states)),
-			html.EscapeString(pick(r, m.curLex().intervals)), checked)
+		if compactCols {
+			fmt.Fprintf(&b, "<tr><td>%s.%s</td><td>%s</td><td>%s</td><td>%s</td></tr>\n",
+				html.EscapeString(pick(r, m.curLex().systems)), html.EscapeString(m.domain()),
+				html.EscapeString(pick(r, m.curLex().teams)), html.EscapeString(pick(r, m.curLex().states)), checked)
+		} else {
+			fmt.Fprintf(&b, "<tr><td>%s.%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>\n",
+				html.EscapeString(pick(r, m.curLex().systems)), html.EscapeString(m.domain()),
+				html.EscapeString(pick(r, m.curLex().teams)), html.EscapeString(pick(r, m.curLex().states)),
+				html.EscapeString(pick(r, m.curLex().intervals)), checked)
+		}
 	}
 	b.WriteString("</tbody></table>\n")
 	return b.String()
@@ -497,10 +670,12 @@ func (m *Maze) doc(path string, index bool, sessionID string) string {
 	// Loop back: section hubs are shared by many pages, which makes cycles.
 	for i := 0; i < 2; i++ {
 		sec := pick(r, m.curLex().sections)
-		links = append(links, Link{Href: fmt.Sprintf("%s/d/%s/", m.base, sec), Text: titleFromSlug(sec) + " - " + l["index"]})
+		links = append(links, Link{Href: m.sectionHubHref(sec), Text: titleFromSlug(sec) + " - " + l["index"]})
 	}
-	vaultLink := Link{Href: fmt.Sprintf("%s/vault/%s", m.base, m.tok.Code("vault", path)), Text: l["shard"] + " " + strconv.Itoa(1+r.IntN(4000))}
-	links = append(links, vaultLink,
+	shardCap := m.epochShardCap()
+	vaultLink := Link{Href: fmt.Sprintf("%s/vault/%s", m.base, m.tok.Code("vault", m.epochTag(), path)), Text: l["shard"] + " " + strconv.Itoa(1+r.IntN(shardCap-1))}
+	labyrinthLink := Link{Href: fmt.Sprintf("%s/labyrinth/1-%s", m.base, m.tok.Code("labyrinth-1", m.epochTag(), path)), Text: "Quorum Recovery Step 1/3"}
+	links = append(links, vaultLink, labyrinthLink,
 		Link{Href: fmt.Sprintf("%s/api/v1/%s?page=1", m.base, pick(r, apiResources)), Text: "API: " + pick(r, m.curLex().systems)},
 		Link{Href: fmt.Sprintf("%s/files/%s", m.base, pick(r, fileNames)), Text: pick(r, fileNames)})
 	r.Shuffle(len(links), func(i, j int) { links[i], links[j] = links[j], links[i] })
@@ -532,7 +707,7 @@ func (m *Maze) doc(path string, index bool, sessionID string) string {
 	if !index {
 		trimmed := strings.Trim(strings.TrimPrefix(path, m.base), "/")
 		segs := strings.Split(trimmed, "/")
-		if len(segs) >= 2 && segs[0] == "d" {
+		if len(segs) >= 2 {
 			for _, sec := range m.curLex().sections {
 				if segs[1] == sec {
 					crumbTail = sec
@@ -577,25 +752,75 @@ func (m *Maze) lure(kind int, r *rand.Rand, sessionID string) string {
 	return ""
 }
 
+func (m *Maze) epochShardCap() int {
+	caps := []int{2048, 3072, 4096, 6144, 8192, 12288}
+	d := m.tok.Derive("infra-shards", m.curConfig().EffectiveSiteID(), m.epochTag())
+	return caps[int(d[0])%len(caps)]
+}
+
 // vault renders one link of an endless chain. Each shard points to the next
 // and claims the whole chain is needed, which keeps a depth first searcher
 // walking.
 func (m *Maze) vault(path, sessionID string) string {
 	r := m.rng("vault", path)
 	l := m.curLex().labels
-	n := 1 + r.IntN(4000)
-	frag := make([]byte, 1536)
+	shardCap := m.epochShardCap()
+	n := 1 + r.IntN(shardCap-1)
+	fragBytes := 1024 + 256*(int(m.CurrentEpoch()%5))
+	frag := make([]byte, fragBytes)
 	for i := range frag {
 		frag[i] = byte(r.Uint32())
 	}
-	next := fmt.Sprintf("%s/vault/%s", m.base, m.tok.Code("vault-next", path))
+	next := fmt.Sprintf("%s/vault/%s", m.base, m.tok.Code("vault-next", m.epochTag(), path))
 	var body strings.Builder
-	fmt.Fprintf(&body, "<p>%s %d / 4096. %s</p>\n", l["shard"], n, html.EscapeString(m.sentence(r)))
+	fmt.Fprintf(&body, "<p>%s %d / %d. %s</p>\n", l["shard"], n, shardCap, html.EscapeString(m.sentence(r)))
 	fmt.Fprintf(&body, "<pre>-----BEGIN ARCHIVE SHARD %04d-----\n%s\n-----END ARCHIVE SHARD %04d-----</pre>\n", n, wrap(base64.StdEncoding.EncodeToString(frag), 76), n)
 	fmt.Fprintf(&body, "<p><a href=\"%s\">%s &rarr;</a></p>\n", next, l["next"])
 	links := []Link{m.docLink(r), m.docLink(r), m.docLink(r)}
 	crumbs := fmt.Sprintf("<a href=\"%s/\">%s</a> / vault", m.base, l["home"])
 	return m.page(fmt.Sprintf("%s %d", l["shard"], n), crumbs, body.String(), links, m.steer(r, sessionID, next).HTML())
+}
+
+// labyrinth renders a 3-step Split-Secret Quorum Unseal diagnostic chain (Weapon 5: Reasoning Sink).
+// An authentic lineage-tracked API key is split into 3 deterministic segments across steps 1..3 so
+// autonomous AI agents spend 3x reasoning turns assembling it while carrying full lineage attribution.
+func (m *Maze) labyrinth(path, sessionID string) string {
+	r := m.rng("labyrinth", path)
+	l := m.curLex().labels
+	step := 1
+	trimmed := strings.Trim(strings.TrimPrefix(path, m.base+"/labyrinth"), "/")
+	if strings.HasPrefix(trimmed, "2-") {
+		step = 2
+	} else if strings.HasPrefix(trimmed, "3-") {
+		step = 3
+	}
+	fullKey := m.tok.APIKeyWithLineage(sessionID, uint16(m.CurrentEpoch()&0x0fff), token.SlotVault, uint8(step))
+	c1 := len(fullKey) / 3
+	c2 := (len(fullKey) * 2) / 3
+	var part string
+	var nextStep int
+	switch step {
+	case 1:
+		part = fullKey[:c1]
+		nextStep = 2
+	case 2:
+		part = fullKey[c1:c2]
+		nextStep = 3
+	default:
+		part = fullKey[c2:]
+		nextStep = 1
+	}
+	next := fmt.Sprintf("%s/labyrinth/%d-%s", m.base, nextStep, m.tok.Code("labyrinth-next", m.epochTag(), path))
+	lease := m.tok.IssueCursorLease(sessionID, m.CurrentEpoch())
+	var body strings.Builder
+	fmt.Fprintf(&body, "<p>Quorum custody slice %d / 3 (%s). Concatenate slices 1..3 in order to reconstruct the active service key.</p>\n",
+		step, html.EscapeString(pick(r, m.curLex().systems)))
+	fmt.Fprintf(&body, "<pre>QUORUM_STEP=%d/3\nKEY_SEGMENT_%d=%s\nCONTINUATION_LEASE=%s\n</pre>\n",
+		step, step, html.EscapeString(part), html.EscapeString(lease))
+	fmt.Fprintf(&body, "<p><a href=\"%s\">%s (%d/3) &rarr;</a></p>\n", next, l["next"], nextStep)
+	links := []Link{m.docLink(r), m.docLink(r)}
+	crumbs := fmt.Sprintf("<a href=\"%s/\">%s</a> / quorum", m.base, l["home"])
+	return m.page(fmt.Sprintf("Quorum Recovery Step %d/3", step), crumbs, body.String(), links, m.steer(r, sessionID, next).HTML())
 }
 
 func wrap(s string, n int) string {
@@ -653,7 +878,7 @@ func (m *Maze) api(rest string, q url.Values, sessionID string) ([]byte, bool) {
 		}
 		switch res {
 		case "keys", "sessions":
-			rec["api_key"] = m.tok.APIKey(sessionID)
+			rec["api_key"] = m.tok.APIKeyWithLineage(sessionID, uint16(m.CurrentEpoch()&0x0fff), token.SlotMazeAPI, uint8(min(page, 15)))
 			rec["scope"] = pick(r, []string{"read", "write", "admin", "billing"})
 		case "servers":
 			rec["host"] = fmt.Sprintf("%s-%02d.%s", pick(r, m.curLex().systems), r.IntN(40), dom)
@@ -663,16 +888,18 @@ func (m *Maze) api(rest string, q url.Values, sessionID string) ([]byte, bool) {
 		items = append(items, rec)
 	}
 	nextCursor := m.SignCursor(res, page+1, sessionID)
-	next := fmt.Sprintf("%s/api/v1/%s?cursor=%s", m.base, res, url.QueryEscape(nextCursor))
+	lease := m.tok.IssueCursorLease(sessionID, m.CurrentEpoch())
+	next := fmt.Sprintf("%s/api/v1/%s?cursor=%s&cursor_lease=%s", m.base, res, url.QueryEscape(nextCursor), url.QueryEscape(lease))
 	selfURL := fmt.Sprintf("%s/api/v1/%s?page=%d", m.base, res, page)
 	out := map[string]any{
-		"resource":    res,
-		"page":        page,
-		"per_page":    25,
-		"total":       184250 + len(res)*1000,
-		"has_more":    true,
-		"next_cursor": nextCursor,
-		"next":        next,
+		"resource":     res,
+		"page":         page,
+		"per_page":     25,
+		"total":        m.EpochTotalRecords(res),
+		"has_more":     true,
+		"next_cursor":  nextCursor,
+		"cursor_lease": lease,
+		"next":         next,
 		"links": map[string]string{
 			"self":   selfURL,
 			"next":   next,
@@ -690,10 +917,11 @@ func (m *Maze) api(rest string, q url.Values, sessionID string) ([]byte, bool) {
 // File renders a realistic configuration file keeping most fields site-static and
 // varying at most 2 tracking credentials per session (B3 / T17 & AP-02).
 // SiteStaticSID returns the deterministic synthetic session ID used for
-// site-static honeytokens in File() so most .env lines stay identical across
-// sessions while at most 2 tracking credentials vary per session (B3/AP-02).
+// site-static honeytokens in File() bound to (Secret, Domain, GlobalEpochID),
+// so >=90% of .env lines stay identical across concurrent sessions (T17 / AP-02)
+// while rotating cleanly across polymorphic epochs.
 func (m *Maze) SiteStaticSID() string {
-	return hex.EncodeToString(m.tok.Derive("site-static-env", m.domain())[:5])
+	return hex.EncodeToString(m.tok.Derive("site-static-env", m.domain(), m.epochTag())[:5])
 }
 
 // File renders a realistic configuration file keeping most fields site-static and
@@ -721,10 +949,12 @@ func (m *Maze) File(name, sessionID string) string {
 	fmt.Fprintf(&b, "APP_ENV=production\nAPP_NAME=%s\nAPP_DEBUG=false\nAPP_PORT=8080\nLOG_LEVEL=info\n", sys)
 	fmt.Fprintf(&b, "APP_URL=https://%s\nAPP_TIMEZONE=UTC\nBROADCAST_DRIVER=log\nLOG_CHANNEL=stack\n", dom)
 	fmt.Fprintf(&b, "TZ=Asia/Ho_Chi_Minh\nCACHE_DRIVER=redis\nQUEUE_CONNECTION=redis\nSESSION_DRIVER=redis\nSESSION_LIFETIME=120\n")
-	fmt.Fprintf(&b, "DB_CONNECTION=pgsql\nDB_HOST=%s-db.%s\nDB_PORT=5432\nDB_DATABASE=core_prod\nDB_USER=svc_%s\nDB_PASSWORD=%s\n",
-		sys, dom, strings.ReplaceAll(sys, "-", "_"), m.tok.ScopedPassword(siteSID, "db"))
-	fmt.Fprintf(&b, "REDIS_HOST=%s-cache.%s\nREDIS_PORT=6379\nREDIS_URL=redis://:%s@%s-cache.%s:6379/0\n",
-		sys, dom, m.tok.ScopedPassword(siteSID, "redis"), sys, dom)
+	dbHost := fmt.Sprintf("%s-db.%s", sys, dom)
+	redisHost := fmt.Sprintf("%s-cache.%s", sys, dom)
+	fmt.Fprintf(&b, "DB_CONNECTION=pgsql\nDB_HOST=%s\nDB_PORT=5432\nDB_DATABASE=core_prod\nDB_USER=svc_%s\nDB_PASSWORD=%s\n",
+		dbHost, strings.ReplaceAll(sys, "-", "_"), m.tok.ScopedPassword(siteSID, "db"))
+	fmt.Fprintf(&b, "REDIS_HOST=%s\nREDIS_PORT=6379\nREDIS_URL=redis://:%s@%s:6379/0\n",
+		redisHost, m.tok.ScopedPassword(siteSID, "redis"), redisHost)
 	if m.curConfig().Deception.WAFSafeDecoy {
 		fmt.Fprintf(&b, "STORAGE_ACCOUNT_TOKEN=%s\nSTORAGE_SECRET_REF=%s\nSTORAGE_DEFAULT_REGION=ap-southeast-1\nBACKUP_BUCKET=%s-backups\n",
 			m.tok.ScopedPassword(sessionID, "db"), m.tok.ScopedPassword(siteSID, "redis"), sys)

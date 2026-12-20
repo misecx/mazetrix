@@ -14,7 +14,7 @@ import (
 
 var globalSidecarFailOpen atomic.Int64
 
-func IncSidecarFailOpen() { globalSidecarFailOpen.Add(1) }
+func IncSidecarFailOpen()         { globalSidecarFailOpen.Add(1) }
 func SidecarFailOpenTotal() int64 { return globalSidecarFailOpen.Load() }
 
 type MetricsConfig struct {
@@ -30,18 +30,18 @@ func NewMetricsHandler(mc MetricsConfig) http.Handler {
 			return
 		}
 		var (
-			requestsTotal    int64
-			decoyRequests    int64
-			trappedSessions  int
-			honeytokenUses   int64
-			heldSecondsTotal float64
-			droppedEvents    int64
-			hubAlertsTotal   int64
-			sidecarFailOpen  int64
-			siemSentTotal    int64
-			siemFailedTotal  int64
-			siemSpoolBytes   int64
-			storageDiskBytes int64
+			requestsTotal     int64
+			decoyRequests     int64
+			trappedSessions   int
+			honeytokenUses    int64
+			heldSecondsTotal  float64
+			droppedEvents     int64
+			hubAlertsTotal    int64
+			sidecarFailOpen   int64
+			siemSentTotal     int64
+			siemFailedTotal   int64
+			siemSpoolBytes    int64
+			storageDiskBytes  int64
 			quietModeActive   = 0
 			inspectP50Ms      float64
 			inspectP95Ms      float64
