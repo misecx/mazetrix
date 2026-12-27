@@ -1,15 +1,15 @@
 <div align="center">
   <p><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/mazetrix-logo-dark.svg" /><source media="(prefers-color-scheme: light)" srcset="./assets/mazetrix-logo-light.svg" /><img alt="Mazetrix Logo" src="./assets/mazetrix-logo-light.svg" width="320" height="64" /></picture></p>
-  <p>Self-hosted, zero-dependency Go anti-AI scraper, HTTP/SSH tarpit, active cyber deception proxy, RFC 9421 Web Bot Auth, and prompt-injection defense (<code>0.06–0.17 ms</code> sidecar p50, sub-10 ms Fail-Open, ~11 MB static binary for Linux, macOS, Windows/IIS, and Docker).</p>
+  <p>Self-hosted, zero-dependency Go anti-AI scraper, HTTP/SSH tarpit, active cyber deception proxy, RFC 9421 Web Bot Auth, and prompt-injection defense (<code>0.05–0.17 ms</code> sidecar p50, sub-10 ms Fail-Open, ~11 MB static binary for Linux, macOS, Windows/IIS, and Docker).</p>
   <p><a href="https://mazetrix.pages.dev">Website</a> | <a href="#quickstart-and-full-lifecycle">Quickstart</a> | <a href="#walkthrough-demo">Demo</a> | <a href="./docs/OPERATIONS-GUIDE.md">Operations Guide (All OS)</a> | <a href="./docs/WINDOWS-IIS.md">Windows IIS</a> | <a href="#author-and-voluntary-support">Sponsor</a></p>
   <p><a href="./docs/i18n/README.ar.md">Arabic (العربية)</a> &middot; <a href="./docs/i18n/README.zh-CN.md">Chinese (简体中文)</a> &middot; <a href="./docs/i18n/README.de.md">Deutsch</a> &middot; <strong>English</strong> &middot; <a href="./docs/i18n/README.es.md">Español</a> &middot; <a href="./docs/i18n/README.fr.md">Français</a> &middot; <a href="./docs/i18n/README.ja.md">Japanese (日本語)</a> &middot; <a href="./docs/i18n/README.ko.md">Korean (한국어)</a> &middot; <a href="./docs/i18n/README.pt-BR.md">Português</a> &middot; <a href="./docs/i18n/README.ru.md">Russian (Русский)</a> &middot; <a href="./docs/i18n/README.vi.md">Tiếng Việt</a></p>
 </div>
 
-[![Go Version](https://img.shields.io/badge/Go-1.27%2B-00ADD8?style=flat-square&logo=go)](./go.mod) [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue?style=flat-square)](./LICENSE) [![Zero Dependencies](https://img.shields.io/badge/Dependencies-0%20external-success?style=flat-square)](./go.mod) [![RFC 9421](https://img.shields.io/badge/Web%20Bot%20Auth-RFC%209421-orange?style=flat-square)](#5-anti-ai-pillars) [![Sidecar p50](https://img.shields.io/badge/Sidecar%20p50-0.06%E2%80%930.17%20ms-informational?style=flat-square)](#verified-performance-benchmarks) [![Agentic Defense](https://img.shields.io/badge/Pentest%20Agents-Artex%20%7C%20Strix%20%7C%20PentAGI-critical?style=flat-square)](#5-anti-ai-pillars)
+[![Go Version](https://img.shields.io/badge/Go-1.27%2B-00ADD8?style=flat-square&logo=go)](./go.mod) [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue?style=flat-square)](./LICENSE) [![Zero Dependencies](https://img.shields.io/badge/Dependencies-0%20external-success?style=flat-square)](./go.mod) [![RFC 9421](https://img.shields.io/badge/Web%20Bot%20Auth-RFC%209421-orange?style=flat-square)](#5-anti-ai-pillars) [![Sidecar p50](https://img.shields.io/badge/Sidecar%20p50-0.05%E2%80%930.17%20ms-informational?style=flat-square)](#verified-performance-benchmarks) [![Zero-Tell Stealth](https://img.shields.io/badge/Zero--Tell-33%2F33-success?style=flat-square)](#quickstart-and-full-lifecycle) [![Agentic Defense](https://img.shields.io/badge/Pentest%20Agents-XBOW%20%7C%20Strix%20%7C%20Artex%20%7C%20PentAGI-critical?style=flat-square)](#5-anti-ai-pillars)
 
-AI scrapers and autonomous pentest frameworks (`Artex`, `Strix`, `PentAGI`, `Shannon`) ignore `robots.txt`, solve basic JS gates, and rotate headless browsers faster than static WAF rules keep up. Returning a blanket `403` breaks search indexing or pushes scrapers to rotate proxies.
+AI scrapers, TLS-impersonating clients (`curl_cffi`, `tls-client`), and autonomous pentest/fuzzing frameworks (`XBOW`, `Strix`, `Artex`, `PentAGI`, `Shannon`, `Schemathesis`) ignore `robots.txt`, solve basic JS gates, and rotate residential proxies faster than static WAF rules keep up. Returning a blanket `403` breaks search indexing or prompts scrapers to switch egress IPs immediately.
 
-Mazetrix routes verified search engines and real visitors straight to your origin in `0.06–0.17 ms` median Sidecar latency (`0.025 ms` in-process `Inspect`; measured on Apple M3 Max 14-core, `profile=balanced`, `enforce=full`), providing self-hosted anti-bot protection, LLM crawler tarpits, WAF-compatible decoys, and autonomous prompt-injection defense across Linux, macOS, Windows/IIS, and Docker without sacrificing SEO.
+Mazetrix routes verified search engines and real visitors straight to your origin in `0.05–0.17 ms` median Sidecar latency (`0.014 ms` / `14.0 µs` in-process `Inspect` at `575,988 rps` with `188 B/op` and `2 allocs/op`; measured on Apple M3 Max 14-core, `profile=balanced`, `enforce=full`) and verifies deception stealth across `33/33` automated zero-tell checks (`mazetrix selftest -tells`), delivering self-hosted anti-AI protection, polymorphic moving-target decoys, LLM crawler tarpits, and prompt-injection defense across Linux, macOS, Windows/IIS, and Docker without sacrificing SEO.
 
 <div align="center">
   <picture>
@@ -49,18 +49,18 @@ Every GitHub Release includes hardened, PGO-optimized packages (`LimitNOFILE=104
 
 ```bash
 # Debian / Ubuntu (.deb — amd64 or arm64)
-curl -fsSLO https://github.com/misecx/mazetrix/releases/latest/download/mazetrix_1.5.0_linux_amd64.deb
-curl -fsSLO https://github.com/misecx/mazetrix/releases/latest/download/SHA256SUMS
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.5.0/mazetrix_1.5.0_linux_amd64.deb
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.5.0/SHA256SUMS
 sha256sum -c --ignore-missing SHA256SUMS && sudo dpkg -i mazetrix_1.5.0_linux_amd64.deb
 
 # RHEL 9 / Rocky 9 / AlmaLinux 9 / Oracle Linux 9 / CentOS Stream 9 (.el9.rpm, GOAMD64=v2)
-sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/latest/download/mazetrix-1.5.0-1.el9.x86_64.rpm
+sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/download/v1.5.0/mazetrix-1.5.0-1.el9.x86_64.rpm
 
 # RHEL 8 / Rocky 8 / AlmaLinux 8 / Oracle Linux 8 / CentOS 7-8 (.el8.rpm, GOAMD64=v1)
-sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/latest/download/mazetrix-1.5.0-1.el8.x86_64.rpm
+sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/download/v1.5.0/mazetrix-1.5.0-1.el8.x86_64.rpm
 
 # Alpine Linux (.apk — x86_64 or aarch64, includes /etc/init.d/mazetrix)
-curl -fsSLO https://github.com/misecx/mazetrix/releases/latest/download/mazetrix_1.5.0_linux_x86_64.apk
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.5.0/mazetrix_1.5.0_linux_x86_64.apk
 sudo apk add --allow-untrusted mazetrix_1.5.0_linux_x86_64.apk
 ```
 
@@ -68,8 +68,8 @@ Or install the standalone static binary directly (`linux/amd64`, `linux/arm64`, 
 
 ```bash
 # Example: Linux x86_64 (use mazetrix-linux-arm64 or mazetrix-darwin-arm64 on ARM/Apple Silicon)
-curl -fsSLO https://github.com/misecx/mazetrix/releases/latest/download/mazetrix-linux-amd64
-curl -fsSLO https://github.com/misecx/mazetrix/releases/latest/download/SHA256SUMS
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.5.0/mazetrix-linux-amd64
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.5.0/SHA256SUMS
 sha256sum -c --ignore-missing SHA256SUMS && sudo install -m 0755 mazetrix-linux-amd64 /usr/local/bin/mazetrix
 mazetrix selftest -tells
 ```
@@ -83,7 +83,7 @@ set -a; . ./mazetrix.env; set +a
 mazetrix run -config mazetrix.json
 ```
 
-Verify stealth against 33 automated honeypot-tell checks at any time:
+Verify stealth against all `33/33` automated honeypot-tell checks at any time:
 
 ```bash
 mazetrix selftest -tells
@@ -91,23 +91,30 @@ mazetrix selftest -tells
 
 ### Option 4: Native Windows Server &amp; IIS 10+ Add-on (PowerShell Admin)
 
-No Visual Studio or external SDK is required; `Install-MazetrixIIS.ps1` compiles `MazetrixHttpModule.cs` directly with the built-in `.NET Framework 4.x csc.exe` compiler and sets `<httpErrors existingResponse="PassThrough" />`.
+Download the pre-built `mazetrix-windows-amd64.exe` release binary directly in PowerShell (no Go toolchain, Visual Studio, or external SDK required; `Install-MazetrixIIS.ps1` compiles `MazetrixHttpModule.cs` with the in-box `.NET Framework 4.x csc.exe /langversion:5` compiler and sets `<httpErrors existingResponse="PassThrough" />`):
 
 ```powershell
-# 1. Install Mazetrix Windows service and provision Machine tokens
-.\deploy\Install-MazetrixWindows.ps1 -BinaryPath .\dist\mazetrix-windows-amd64.exe -Mode sidecar -Profile ai-shield
+# 1. Download pre-built Windows x86_64 binary and verify SHA-256 checksum (Server 2016–2025)
+Invoke-WebRequest -Uri "https://github.com/misecx/mazetrix/releases/download/v1.5.0/mazetrix-windows-amd64.exe" -OutFile .\mazetrix-windows-amd64.exe
+Invoke-WebRequest -Uri "https://github.com/misecx/mazetrix/releases/download/v1.5.0/SHA256SUMS" -OutFile .\SHA256SUMS
+$expected = ((Select-String -Path .\SHA256SUMS -Pattern "mazetrix-windows-amd64\.exe$").Line -split '\s+')[0]
+if ((Get-FileHash .\mazetrix-windows-amd64.exe -Algorithm SHA256).Hash.ToLower() -ne $expected.ToLower()) { throw "SHA256 mismatch" }
 
-# 2. Compile MazetrixHttpModule and attach cleanly to IIS (<=10 ms Fail-Open)
+# 2. Install native Win32 SCM Windows service and provision Machine tokens
+.\deploy\Install-MazetrixWindows.ps1 -BinaryPath .\mazetrix-windows-amd64.exe -Mode sidecar -Profile ai-shield
+
+# 3. Compile MazetrixHttpModule and attach cleanly to IIS (<=10 ms Fail-Open)
 .\connectors\iis\Install-MazetrixIIS.ps1 -SiteName "Default Web Site" -SidecarUrl "http://127.0.0.1:9081" -TimeoutMs 10
 ```
 
-See [Windows Server &amp; IIS 10+ Guide](./docs/WINDOWS-IIS.md) for ARR setup, ASP.NET safe routes, and 1-command rollback (`-Uninstall`).
+- **Windows Server 2016 / 2019 / 2022 / 2025:** Native Win32 SCM `mazetrix.exe` service + local IIS 10.0 `MazetrixHttpModule` (or DMZ Gateway).
+- **Legacy Windows Server 2012 / 2012 R2 (IIS 8.0 / 8.5):** Run `Install-MazetrixIIS.ps1` (`csc.exe /langversion:5`, `.NET 4.5+`) pointing `-SidecarUrl` to a remote Linux or Windows Server 2016+ Mazetrix sidecar. Optional Go 1.27+ source builds, ARR setup, ASP.NET safe routes, and 1-command rollback (`-Uninstall`) are detailed in [Windows Server &amp; IIS 10+ Guide](./docs/WINDOWS-IIS.md).
 
 ### Console Sign-In (`:9090`) &amp; Zero-Downtime Upgrades
 
 - Open `http://127.0.0.1:9090/` on first start (or tunnel remotely over SSH: `ssh -N -L 9090:127.0.0.1:9090 ops@host`) to complete the First-Run Super Admin setup (Username, Password, and optional 6-digit 2FA OTP). Manage or recover users over SSH anytime via `mazetrix user set -config mazetrix.json -user admin -password '...'`.
 - For public `80` / `443` traffic in live production, either keep Nginx/Apache/IIS on `80`/`443` using Sidecar mode (`127.0.0.1:9081`) or run Standalone Gateway with TLS certificates and `-p 80:8080 -p 443:8443`.
-- Reload policy rules with zero dropped connections via `mazetrix check-config` and `systemctl reload mazetrix` (`SIGHUP`), or follow the atomic binary upgrade steps in [Operations Guide](./docs/OPERATIONS-GUIDE.md).
+- Reload policy rules with zero dropped connections via `mazetrix check-config` and `systemctl reload mazetrix` (`SIGHUP`), or follow the native `.deb`/`.rpm`/`.apk` and atomic binary upgrade steps in [Operations Guide](./docs/OPERATIONS-GUIDE.md).
 
 ---
 
@@ -116,16 +123,16 @@ See [Windows Server &amp; IIS 10+ Guide](./docs/WINDOWS-IIS.md) for ARR setup, A
 | Pillar | What It Defends Against | How It Works |
 | :--- | :--- | :--- |
 | 1. RFC 9421 Web Bot Auth & SEO Guard | Blocking Googlebot/Bingbot by mistake, or bots spoofing search UAs | Verifies Ed25519/HTTP Message Signatures (`Signature` / `Signature-Input`) plus reverse DNS/ASN checks for search engines and ACME. |
-| 2. Polymorphic AI Labyrinth, A2A/JWKS Traps & HTTP Tarpit | Blind LLM scrapers (`Bytespider`, `CCBot`, `GPTBot`) & A2A/MCP/OIDC recon agents | Epoch-rotating (`12h`/`6h`) route grammars, `/.well-known/agent.json` & `jwks.json` SIV `kid` traps, `/labyrinth/` quorum sinks, and `X-Cursor-Lease` provenance leases. |
-| 3. JA4 Impersonator Guard + Agentic Signatures + 8 CMS Stacks | Autonomous pentest agents (`XBOW`, `Strix`, `Schemathesis`, `curl_cffi`) | Detects `curl_cffi` TLS/Fetch-Metadata contradictions, DNS-rebinding IMDSv2 SSRF, RFC 8259 JOSE `jwk`/`kid` tamper, off-path GraphQL depth/alias abuse, and ships 8 CMS profiles. |
-| 4. Adaptive Web-Worker PoW & Polymorphic Honeycreds | Credential scanners probing `/.env`, `/.git/config`, `/backup.sql` | Real browsers never see an interstitial; flagged clients solve an inline SHA-256 PoW inside a Web Worker; `.env` probes receive per-secret HMAC-derived honeycreds that fire high-confidence alerts if replayed. |
-| 5. Attack Story DAG, Sankey & SSH Tarpit | Multi-step reconnaissance, lateral pivots & port-22 spray bots | Zero-pointer `13.5 MiB` journey arena powering 6-Stage Kill-Chain Swimlane DAG, Sankey flow, 3-Ring radar, 1-click tactical controls, and slow-banner SSH tarpit in `:9090`. |
+| 2. Polymorphic Moving-Target Labyrinth, A2A/JWKS Traps & HTTP Tarpit | Blind LLM scrapers (`Bytespider`, `CCBot`, `GPTBot`) & A2A/MCP/OIDC recon agents | Epoch-rotating (`12h`/`6h`) route grammars (`InfraSeed` MTD), `/.well-known/agent.json` & OIDC/JWKS 80-bit SIV `kid` traps, `/labyrinth/` quorum sinks, and `X-Cursor-Lease` provenance leases. |
+| 3. JA4 Impersonator Guard + Agentic Signatures + 8 CMS Stacks | Autonomous pentest & fuzzing agents (`XBOW`, `Strix`, `Artex`, `PentAGI`, `Schemathesis`, `curl_cffi`) | Detects `curl_cffi` TLS/Fetch-Metadata contradictions, DNS-rebinding IMDSv2 SSRF, streaming RFC 8259 JOSE `jwk`/`kid`/`x5c` tamper, off-path/multipart GraphQL depth/alias abuse, and ships 8 CMS profiles. |
+| 4. Adaptive Web-Worker PoW & Tier-128 Zero-Seam Honeycreds | Credential scanners probing `/.env`, `/.git/config`, `/backup.sql` | Real browsers never see an interstitial; flagged clients solve an inline SHA-256 PoW inside a Web Worker; `.env` probes receive Tier-128 Zero-Seam Base62 tokens (`sk_live_51...`) carrying statelessly recoverable `(SessionID, Epoch, Slot, HopDepth)` lineage. |
+| 5. Zero-Pointer Journey Arena, 4-Shield Console & SSH Tarpit | Multi-step reconnaissance, lateral cross-IP pivots & port-22 spray bots | `13.5 MiB` `0`-pointer journey arena powering the 4-Shield Counter-AI Posture, 6-Stage Kill-Chain Swimlane DAG, Sankey Flow, 3-Ring Topology Radar, 1-click tactical controls/epoch ratchet, and slow-banner SSH tarpit in `:9090`. |
 
 ---
 
 ## Walkthrough Demo
 
-Step-by-step live capture: `0.06–0.17 ms` Sidecar pass-through &rarr; `curl /.env` issuing format-valid AES-128 / CRC32 honeycreds &rarr; Markov labyrinth tarpit &rarr; `:9090` Command Console forensics.
+Step-by-step live capture: `0.05–0.17 ms` Sidecar pass-through &rarr; `curl /.env` issuing format-valid Tier-128 AES-128 / CRC32 honeycreds &rarr; polymorphic Markov labyrinth tarpit &rarr; `:9090` Command Console forensics.
 
 <details>
 <summary><strong>Watch 27s Walkthrough Demo (calm pace &mdash; click to expand)</strong></summary>
@@ -156,10 +163,10 @@ mazetrix doctor -config mazetrix.json
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | Language & Runtime Deps | Go 1.27 (0 external) | Go | C | Python | Go + SQLite/Hub |
 | RFC 9421 + rDNS Good-Bot Guard | Built-in | Partial / manual | No | No | AppSec / Bouncer |
-| AI Markov Labyrinth + Tarpit | Built-in | No (PoW only) | SSH only | No | No |
+| Polymorphic AI Labyrinth + A2A/JWKS Traps | Built-in | No (PoW only) | SSH only | No | No |
 | Adaptive Web-Worker PoW | Built-in | Yes | No | No | Add-on bouncer |
-| JA4 Fingerprint Mismatch | Built-in | No | No | No | Partial |
-| Autonomous Pentest Agent Detection (`Artex`/`Strix`/`PentAGI`) | Built-in | No | No | Log regex | Patterns |
+| JA4 + Fetch-Metadata Impersonator Guard (`curl_cffi`) | Built-in | No | No | No | Partial |
+| Autonomous Pentest & Fuzzer Defense (`XBOW`/`Strix`/`Artex`/`PentAGI`/`Schemathesis`) | Built-in | No | No | Log regex | Patterns |
 | Fail-Open Sub-10ms Sidecar Mode | Built-in | Reverse proxy | Standalone port | Log tailer | Bouncer |
 | SSH Slow-Banner Tarpit | Built-in | No | Yes | IP ban only | IP ban |
 
@@ -178,13 +185,13 @@ Measured on Apple M3 Max (14-core ARM64, Go 1.27 with PGO enabled, `profile=bala
 
 **Telemetry & Prometheus `/metrics`:** `:9090/api/summary` and `:9090/metrics` expose lock-free 281-bucket rolling 60-second `inspect_latency` and `sidecar_latency` histograms (`p50`/`p95`/`p99`/`max`), real OS `process_cpu_sec`, 16-stripe 5-second delta `time_series` buckets, and live Ring 1/2/3 listener status.
 
-**Why Pure Go 1.27 (vs. a Rust Rewrite):** At `0.023–0.025 ms` in-process inspection (`BenchmarkGatewayMixedHistogram`) and `0.057–0.069 ms` Sidecar round-trip over Unix/Loopback, OS socket/kernel scheduling outweighs language compute cost. Keeping pure Go 1.27 stdlib preserves zero external dependencies, single-binary cross-compilation (`linux`/`darwin`/`windows`), Green Tea GC, container-aware `GOMAXPROCS`/`GOMEMLIMIT` cgroup auto-tuning, and stdlib post-quantum hybrid TLS 1.3 (`X25519MLKEM768`) without CGo FFI overhead.
+**Why Pure Go 1.27 (vs. a Rust Rewrite):** At `0.014 ms` (`14.0 µs`) in-process inspection (`BenchmarkGatewayMixedHistogram-14`, `575,988 rps`, `188 B/op`) and `0.047–0.17 ms` Sidecar round-trip over Loopback/Unix (`c=1..16`), OS socket/kernel scheduling outweighs language compute cost. Keeping pure Go 1.27 stdlib preserves zero external dependencies, single-binary cross-compilation (`linux`/`darwin`/`windows`), Green Tea GC, container-aware `GOMAXPROCS`/`GOMEMLIMIT` cgroup auto-tuning, and stdlib post-quantum hybrid TLS 1.3 (`X25519MLKEM768`) without CGo FFI overhead.
 
 ---
 
 ## Security & Kerckhoffs Design
 
-All trap paths (`internal_prefix`), polymorphic credential prefixes (`internal/token`), and internal HTTP headers in Mazetrix derive from `HMAC-SHA256(MAZETRIX_SECRET, ...)` rather than static fingerprints compiled into public source code. Public `/healthz` probes emit `{"status":"ok"}` with zero product strings.
+All trap paths (`internal_prefix`), polymorphic moving-target topology seeds (`InfraSeed`), Tier-128 Zero-Seam Base62 credential envelopes (`internal/token`), and internal HTTP headers in Mazetrix derive from `HMAC-SHA256(MAZETRIX_SECRET, ...)` rather than static fingerprints compiled into public source code. Public `/healthz` probes emit `{"status":"ok"}` with zero product strings (`33/33` `mazetrix selftest -tells` checks).
 
 ---
 
