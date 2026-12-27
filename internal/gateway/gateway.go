@@ -19,6 +19,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httputil"
+	"net/netip"
 	"net/url"
 	"os"
 	"path"
@@ -53,10 +54,88 @@ const (
 type ctxKey struct{}
 type cspNoJSKey struct{}
 type sanctionKey struct{}
+type reqMetaKey struct{}
+
+type reqMeta struct {
+	ip            string
+	body          string
+	clientGzip    bool
+	sanctioned    bool
+	hasSanctioned bool
+	sess          *core.Session
+}
+
+func getReqMeta(r *http.Request) *reqMeta {
+	if r == nil {
+		return nil
+	}
+	m, _ := r.Context().Value(reqMetaKey{}).(*reqMeta)
+	return m
+}
+
+func reqClientGzip(r *http.Request) bool {
+	if m := getReqMeta(r); m != nil {
+		return m.clientGzip
+	}
+	if r != nil {
+		if v, ok := r.Context().Value(gzipKey{}).(bool); ok {
+			return v
+		}
+	}
+	return false
+}
+
+func reqSessionFromCtx(r *http.Request) *core.Session {
+	if m := getReqMeta(r); m != nil && m.sess != nil {
+		return m.sess
+	}
+	if r != nil {
+		if s, ok := r.Context().Value(ctxKey{}).(*core.Session); ok {
+			return s
+		}
+	}
+	return nil
+}
+
+type ipHeaderSpec struct {
+	canonKey     string
+	isForwarded  bool
+	isSingleEdge bool
+	stripPort    bool
+}
+
+type protoHeaderSpec struct {
+	canonKey string
+	kind     uint8 // 0=generic-csv, 1=forwarded, 2=arr-ssl, 3=cf-visitor, 4=on-bool
+}
+
+type runtimeNets struct {
+	cfg            *config.Config
+	trusted        []*net.IPNet
+	allowed        []*net.IPNet
+	shared         []*net.IPNet
+	edgeProxies    []*net.IPNet
+	sanctioned     []*net.IPNet
+	trustedPfx     []netip.Prefix
+	allowedPfx     []netip.Prefix
+	sharedPfx      []netip.Prefix
+	edgePfx        []netip.Prefix
+	sanctionedPfx  []netip.Prefix
+	ipHeaders      []ipHeaderSpec
+	hasXFFInIPHdrs bool
+	protoHeaders   []protoHeaderSpec
+	decoyTrim      map[string]int
+	decoyLower     map[string]int
+	extraTrim      map[string]int
+	extraLower     map[string]int
+	fb404Trim      map[string]int
+	fb404Lower     map[string]int
+}
 
 type upstreamProfile struct {
 	mu            sync.RWMutex
 	observed      bool
+	gzipObserved  bool
 	gzipSupported bool
 	server        string
 	poweredBy     string
@@ -65,15 +144,6 @@ type upstreamProfile struct {
 	latUs         [64]int64
 	latCount      int
 	latIdx        int
-}
-
-type runtimeNets struct {
-	cfg         *config.Config
-	trusted     []*net.IPNet
-	allowed     []*net.IPNet
-	shared      []*net.IPNet
-	edgeProxies []*net.IPNet
-	sanctioned  []*net.IPNet
 }
 
 // Gateway handles Ring 1 traffic inspection, proxying, PoW, and deception.
@@ -111,14 +181,130 @@ type Gateway struct {
 	enterpriseGatewayState
 }
 
+func compilePrefixes(list []string) []netip.Prefix {
+	if len(list) == 0 {
+		return nil
+	}
+	out := make([]netip.Prefix, 0, len(list))
+	for _, s := range list {
+		if p, err := netip.ParsePrefix(strings.TrimSpace(s)); err == nil {
+			out = append(out, p.Masked())
+		}
+	}
+	return out
+}
+
+func compilePathPointMaps(src map[string]int) (trimmed map[string]int, lower map[string]int) {
+	if len(src) == 0 {
+		return nil, nil
+	}
+	trimmed = make(map[string]int, len(src)*2)
+	lower = make(map[string]int, len(src)*2)
+	for k, v := range src {
+		trimmed[k] = v
+		tk := strings.TrimRight(k, "/")
+		if tk == "" {
+			tk = "/"
+		}
+		if _, exists := trimmed[tk]; !exists {
+			trimmed[tk] = v
+		}
+		lk := strings.ToLower(k)
+		lower[lk] = v
+		ltk := strings.TrimRight(lk, "/")
+		if ltk == "" {
+			ltk = "/"
+		}
+		if _, exists := lower[ltk]; !exists {
+			lower[ltk] = v
+		}
+	}
+	return trimmed, lower
+}
+
+func compileIPHeaderSpecs(netCfg config.Network) ([]ipHeaderSpec, bool) {
+	rawHdrs := orderedClientIPHeaders(netCfg)
+	specs := make([]ipHeaderSpec, 0, len(rawHdrs))
+	hasXFF := false
+	for _, h := range rawHdrs {
+		ck := http.CanonicalHeaderKey(h)
+		if ck == "X-Forwarded-For" {
+			hasXFF = true
+		}
+		specs = append(specs, ipHeaderSpec{
+			canonKey:     ck,
+			isForwarded:  ck == "Forwarded",
+			isSingleEdge: isSingleValueEdgeHeader(h),
+			stripPort:    netCfg.StripClientIPPort || ck == "Cloudfront-Viewer-Address",
+		})
+	}
+	return specs, hasXFF
+}
+
+func compileProtoHeaderSpecs(netCfg config.Network) []protoHeaderSpec {
+	src := defaultProtoHeaders
+	if len(netCfg.ProtoHeaders) > 0 {
+		src = netCfg.ProtoHeaders
+	}
+	specs := make([]protoHeaderSpec, 0, len(src)+1)
+	seenFwd := false
+	add := func(hdr string) {
+		hdr = strings.TrimSpace(hdr)
+		if hdr == "" {
+			return
+		}
+		ck := http.CanonicalHeaderKey(hdr)
+		var kind uint8
+		switch strings.ToLower(hdr) {
+		case "forwarded":
+			kind = 1
+			seenFwd = true
+		case "x-arr-ssl":
+			kind = 2
+		case "cf-visitor":
+			kind = 3
+		case "front-end-https", "x-forwarded-ssl":
+			kind = 4
+		default:
+			kind = 0
+		}
+		specs = append(specs, protoHeaderSpec{canonKey: ck, kind: kind})
+	}
+	for _, h := range src {
+		add(h)
+	}
+	if netCfg.SupportForwardedHeader && !seenFwd {
+		add("Forwarded")
+	}
+	return specs
+}
+
 func compileRuntimeNets(cfg *config.Config) *runtimeNets {
+	ipSpecs, hasXFF := compileIPHeaderSpecs(cfg.Network)
+	dTrim, dLow := compilePathPointMaps(cfg.Traps.DecoyPaths)
+	eTrim, eLow := compilePathPointMaps(cfg.Traps.ExtraDecoyPaths)
+	fTrim, fLow := compilePathPointMaps(cfg.Traps.Fallback404Paths)
 	return &runtimeNets{
-		cfg:         cfg,
-		trusted:     cidrs(cfg.TrustedProxies),
-		allowed:     cidrs(cfg.AllowCIDRs),
-		shared:      cidrs(cfg.SharedIPCIDRs),
-		edgeProxies: cidrs(cfg.Network.EdgeProxyCIDRs),
-		sanctioned:  cidrs(cfg.Detection.SanctionedAudit.AllowedCIDRs),
+		cfg:            cfg,
+		trusted:        cidrs(cfg.TrustedProxies),
+		allowed:        cidrs(cfg.AllowCIDRs),
+		shared:         cidrs(cfg.SharedIPCIDRs),
+		edgeProxies:    cidrs(cfg.Network.EdgeProxyCIDRs),
+		sanctioned:     cidrs(cfg.Detection.SanctionedAudit.AllowedCIDRs),
+		trustedPfx:     compilePrefixes(cfg.TrustedProxies),
+		allowedPfx:     compilePrefixes(cfg.AllowCIDRs),
+		sharedPfx:      compilePrefixes(cfg.SharedIPCIDRs),
+		edgePfx:        compilePrefixes(cfg.Network.EdgeProxyCIDRs),
+		sanctionedPfx:  compilePrefixes(cfg.Detection.SanctionedAudit.AllowedCIDRs),
+		ipHeaders:      ipSpecs,
+		hasXFFInIPHdrs: hasXFF,
+		protoHeaders:   compileProtoHeaderSpecs(cfg.Network),
+		decoyTrim:      dTrim,
+		decoyLower:     dLow,
+		extraTrim:      eTrim,
+		extraLower:     eLow,
+		fb404Trim:      fTrim,
+		fb404Lower:     fLow,
 	}
 }
 
@@ -322,6 +508,9 @@ func cidrs(list []string) []*net.IPNet {
 }
 
 func inAny(ip string, nets []*net.IPNet) bool {
+	if len(nets) == 0 || ip == "" {
+		return false
+	}
 	p := net.ParseIP(ip)
 	if p == nil {
 		return false
@@ -332,6 +521,30 @@ func inAny(ip string, nets []*net.IPNet) bool {
 		}
 	}
 	return false
+}
+
+func addrInPrefixes(addr netip.Addr, pfxs []netip.Prefix) bool {
+	if len(pfxs) == 0 || !addr.IsValid() {
+		return false
+	}
+	u := addr.Unmap()
+	for i := range pfxs {
+		if pfxs[i].Contains(u) {
+			return true
+		}
+	}
+	return false
+}
+
+func ipInPrefixesStr(ip string, pfxs []netip.Prefix) bool {
+	if len(pfxs) == 0 || ip == "" {
+		return false
+	}
+	addr, err := netip.ParseAddr(ip)
+	if err != nil {
+		return false
+	}
+	return addrInPrefixes(addr, pfxs)
 }
 
 func buildUpstreamTLS(u config.UpstreamTLS) (*tls.Config, error) {
@@ -454,7 +667,9 @@ func New(cfg *config.Config, store *core.Store, tok *token.Maker, mz *maze.Maze,
 			} else if fromTrusted && strings.EqualFold(inProto, "http") {
 				pr.Out.Header.Set("X-Forwarded-Proto", "http")
 			}
-			if ip, ok := pr.In.Context().Value(ipKey{}).(string); ok {
+			if m := getReqMeta(pr.In); m != nil && m.ip != "" {
+				pr.Out.Header.Set("X-Forwarded-For", m.ip)
+			} else if ip, ok := pr.In.Context().Value(ipKey{}).(string); ok {
 				pr.Out.Header.Set("X-Forwarded-For", ip)
 			}
 			// P0-12 fix: also request uncompressed /robots.txt when RobotsTrap is on.
@@ -494,9 +709,10 @@ type timedTransport struct {
 
 func (t timedTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	start := time.Now()
+	askedGz := acceptsGzip(r)
 	resp, err := t.next.RoundTrip(r)
 	if err == nil && resp != nil && !strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
-		t.g.recordUpstreamLatency(time.Since(start), strings.EqualFold(resp.Header.Get("Content-Encoding"), "gzip"))
+		t.g.recordUpstreamLatency(time.Since(start), askedGz, strings.EqualFold(resp.Header.Get("Content-Encoding"), "gzip"))
 	}
 	return resp, err
 }
@@ -506,7 +722,7 @@ func (t timedTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 // snapshot directly without calling g.Config() / store.Config() (which acquires Store.mu).
 func (g *Gateway) IsSharedIP(ip string) bool {
 	rn := g.nets.Load()
-	return rn != nil && len(rn.shared) > 0 && inAny(ip, rn.shared)
+	return rn != nil && len(rn.sharedPfx) > 0 && ipInPrefixesStr(ip, rn.sharedPfx)
 }
 
 type wsAwareTransport struct {
@@ -599,6 +815,17 @@ func CanonicalPath(raw string) string {
 }
 
 func extractRemoteIP(remoteAddr string) string {
+	if remoteAddr == "" {
+		return ""
+	}
+	if remoteAddr[0] == '[' {
+		if rb := strings.IndexByte(remoteAddr, ']'); rb > 1 {
+			return remoteAddr[1:rb]
+		}
+	}
+	if colon := strings.IndexByte(remoteAddr, ':'); colon >= 0 && strings.IndexByte(remoteAddr[colon+1:], ':') < 0 {
+		return remoteAddr[:colon]
+	}
 	host, _, err := net.SplitHostPort(remoteAddr)
 	if err != nil {
 		host = remoteAddr
@@ -606,39 +833,79 @@ func extractRemoteIP(remoteAddr string) string {
 	return strings.Trim(host, "[]")
 }
 
-func isSingleValueEdgeHeader(hdr string) bool {
-	switch strings.ToLower(strings.TrimSpace(hdr)) {
-	case "cf-connecting-ip", "incap-client-ip", "true-client-ip", "cloudfront-viewer-address", "fastly-client-ip":
-		return true
+func isCanonicalIPv4Literal(s string, a netip.Addr) bool {
+	if !a.Is4() || len(s) < 7 || len(s) > 15 {
+		return false
 	}
-	return false
+	v4 := a.As4()
+	pos := 0
+	for oct := 0; oct < 4; oct++ {
+		if oct > 0 {
+			if pos >= len(s) || s[pos] != '.' {
+				return false
+			}
+			pos++
+		}
+		val := int(v4[oct])
+		if val >= 100 {
+			if pos+3 > len(s) || s[pos] != byte('0'+val/100) || s[pos+1] != byte('0'+(val/10)%10) || s[pos+2] != byte('0'+val%10) {
+				return false
+			}
+			pos += 3
+		} else if val >= 10 {
+			if pos+2 > len(s) || s[pos] != byte('0'+val/10) || s[pos+1] != byte('0'+val%10) {
+				return false
+			}
+			pos += 2
+		} else {
+			if pos+1 > len(s) || s[pos] != byte('0'+val) {
+				return false
+			}
+			pos++
+		}
+	}
+	return pos == len(s)
 }
 
-func parseClientIPToken(raw string, stripPort bool) (string, bool) {
+func parseClientIPAddrToken(raw string, stripPort bool) (string, netip.Addr, bool) {
 	s := strings.TrimSpace(raw)
 	if len(s) >= 2 && s[0] == '"' && s[len(s)-1] == '"' {
 		s = strings.TrimSpace(s[1 : len(s)-1])
 	}
 	if s == "" {
-		return "", false
+		return "", netip.Addr{}, false
 	}
-	if ip := net.ParseIP(s); ip != nil {
-		return ip.String(), true
+	if addr, err := netip.ParseAddr(s); err == nil {
+		addr = addr.Unmap()
+		if isCanonicalIPv4Literal(s, addr) {
+			return s, addr, true
+		}
+		return addr.String(), addr, true
 	}
-	if strings.HasPrefix(s, "[") && strings.HasSuffix(s, "]") {
-		if ip := net.ParseIP(s[1 : len(s)-1]); ip != nil {
-			return ip.String(), true
+	if len(s) > 2 && s[0] == '[' && s[len(s)-1] == ']' {
+		if addr, err := netip.ParseAddr(s[1 : len(s)-1]); err == nil {
+			addr = addr.Unmap()
+			return addr.String(), addr, true
 		}
 	}
 	if stripPort {
 		if h, _, err := net.SplitHostPort(s); err == nil {
 			h = strings.Trim(h, "[]")
-			if ip := net.ParseIP(h); ip != nil {
-				return ip.String(), true
+			if addr, err := netip.ParseAddr(h); err == nil {
+				addr = addr.Unmap()
+				if isCanonicalIPv4Literal(h, addr) {
+					return h, addr, true
+				}
+				return addr.String(), addr, true
 			}
 		}
 	}
-	return "", false
+	return "", netip.Addr{}, false
+}
+
+func parseClientIPToken(raw string, stripPort bool) (string, bool) {
+	ip, _, ok := parseClientIPAddrToken(raw, stripPort)
+	return ip, ok
 }
 
 func splitQuoted(s string, sep byte) []string {
@@ -723,6 +990,83 @@ func orderedClientIPHeaders(netCfg config.Network) []string {
 	return out
 }
 
+func isSingleValueEdgeHeader(hdr string) bool {
+	switch strings.ToLower(strings.TrimSpace(hdr)) {
+	case "cf-connecting-ip", "incap-client-ip", "true-client-ip", "cloudfront-viewer-address", "fastly-client-ip":
+		return true
+	}
+	return false
+}
+
+func resolveCSVLinesWithPrefixes(lines []string, fallback string, fallbackAddr netip.Addr, trusted []netip.Prefix, stripPort bool) (string, netip.Addr) {
+	for li := len(lines) - 1; li >= 0; li-- {
+		rem := lines[li]
+		for {
+			var tok string
+			comma := strings.LastIndexByte(rem, ',')
+			if comma >= 0 {
+				tok = rem[comma+1:]
+				rem = rem[:comma]
+			} else {
+				tok = rem
+			}
+			ip, addr, ok := parseClientIPAddrToken(tok, stripPort)
+			if !ok {
+				// Fail closed on injected garbage rather than walking past it to a spoofed header.
+				return fallback, fallbackAddr
+			}
+			if !addrInPrefixes(addr, trusted) {
+				return ip, addr
+			}
+			if comma < 0 {
+				break
+			}
+		}
+	}
+	return fallback, fallbackAddr
+}
+
+func resolveTokensWithPrefixes(tokens []string, fallback string, fallbackAddr netip.Addr, trusted []netip.Prefix, stripPort bool) (string, netip.Addr) {
+	for i := len(tokens) - 1; i >= 0; i-- {
+		ip, addr, ok := parseClientIPAddrToken(tokens[i], stripPort)
+		if !ok {
+			return fallback, fallbackAddr
+		}
+		if !addrInPrefixes(addr, trusted) {
+			return ip, addr
+		}
+	}
+	return fallback, fallbackAddr
+}
+
+func resolveClientIPFast(rn *runtimeNets, r *http.Request) (ip string, clientAddr netip.Addr, peerAddr netip.Addr, fromTrusted bool) {
+	host := extractRemoteIP(r.RemoteAddr)
+	if a, err := netip.ParseAddr(host); err == nil {
+		peerAddr = a.Unmap()
+	}
+	if len(rn.trustedPfx) == 0 || !addrInPrefixes(peerAddr, rn.trustedPfx) {
+		return host, peerAddr, peerAddr, false
+	}
+	fromTrusted = true
+	for i := range rn.ipHeaders {
+		spec := &rn.ipHeaders[i]
+		if spec.isSingleEdge && len(rn.edgePfx) > 0 && !addrInPrefixes(peerAddr, rn.edgePfx) {
+			continue
+		}
+		vals := r.Header[spec.canonKey]
+		if len(vals) == 0 {
+			continue
+		}
+		if spec.isForwarded {
+			cIP, cAddr := resolveTokensWithPrefixes(extractForwardedForTokens(vals), host, peerAddr, rn.trustedPfx, true)
+			return cIP, cAddr, peerAddr, true
+		}
+		cIP, cAddr := resolveCSVLinesWithPrefixes(vals, host, peerAddr, rn.trustedPfx, spec.stripPort)
+		return cIP, cAddr, peerAddr, true
+	}
+	return host, peerAddr, peerAddr, true
+}
+
 func resolveTokensWithNets(tokens []string, fallback string, trusted []*net.IPNet, stripPort bool) string {
 	for i := len(tokens) - 1; i >= 0; i-- {
 		ip, ok := parseClientIPToken(tokens[i], stripPort)
@@ -769,8 +1113,31 @@ func resolveClientIPWithNets(cfg *config.Config, r *http.Request, trusted, edgeP
 // legacy ClientIPHeader, X-Forwarded-For, RFC 7239 Forwarded, IP:port stripping,
 // and EdgeProxyCIDRs anti-spoofing, failing closed on malformed entries.
 func (g *Gateway) ClientIP(r *http.Request) string {
-	rn := g.runtimeNets()
-	return resolveClientIPWithNets(rn.cfg, r, rn.trusted, rn.edgeProxies)
+	ip, _, _, _ := resolveClientIPFast(g.runtimeNets(), r)
+	return ip
+}
+
+func hasForwardedClientIPFast(r *http.Request, rn *runtimeNets) bool {
+	hasNonEmpty := func(canonKey string) bool {
+		for _, v := range r.Header[canonKey] {
+			if strings.TrimSpace(v) != "" {
+				return true
+			}
+		}
+		return false
+	}
+	for i := range rn.ipHeaders {
+		if hasNonEmpty(rn.ipHeaders[i].canonKey) {
+			return true
+		}
+	}
+	if !rn.hasXFFInIPHdrs && hasNonEmpty("X-Forwarded-For") {
+		return true
+	}
+	if rn.cfg.Network.SupportForwardedHeader && hasNonEmpty("Forwarded") {
+		return true
+	}
+	return false
 }
 
 func hasForwardedClientIP(r *http.Request, cfg *config.Config) bool {
@@ -832,9 +1199,23 @@ func isTrustedHealthcheckWithNets(cfg *config.Config, r *http.Request, trusted [
 	return r.UserAgent() == "" || len(cfg.Network.HealthcheckUserAgents) == 0 || matchesHealthcheckUA(r, cfg)
 }
 
+func isTrustedHealthcheckFast(rn *runtimeNets, r *http.Request, fromTrusted bool) bool {
+	if !rn.cfg.Network.BypassHealthchecks || !fromTrusted {
+		return false
+	}
+	if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions {
+		return false
+	}
+	if hasForwardedClientIPFast(r, rn) {
+		return false
+	}
+	return len(r.Header["User-Agent"]) == 0 || r.UserAgent() == "" || len(rn.cfg.Network.HealthcheckUserAgents) == 0 || matchesHealthcheckUA(r, rn.cfg)
+}
+
 func (g *Gateway) isTrustedHealthcheck(r *http.Request) bool {
 	rn := g.runtimeNets()
-	return isTrustedHealthcheckWithNets(rn.cfg, r, rn.trusted)
+	_, _, _, fromTrusted := resolveClientIPFast(rn, r)
+	return isTrustedHealthcheckFast(rn, r, fromTrusted)
 }
 
 func sanitizeForwardedPrefix(raw string) string {
@@ -1025,6 +1406,62 @@ func (g *Gateway) matchRouteRule(cpath, method string) *config.RouteRule {
 	return matchRouteRuleForConfig(g.Config(), cpath, method)
 }
 
+func lookupPrebuiltPoints(trimmedMap, lowerMap map[string]int, cpath string, ci bool) (int, bool) {
+	if len(trimmedMap) == 0 {
+		return 0, false
+	}
+	if !ci {
+		if pts, ok := trimmedMap[cpath]; ok {
+			return pts, true
+		}
+		tk := strings.TrimRight(cpath, "/")
+		if tk == "" {
+			tk = "/"
+		}
+		if tk != cpath {
+			if pts, ok := trimmedMap[tk]; ok {
+				return pts, true
+			}
+		}
+		return 0, false
+	}
+	lc := strings.ToLower(cpath)
+	if pts, ok := lowerMap[lc]; ok {
+		return pts, true
+	}
+	ltk := strings.TrimRight(lc, "/")
+	if ltk == "" {
+		ltk = "/"
+	}
+	if ltk != lc {
+		if pts, ok := lowerMap[ltk]; ok {
+			return pts, true
+		}
+	}
+	return 0, false
+}
+
+func (g *Gateway) decoyPointsFast(rn *runtimeNets, cpath string) (int, bool) {
+	cfg := rn.cfg
+	ci := cfg.Network.CaseInsensitivePath
+	if pathInList(cfg.Traps.ExcludeDecoyPaths, cpath, ci) {
+		return 0, false
+	}
+	if pts, ok := lookupPrebuiltPoints(rn.extraTrim, rn.extraLower, cpath, ci); ok {
+		if pts <= 0 {
+			return 0, false
+		}
+		return pts, true
+	}
+	if pts, ok := lookupPrebuiltPoints(rn.decoyTrim, rn.decoyLower, cpath, ci); ok {
+		if pts <= 0 {
+			return 0, false
+		}
+		return pts, true
+	}
+	return sensitiveDotfilePoints(cpath)
+}
+
 func decoyPointsForConfig(cfg *config.Config, cpath string) (int, bool) {
 	ci := cfg.Network.CaseInsensitivePath
 	if pathInList(cfg.Traps.ExcludeDecoyPaths, cpath, ci) {
@@ -1048,23 +1485,46 @@ func decoyPointsForConfig(cfg *config.Config, cpath string) (int, bool) {
 // decoyPoints checks exact DecoyPaths, ExtraDecoyPaths, ExcludeDecoyPaths, trailing-slash
 // normalized paths, and unambiguously sensitive dotfile/VCS/backup families (F13, P1-5).
 func (g *Gateway) decoyPoints(cpath string) (int, bool) {
-	return decoyPointsForConfig(g.Config(), cpath)
+	return g.decoyPointsFast(g.runtimeNets(), cpath)
+}
+
+func hasASCIIUpper(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= 'A' && s[i] <= 'Z' {
+			return true
+		}
+	}
+	return false
 }
 
 func sensitiveDotfilePoints(cpath string) (int, bool) {
-	lc := strings.ToLower(cpath)
-	switch {
-	case lc == "/.env" || strings.HasPrefix(lc, "/.env."):
-		return 80, true
-	case strings.HasPrefix(lc, "/.git/") || strings.HasPrefix(lc, "/.svn/") || strings.HasPrefix(lc, "/.hg/"):
-		return 80, true
-	case lc == "/.ds_store" || lc == "/.htaccess" || lc == "/.htpasswd":
-		return 75, true
-	case strings.HasSuffix(lc, ".sql") || strings.HasSuffix(lc, ".sql.gz") || strings.HasSuffix(lc, ".sql.bz2") ||
-		strings.HasSuffix(lc, ".tar.gz") || strings.HasSuffix(lc, ".bak") || strings.HasSuffix(lc, ".old") || strings.HasSuffix(lc, ".swp"):
-		return 75, true
-	case lc == "/config/database.yml" || lc == "/docker-compose.yml" || lc == "/docker-compose.yaml":
-		return 75, true
+	if len(cpath) < 4 {
+		return 0, false
+	}
+	lc := cpath
+	if hasASCIIUpper(cpath) {
+		lc = strings.ToLower(cpath)
+	}
+	if lc[1] == '.' {
+		switch {
+		case lc == "/.env" || strings.HasPrefix(lc, "/.env."):
+			return 80, true
+		case strings.HasPrefix(lc, "/.git/") || strings.HasPrefix(lc, "/.svn/") || strings.HasPrefix(lc, "/.hg/"):
+			return 80, true
+		case lc == "/.ds_store" || lc == "/.htaccess" || lc == "/.htpasswd":
+			return 75, true
+		}
+	}
+	last := lc[len(lc)-1]
+	switch last {
+	case 'l', 'z', '2', 'k', 'd', 'p', 'm':
+		if strings.HasSuffix(lc, ".sql") || strings.HasSuffix(lc, ".sql.gz") || strings.HasSuffix(lc, ".sql.bz2") ||
+			strings.HasSuffix(lc, ".tar.gz") || strings.HasSuffix(lc, ".bak") || strings.HasSuffix(lc, ".old") || strings.HasSuffix(lc, ".swp") {
+			return 75, true
+		}
+		if lc == "/config/database.yml" || lc == "/docker-compose.yml" || lc == "/docker-compose.yaml" {
+			return 75, true
+		}
 	}
 	return 0, false
 }
@@ -1261,15 +1721,39 @@ func (g *Gateway) ServeFallback404(w http.ResponseWriter, r *http.Request) bool 
 		return false
 	}
 	r = withSanctionedContext(r, false)
-	if !routeMonitor && r.Method == http.MethodGet && cfg.Deception.AgentBait {
-		if bkey, ct, ok := baitFileContentType(cfg, cpath); ok {
+	if !routeMonitor && cfg.Deception.AgentBait {
+		if bkey, ct, ok := baitFileContentType(cfg, cpath); ok && (r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions) {
 			g.sig(sess, "agent_discovery", 5, cpath, "asked for a file that AI agents read to find their way", true)
-			b := g.baitFile(bkey, sess)
+			ans := g.baitAnswer(r, bkey, ct, sess)
 			g.applyDecoyHeaders(w.Header(), r, sess)
-			w.Header().Set("Content-Type", ct)
-			w.Header().Set("Content-Length", strconv.Itoa(len(b)))
-			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write(b)
+			for k, v := range ans.Headers {
+				w.Header().Set(k, v)
+			}
+			if ans.ContentType != "" {
+				w.Header().Set("Content-Type", ans.ContentType)
+			}
+			if ans.Status == http.StatusNoContent || r.Method == http.MethodHead {
+				w.WriteHeader(ans.Status)
+				return true
+			}
+			g.writeMaybeGzip(w, r, ans.Status, ans.ContentType, ans.Body)
+			return true
+		}
+		if _, _, allowPost, ok := decoy.IsAgentDiscoveryPath(cpath, cfg.Network.CaseInsensitivePath); ok && allowPost {
+			g.sig(sess, "agent_discovery", 5, cpath, "probed OAuth2/OIDC token discovery endpoint", true)
+			ans := g.baitAnswer(r, cpath, "application/json; charset=utf-8", sess)
+			g.applyDecoyHeaders(w.Header(), r, sess)
+			for k, v := range ans.Headers {
+				w.Header().Set(k, v)
+			}
+			if ans.ContentType != "" {
+				w.Header().Set("Content-Type", ans.ContentType)
+			}
+			if ans.Status == http.StatusNoContent || r.Method == http.MethodHead {
+				w.WriteHeader(ans.Status)
+				return true
+			}
+			g.writeMaybeGzip(w, r, ans.Status, ans.ContentType, ans.Body)
 			return true
 		}
 	}
@@ -1287,7 +1771,7 @@ func (g *Gateway) ServeFallback404(w http.ResponseWriter, r *http.Request) bool 
 		return true
 	}
 	if !routeMonitor && cpath != "/robots.txt" && cpath != "/favicon.ico" {
-		g.observeHypothesisOutcome(sess, r, cpath, http.StatusNotFound)
+		g.observeHypothesisOutcome(sess, r, cpath, http.StatusNotFound, rule)
 		burst, slow := g.store.NotFoundPath(sess, cpath)
 		if burst {
 			g.sig(sess, "not_found_burst", 30, cpath, fmt.Sprintf("%d missing paths within a minute: looks like path enumeration", cfg.Scoring.NotFoundBurst), false)
@@ -1299,10 +1783,52 @@ func (g *Gateway) ServeFallback404(w http.ResponseWriter, r *http.Request) bool 
 	return false
 }
 
+// ObserveUpstreamStatus records an upstream HTTP outcome status (2xx, 400, 401, 403, 404, 405, 415, 422)
+// into HypothesisEngine for stateful API fuzzer cadence (Schemathesis/RESTler) and BOLA differential detection.
+func (g *Gateway) ObserveUpstreamStatus(r *http.Request, statusCode int) {
+	if r == nil || g.store == nil || g.QuietMode() || !g.isSiteEntitled() {
+		return
+	}
+	switch {
+	case statusCode >= 200 && statusCode < 300,
+		statusCode == http.StatusBadRequest,
+		statusCode == http.StatusUnauthorized,
+		statusCode == http.StatusForbidden,
+		statusCode == http.StatusNotFound,
+		statusCode == http.StatusMethodNotAllowed,
+		statusCode == http.StatusUnsupportedMediaType,
+		statusCode == http.StatusUnprocessableEntity:
+	default:
+		return
+	}
+	rn := g.runtimeNets()
+	ip, clientAddr, _, fromTrusted := resolveClientIPFast(rn, r)
+	if isTrustedHealthcheckFast(rn, r, fromTrusted) {
+		return
+	}
+	cpath := CanonicalPath(r.URL.Path)
+	if isAsset(cpath) || bypassForConfig(rn.cfg, cpath) || addrInPrefixes(clientAddr, rn.allowedPfx) || g.store.IsDynamicAllowed(ip) {
+		return
+	}
+	rule := matchRouteRuleForConfig(rn.cfg, cpath, r.Method)
+	if rule != nil && (rule.Action == "allow" || rule.Action == "monitor") {
+		return
+	}
+	sess := g.store.Get(ip, r.UserAgent())
+	if g.verifiedBot(sess) || g.checkSanctionedForFallback(r, sess, ip, cpath) {
+		return
+	}
+	g.observeHypothesisOutcome(sess, r, cpath, statusCode, rule)
+}
+
 // isAllowlisted checks both static AllowCIDRs and SOC dynamic TTL allowlist.
 func (g *Gateway) isAllowlisted(ip string) bool {
 	rn := g.runtimeNets()
-	return inAny(ip, rn.allowed) || g.store.IsDynamicAllowed(ip)
+	return ipInPrefixesStr(ip, rn.allowedPfx) || g.store.IsDynamicAllowed(ip)
+}
+
+func (g *Gateway) isAllowlistedAddr(ip string, addr netip.Addr, rn *runtimeNets) bool {
+	return addrInPrefixes(addr, rn.allowedPfx) || g.store.IsDynamicAllowed(ip)
 }
 
 func skipBodyInspect(r *http.Request) bool {
@@ -1376,9 +1902,10 @@ func (g *Gateway) InspectRequest(w http.ResponseWriter, r *http.Request) Decisio
 }
 
 func (g *Gateway) inspectRequest(w http.ResponseWriter, r *http.Request) DecisionResult {
-	cfg := g.Config()
-	ip := g.ClientIP(r)
-	sharedIP := g.IsSharedIP(ip)
+	rn := g.runtimeNets()
+	cfg := rn.cfg
+	ip, clientAddr, _, fromTrusted := resolveClientIPFast(rn, r)
+	sharedIP := len(rn.sharedPfx) > 0 && addrInPrefixes(clientAddr, rn.sharedPfx)
 	cpath := CanonicalPath(r.URL.Path)
 
 	if code, _ := isDisallowedProxyRequest(r); code != 0 {
@@ -1386,22 +1913,22 @@ func (g *Gateway) inspectRequest(w http.ResponseWriter, r *http.Request) Decisio
 	}
 
 	// SAFETY INVARIANT (Graceful Site-Scoped Fail-Open on License Expiry / Unlicensed Site):
-	//Evaluated strictly against operator-declared site scope (NEVER attacker-controlled r.Host / SNI — GAP-A0).
+	// Evaluated strictly against operator-declared site scope (NEVER attacker-controlled r.Host / SNI — GAP-A0).
 	if !g.isSiteEntitled() {
 		return DecisionResult{Action: "allow", Level: core.Observe, IP: ip, CanonPath: cpath, IsSharedIP: sharedIP}
 	}
 
-	if g.isTrustedHealthcheck(r) {
+	if isTrustedHealthcheckFast(rn, r, fromTrusted) {
 		return DecisionResult{Action: "allow", Level: core.Observe, IP: ip, CanonPath: cpath, IsSharedIP: sharedIP}
 	}
-	if g.bypass(cpath) || g.isAllowlisted(ip) {
+	if bypassForConfig(cfg, cpath) || g.isAllowlistedAddr(ip, clientAddr, rn) {
 		return DecisionResult{Action: "allow", Level: core.Observe, IP: ip, CanonPath: cpath, IsSharedIP: sharedIP}
 	}
 	hosts := g.getHosts()
 	if cfg.Deception.UnknownHost == "reject_421" && !g.QuietMode() && cfg.Scoring.Enforce != "log_only" && len(hosts) > 0 && !hostMatchesConfigured(g.effectiveReqHost(r), hosts) {
 		return DecisionResult{Action: "reject", RejectCode: http.StatusMisdirectedRequest, Level: core.Observe, IP: ip, CanonPath: cpath, IsSharedIP: sharedIP}
 	}
-	rule := g.matchRouteRule(cpath, r.Method)
+	rule := matchRouteRuleForConfig(cfg, cpath, r.Method)
 	if rule != nil && rule.Action == "allow" {
 		return DecisionResult{Action: "allow", Level: core.Observe, IP: ip, CanonPath: cpath, IsSharedIP: sharedIP}
 	}
@@ -1424,7 +1951,7 @@ func (g *Gateway) inspectRequest(w http.ResponseWriter, r *http.Request) Decisio
 	if cfg.Deception.UnknownHost == "first_site" {
 		g.recordUnknownHostIfNeeded(sess, r, cpath)
 	}
-	sanctioned, allowImmediate := g.identify(sess, r, ip, cpath, routeMonitor)
+	sanctioned, allowImmediate := g.identifyFast(sess, r, ip, clientAddr, fromTrusted, rn, cpath, routeMonitor)
 	if allowImmediate {
 		return DecisionResult{Action: "allow", Level: core.Observe, Session: sess, IP: ip, CanonPath: cpath, IsSharedIP: sharedIP, Sanctioned: sanctioned}
 	}
@@ -1449,10 +1976,17 @@ func (g *Gateway) inspectRequest(w http.ResponseWriter, r *http.Request) Decisio
 		}{io.MultiReader(bytes.NewReader(buf), r.Body), r.Body}
 	}
 
+	var decoyPts int
+	var hasDecoyPts, trapPathMatch bool
+	if !assetPath {
+		decoyPts, hasDecoyPts = g.decoyPointsFast(rn, cpath)
+		trapPathMatch = isTrapPathForConfig(cfg, cpath)
+	}
+
 	var batchRes core.CollectBatchResult
 	hasBatchLevel := false
 	if rule == nil || !rule.SkipDetect {
-		batchRes = g.collect(sess, r, cpath, body, rule, sharedIP, assetPath)
+		batchRes = g.collectFast(sess, r, cpath, body, rule, sharedIP, assetPath, hasDecoyPts || trapPathMatch)
 		hasBatchLevel = true
 	} else if assetPath {
 		g.store.Behavior(sess, false, true)
@@ -1477,7 +2011,7 @@ func (g *Gateway) inspectRequest(w http.ResponseWriter, r *http.Request) Decisio
 	}
 
 	// Static maze trap prefixes.
-	if g.isTrapPath(cpath) {
+	if trapPathMatch {
 		if sanctioned || g.verifiedBot(sess) {
 			return DecisionResult{Action: "not_found", Session: sess, IP: ip, CanonPath: cpath, IsSharedIP: sharedIP, Sanctioned: sanctioned}
 		}
@@ -1499,8 +2033,8 @@ func (g *Gateway) inspectRequest(w http.ResponseWriter, r *http.Request) Decisio
 	// AP-12 & P0-04 fix: In fallback_404 mode, skip pre-scoring decoy_path BEFORE upstream responds
 	// and fall through to session-level enforcement so active exploits (e.g. WebLogic XMLDecoder on
 	// /wls-wsat/CoordinatorPortType) and already-trapped sessions are NEVER allowed through to upstream.
-	if cfg.Deception.DecoyMode != "fallback_404" && !sanctioned {
-		if pts, ok := g.decoyPoints(cpath); ok {
+	if cfg.Deception.DecoyMode != "fallback_404" && !sanctioned && !assetPath {
+		if hasDecoyPts {
 			if sharedIP && g.store.Level(sess) == core.Observe && !g.store.HasTag(sess, "ai_agent") {
 				g.sig(sess, "trap_link_shared", cfg.Scoring.ChallengeAt, cpath, "shared-IP client accessed static decoy path", true)
 				if enforce == "log_only" {
@@ -1508,7 +2042,7 @@ func (g *Gateway) inspectRequest(w http.ResponseWriter, r *http.Request) Decisio
 				}
 				return DecisionResult{Action: "challenge", Level: core.Challenge, Session: sess, IP: ip, CanonPath: cpath, IsSharedIP: sharedIP, Body: body, Sanctioned: sanctioned}
 			}
-			g.store.Signal(sess, "decoy_path", pts, cpath, "asked for a path that only exists as bait")
+			g.store.Signal(sess, "decoy_path", decoyPts, cpath, "asked for a path that only exists as bait")
 			g.store.RecordReconProbe(sess, cpath)
 			if enforce == "log_only" {
 				return DecisionResult{Action: "allow", Level: core.Observe, Session: sess, IP: ip, CanonPath: cpath, IsDecoy: true, IsSharedIP: sharedIP, Body: body, Sanctioned: sanctioned}
@@ -1517,7 +2051,7 @@ func (g *Gateway) inspectRequest(w http.ResponseWriter, r *http.Request) Decisio
 		}
 	}
 
-	if isAdminBasePath(cfg, cpath) && !sanctioned {
+	if !assetPath && isAdminBasePath(cfg, cpath) && !sanctioned {
 		if sharedIP && g.store.Level(sess) == core.Observe && !g.store.HasTag(sess, "ai_agent") {
 			g.sig(sess, "trap_link_shared", cfg.Scoring.ChallengeAt, cpath, "shared-IP client accessed static decoy console", true)
 			if enforce == "log_only" {
@@ -1572,15 +2106,15 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cfg := g.Config()
-	ip := g.ClientIP(r)
-	ctx := context.WithValue(r.Context(), ipKey{}, ip)
-	r = r.WithContext(context.WithValue(ctx, gzipKey{}, acceptsGzip(r)))
-
 	dec := g.InspectRequest(w, r)
-	if dec.Session != nil {
-		r = r.WithContext(context.WithValue(r.Context(), ctxKey{}, dec.Session))
-	}
-	r = withSanctionedContext(r, dec.Sanctioned)
+	r = r.WithContext(context.WithValue(r.Context(), reqMetaKey{}, &reqMeta{
+		ip:            dec.IP,
+		body:          dec.Body,
+		clientGzip:    acceptsGzip(r),
+		sanctioned:    dec.Sanctioned,
+		hasSanctioned: true,
+		sess:          dec.Session,
+	}))
 
 	switch dec.Action {
 	case "reject":
@@ -1919,7 +2453,7 @@ func classifyKillChainStage(method, cpath string, shape detect.RouteShape) uint8
 	}
 }
 
-func (g *Gateway) observeHypothesisOutcome(sess *core.Session, r *http.Request, cpath string, statusCode int) {
+func (g *Gateway) observeHypothesisOutcome(sess *core.Session, r *http.Request, cpath string, statusCode int, rule *config.RouteRule) {
 	if g.store == nil || sess == nil || r == nil {
 		return
 	}
@@ -1944,6 +2478,7 @@ func (g *Gateway) observeHypothesisOutcome(sess *core.Session, r *http.Request, 
 		IntID:          shape.IntID,
 		HasIntID:       shape.HasIntID,
 		IsAPI:          shape.IsAPI,
+		SkipRateLimit:  rule != nil && rule.SkipRateLimit,
 		IsSharedIP:     g.IsSharedIP(sess.IP),
 		Assets:         g.store.AssetsFast(sess),
 		AuthHash:       authHash,
@@ -1964,6 +2499,17 @@ func (g *Gateway) observeHypothesisOutcome(sess *core.Session, r *http.Request, 
 // collect raises every signal that can be read from the request itself, consolidating
 // fast-path Store.mu acquisitions into a single Store.CollectBatch call.
 func (g *Gateway) collect(sess *core.Session, r *http.Request, cpath, body string, rule *config.RouteRule, sharedIP, assetPath bool) core.CollectBatchResult {
+	var trapHint bool
+	if !assetPath {
+		_, trapHint = g.decoyPoints(cpath)
+		if !trapHint && g.isTrapPath(cpath) {
+			trapHint = true
+		}
+	}
+	return g.collectFast(sess, r, cpath, body, rule, sharedIP, assetPath, trapHint)
+}
+
+func (g *Gateway) collectFast(sess *core.Session, r *http.Request, cpath, body string, rule *config.RouteRule, sharedIP, assetPath, trapHint bool) core.CollectBatchResult {
 	cfg := g.Config()
 	ua := r.UserAgent()
 	gb := g.goodBots(sess)
@@ -1972,13 +2518,7 @@ func (g *Gateway) collect(sess *core.Session, r *http.Request, cpath, body strin
 	isSafeRoute := rule != nil && (rule.Action == "allow" || monitorOnly)
 	skipRate := rule != nil && rule.SkipRateLimit
 
-	var isTrap bool
-	if !good && !assetPath {
-		_, isTrap = g.decoyPoints(cpath)
-		if !isTrap && g.isTrapPath(cpath) {
-			isTrap = true
-		}
-	}
+	isTrap := !good && !assetPath && trapHint
 
 	batch := core.CollectBatchParams{
 		Path:               cpath,
@@ -2043,7 +2583,7 @@ func (g *Gateway) collect(sess *core.Session, r *http.Request, cpath, body strin
 		// oast_ssrf_probe is skipped ONLY on Action=="allow", never muted by monitor SafeRoutes (w1_pentest_agents.md §3.2.A2).
 		sigMonitor := monitorOnly && af.Name != "oast_ssrf_probe"
 		var expClass, oastDom, pocSHA string
-		if !sigMonitor && pts > 0 && (af.Name == "oast_ssrf_probe" || af.Name == "jwt_tamper" || af.Name == "graphql_alias_batch" || af.Name == "graphql_batch_abuse") {
+		if !sigMonitor && pts > 0 && (af.Name == "oast_ssrf_probe" || af.Name == "jwt_tamper" || af.Name == "graphql_alias_batch" || af.Name == "graphql_batch_abuse" || af.Name == "graphql_depth_abuse") {
 			fp := detect.ExtractForensicPoC(r, cpath, agenticBody, af.Name, agenticRes.OASTDomain, cfg.Detection.SanctionedAudit.EffectiveHeaderName())
 			expClass, oastDom, pocSHA = fp.ExploitClass, fp.OASTDomain, fp.PoCSHA256
 		}
@@ -2278,24 +2818,130 @@ func (g *Gateway) collect(sess *core.Session, r *http.Request, cpath, body strin
 		}
 	}
 
-	// P0-13 fix: scan ALL values of auth/key headers + tolerant multi-pass URL unescape (skip allocs when all empty).
-	hasAuthOrTokenInput := rawQuery != "" || body != "" ||
-		len(r.Header["Authorization"]) > 0 ||
-		len(r.Header["X-Api-Key"]) > 0 ||
-		len(r.Header["Cookie"]) > 0 ||
-		len(r.Header["X-Amz-Security-Token"]) > 0
-	if hasAuthOrTokenInput {
+	// Cross-IP JWKS kid-confusion attribution (0 B/op, 0 allocs/op on non-matching traffic).
+	// Scans auth/assertion headers, Cookie, query string, and POST/PUT/PATCH bodies (e.g. OAuth2 client_assertion / private_key_jwt).
+	if !monitorOnly {
+		checkJWKSKid := func(val string) (string, string, bool) {
+			if len(val) < 25 {
+				return "", "", false
+			}
+			if origSID, _, matchedKid, ok := decoy.ExtractAndVerifyJWKSKid(g.tok, val); ok {
+				return origSID, matchedKid, true
+			}
+			if strings.ContainsRune(val, '%') {
+				if decPath := detect.TolerantPathUnescape(val); decPath != val {
+					if origSID, _, matchedKid, ok := decoy.ExtractAndVerifyJWKSKid(g.tok, decPath); ok {
+						return origSID, matchedKid, true
+					}
+				}
+				if decVal := detect.TolerantUnescape(val); decVal != val {
+					if origSID, _, matchedKid, ok := decoy.ExtractAndVerifyJWKSKid(g.tok, decVal); ok {
+						return origSID, matchedKid, true
+					}
+				}
+			}
+			return "", "", false
+		}
+		var kidSID, kidVal string
+		kidMatched := false
+		for _, hn := range [9]string{
+			"Authorization",
+			"Proxy-Authorization",
+			"X-Auth-Token",
+			"X-Access-Token",
+			"X-Id-Token",
+			"X-Jwt-Assertion",
+			"X-Api-Key",
+			"Cookie",
+			"Sec-Websocket-Protocol",
+		} {
+			for _, v := range r.Header[hn] {
+				if sid, kv, ok := checkJWKSKid(v); ok {
+					kidSID, kidVal, kidMatched = sid, kv, true
+					break
+				}
+			}
+			if kidMatched {
+				break
+			}
+		}
+		if !kidMatched && len(rawQuery) >= 25 {
+			if sid, kv, ok := checkJWKSKid(rawQuery); ok {
+				kidSID, kidVal, kidMatched = sid, kv, true
+			}
+		}
+		if !kidMatched && len(body) >= 25 {
+			if sid, kv, ok := checkJWKSKid(body); ok {
+				kidSID, kidVal, kidMatched = sid, kv, true
+			}
+		}
+		if kidMatched {
+			g.store.Tag(sess, "ai_agent")
+			g.store.Tag(sess, "honeytoken_user")
+			detail := fmt.Sprintf("presented JWT with decoy JWKS kid %s bound to session %s", kidVal, kidSID)
+			if src := g.store.ByID(kidSID); src != nil && src != sess {
+				detail += fmt.Sprintf(" (first issued to %s)", g.store.View(src).IP)
+				g.store.Note(src, "jwks_kid_reused", cpath, "decoy JWKS kid reused by session "+sess.ID)
+				g.store.LinkActorHard(tenant, "jwks:"+kidSID, sess, src, cpath, "cross-IP JWKS kid-confusion pivot")
+			} else if kidSID != sess.ID {
+				g.store.LinkActorHard(tenant, "jwks:"+kidSID, sess, nil, cpath, "cross-IP JWKS kid-confusion pivot")
+			}
+			batchRes.Level = g.store.Once(sess, "jwks_kid_pivot", g.pts("jwks_kid_pivot", cfg.Scoring.DeceiveAt+20), cpath, detail)
+		}
+	}
+
+	// P0-13 fix: scan ALL values of auth/key headers + tolerant multi-pass URL unescape.
+	// Fast zero-alloc pre-filter skips strings.Builder & regex scans when no token marker or %XX escape exists.
+	tokenScanHeaders := [9]string{
+		"Authorization",
+		"Proxy-Authorization",
+		"X-Api-Key",
+		"X-Auth-Token",
+		"X-Access-Token",
+		"X-Id-Token",
+		"X-Jwt-Assertion",
+		"Cookie",
+		"X-Amz-Security-Token",
+	}
+	mayHaveToken := g.tok.MayContainToken(rawQuery) || g.tok.MayContainToken(body)
+	hasBasicAuth := false
+	if !mayHaveToken {
+		for _, hn := range tokenScanHeaders {
+			for _, v := range r.Header[hn] {
+				if hn == "Authorization" && len(v) >= 6 && strings.EqualFold(v[:6], "Basic ") {
+					hasBasicAuth = true
+					mayHaveToken = true
+					break
+				}
+				if g.tok.MayContainToken(v) {
+					mayHaveToken = true
+					break
+				}
+			}
+			if mayHaveToken {
+				break
+			}
+		}
+	} else {
+		for _, v := range r.Header["Authorization"] {
+			if len(v) >= 6 && strings.EqualFold(v[:6], "Basic ") {
+				hasBasicAuth = true
+				break
+			}
+		}
+	}
+	if mayHaveToken {
 		var hb strings.Builder
 		hb.WriteString(rawQuery)
 		hb.WriteByte('\n')
-		for _, hn := range [4]string{"Authorization", "X-Api-Key", "Cookie", "X-Amz-Security-Token"} {
+		for _, hn := range tokenScanHeaders {
 			for _, v := range r.Header[hn] {
 				hb.WriteString(v)
 				hb.WriteByte('\n')
 			}
 		}
 		hb.WriteString(body)
-		if len(r.Header["Authorization"]) > 0 {
+		if hasBasicAuth {
 			if user, pass, ok := r.BasicAuth(); ok {
 				hb.WriteByte('\n')
 				hb.WriteString(user)
@@ -2600,14 +3246,17 @@ func (g *Gateway) observeHTMLPrefix(head []byte) {
 	}
 }
 
-func (g *Gateway) recordUpstreamLatency(d time.Duration, gz bool) {
+func (g *Gateway) recordUpstreamLatency(d time.Duration, askedGz, gotGz bool) {
 	us := d.Microseconds()
 	if us < 1000 {
 		us = 1000
 	}
 	g.upMeta.mu.Lock()
-	if gz {
+	if gotGz {
 		g.upMeta.gzipSupported = true
+		g.upMeta.gzipObserved = true
+	} else if askedGz {
+		g.upMeta.gzipObserved = true
 	}
 	g.upMeta.latUs[g.upMeta.latIdx] = us
 	g.upMeta.latIdx = (g.upMeta.latIdx + 1) % len(g.upMeta.latUs)
@@ -2617,10 +3266,10 @@ func (g *Gateway) recordUpstreamLatency(d time.Duration, gz bool) {
 	g.upMeta.mu.Unlock()
 }
 
-func (g *Gateway) upMetaSupportsGzip() (observed, gz bool) {
+func (g *Gateway) upMetaSupportsGzip() (gzipObserved, gz bool) {
 	g.upMeta.mu.RLock()
 	defer g.upMeta.mu.RUnlock()
-	return g.upMeta.observed, g.upMeta.gzipSupported
+	return g.upMeta.gzipObserved, g.upMeta.gzipSupported
 }
 
 func (g *Gateway) sampleUpstreamDelay(seed byte) time.Duration {
@@ -2665,6 +3314,7 @@ func (g *Gateway) learnUpstreamHeaders(h http.Header) {
 	g.upMeta.robotsTag = h.Get("X-Robots-Tag")
 	if strings.EqualFold(h.Get("Content-Encoding"), "gzip") {
 		g.upMeta.gzipSupported = true
+		g.upMeta.gzipObserved = true
 	}
 	g.upMeta.mu.Unlock()
 }
@@ -2795,7 +3445,7 @@ func (g *Gateway) renderDecoyAnswerWithMode(r *http.Request, sess *core.Session,
 	}
 	var ans decoyAnswer
 	if bkey, ct, ok := baitFileContentType(cfg, p); ok && cfg.Deception.AgentBait {
-		ans = decoyAnswer{Status: 200, ContentType: ct, Body: g.baitFile(bkey, sess)}
+		ans = g.baitAnswerWithBody(r, bkey, ct, sess, body)
 	} else {
 		clientIP := ""
 		if sess != nil {
@@ -2840,9 +3490,24 @@ func (g *Gateway) renderDecoyAnswerWithMode(r *http.Request, sess *core.Session,
 		if decoyCSRF == "" {
 			decoyCSRF = firstHdrString(r.Header, "X-CSRF-Token")
 		}
-		rawAuth := firstHdrString(r.Header, "Authorization")
-		if rawAuth == "" {
-			rawAuth = firstHdrString(r.Header, "X-Api-Key")
+		var rawAuth string
+		for _, ah := range [7]string{
+			"Authorization",
+			"Proxy-Authorization",
+			"X-Api-Key",
+			"X-Auth-Token",
+			"X-Access-Token",
+			"X-Id-Token",
+			"X-Jwt-Assertion",
+		} {
+			if v := firstHdrString(r.Header, ah); v != "" {
+				rawAuth = v
+				break
+			}
+		}
+		reqScheme := "http"
+		if g.secure(r) {
+			reqScheme = "https"
 		}
 		meta := decoy.DecoyReqMeta{
 			HasAuth:        authHash != 0,
@@ -2857,6 +3522,10 @@ func (g *Gateway) renderDecoyAnswerWithMode(r *http.Request, sess *core.Session,
 			CanaryTrace:    ctrace,
 			DecoyCSRF:      decoyCSRF,
 			RawBody:        body,
+			IfMatch:        firstHdrString(r.Header, "If-Match"),
+			IfNoneMatch:    firstHdrString(r.Header, "If-None-Match"),
+			ReqScheme:      reqScheme,
+			ReqHost:        g.effectiveReqHost(r),
 		}
 		ans = decoyAnswer(g.decoys.ServeWithMeta(r.Context(), sess, r.Method, p, r.URL.Query(), form, meta, sidecarFast))
 	}
@@ -2956,29 +3625,41 @@ func isCompressibleCT(ct string) bool {
 	return strings.HasPrefix(l, "text/") || strings.Contains(l, "json") || strings.Contains(l, "javascript") || strings.Contains(l, "xml")
 }
 
+func (g *Gateway) maybeGzipDecoyBytes(r *http.Request, hdr http.Header, status int, ct string, body []byte, respWasGzip bool) []byte {
+	if status == http.StatusNoContent || status == http.StatusNotModified || (r != nil && r.Method == http.MethodHead) {
+		return nil
+	}
+	clientGz := reqClientGzip(r)
+	if !clientGz && r != nil {
+		clientGz = acceptsGzip(r)
+	}
+	gzObs, upGz := g.upMetaSupportsGzip()
+	allowGz := clientGz && (!gzObs || upGz || respWasGzip)
+	if allowGz && len(body) >= 64 && isCompressibleCT(ct) && !(len(body) >= 2 && body[0] == 0x1f && body[1] == 0x8b) {
+		gzOut := getHTMLBuf()
+		zw := gzPool.Get().(*gzip.Writer)
+		zw.Reset(gzOut)
+		_, _ = zw.Write(body)
+		_ = zw.Close()
+		gzPool.Put(zw)
+		out := append([]byte(nil), gzOut.Bytes()...)
+		putHTMLBuf(gzOut)
+		hdr.Set("Content-Encoding", "gzip")
+		hdr.Add("Vary", "Accept-Encoding")
+		return out
+	}
+	return body
+}
+
 func (g *Gateway) writeMaybeGzip(w http.ResponseWriter, r *http.Request, status int, ct string, body []byte) int64 {
-	if r != nil && r.Method == http.MethodHead {
+	if status == http.StatusNoContent || status == http.StatusNotModified || (r != nil && r.Method == http.MethodHead) {
 		w.WriteHeader(status)
 		return 0
 	}
-	clientGz, _ := r.Context().Value(gzipKey{}).(bool)
-	obs, upGz := g.upMetaSupportsGzip()
-	if clientGz && (!obs || upGz) && len(body) >= 64 && isCompressibleCT(ct) && !(len(body) >= 2 && body[0] == 0x1f && body[1] == 0x8b) {
-		var buf bytes.Buffer
-		zw := gzip.NewWriter(&buf)
-		_, _ = zw.Write(body)
-		_ = zw.Close()
-		out := buf.Bytes()
-		w.Header().Set("Content-Encoding", "gzip")
-		w.Header().Add("Vary", "Accept-Encoding")
-		w.Header().Set("Content-Length", strconv.Itoa(len(out)))
-		w.WriteHeader(status)
-		n, _ := w.Write(out)
-		return int64(n)
-	}
-	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+	out := g.maybeGzipDecoyBytes(r, w.Header(), status, ct, body, true)
+	w.Header().Set("Content-Length", strconv.Itoa(len(out)))
 	w.WriteHeader(status)
-	n, _ := w.Write(body)
+	n, _ := w.Write(out)
 	return int64(n)
 }
 
@@ -2990,13 +3671,20 @@ func (g *Gateway) shouldTarpit(r *http.Request, sess *core.Session, ans decoyAns
 	if ans.Stream != nil {
 		return true
 	}
-	// Interactive SQLi, SSTI, GraphQL, and stateful REST CRUD/BOLA decoys enforce their own exact
-	// conditional timing oracle (e.g. 1=2 <50ms vs 1=1 SLEEP); blind tarpit delay would break it (A3-P1-1).
+	// Interactive SQLi, SSTI, GraphQL, MCP, A2A, OIDC/JWKS, and stateful REST CRUD/BOLA decoys enforce their own exact
+	// conditional timing oracle and API latency parity; blind tarpit delay would break it (A3-P1-1).
 	if strings.HasPrefix(ans.Kind, "honey_") ||
 		strings.HasPrefix(ans.Kind, "decoy_graphql") ||
 		strings.HasPrefix(ans.Kind, "decoy_rest_") ||
 		strings.HasPrefix(ans.Kind, "decoy_bola_") ||
 		strings.HasPrefix(ans.Kind, "decoy_bfla_") ||
+		strings.HasPrefix(ans.Kind, "decoy_mcp") ||
+		strings.HasPrefix(ans.Kind, "decoy_a2a") ||
+		strings.HasPrefix(ans.Kind, "decoy_ai_") ||
+		strings.HasPrefix(ans.Kind, "decoy_oidc") ||
+		strings.HasPrefix(ans.Kind, "decoy_jwks") ||
+		strings.HasPrefix(ans.Kind, "decoy_oauth_") ||
+		strings.HasPrefix(ans.Kind, "decoy_discovery_") ||
 		strings.HasPrefix(ans.Kind, "stateful_") {
 		return false
 	}
@@ -3079,7 +3767,9 @@ func (g *Gateway) serveDecoyFast(w http.ResponseWriter, r *http.Request, sess *c
 		g.store.DecoyHop(sess, r.Method, p, refPath, ans.Kind, 0, 0, gen)
 		return
 	}
-	h.Set("Content-Type", ans.ContentType)
+	if ans.ContentType != "" {
+		h.Set("Content-Type", ans.ContentType)
+	}
 	if r.Method != http.MethodHead {
 		if ans.Stream != nil {
 			chunk := ans.Stream(64 << 10)
@@ -3161,7 +3851,9 @@ func (g *Gateway) serveDecoy(w http.ResponseWriter, r *http.Request, sess *core.
 		g.store.DecoyHop(sess, r.Method, p, refPath, ans.Kind, 0, 0, gen)
 		return
 	}
-	h.Set("Content-Type", ans.ContentType)
+	if ans.ContentType != "" {
+		h.Set("Content-Type", ans.ContentType)
+	}
 	if r.Method == http.MethodHead {
 		w.WriteHeader(ans.Status)
 		g.store.DecoyHop(sess, r.Method, p, refPath, ans.Kind, 0, 0, gen)
@@ -3272,13 +3964,21 @@ func (g *Gateway) modifyResponse(resp *http.Response) error {
 	}
 	cfg := g.Config()
 	r := resp.Request
-	sess, _ := r.Context().Value(ctxKey{}).(*core.Session)
+	sess := reqSessionFromCtx(r)
+	respWasGzip := strings.EqualFold(resp.Header.Get("Content-Encoding"), "gzip")
 	if cfg.Traps.HideServerHeader {
 		resp.Header.Del("Server")
 		resp.Header.Del("X-Powered-By")
 	}
 	if resp.StatusCode == http.StatusOK && strings.HasPrefix(resp.Header.Get("Content-Type"), "text/html") {
 		g.learnUpstreamHeaders(resp.Header)
+	} else {
+		g.upMeta.mu.RLock()
+		seenHdr := g.upMeta.observed
+		g.upMeta.mu.RUnlock()
+		if !seenHdr && strings.HasPrefix(resp.Header.Get("Content-Type"), "text/html") {
+			g.learnUpstreamHeaders(resp.Header)
+		}
 	}
 	if sess == nil {
 		return nil
@@ -3287,7 +3987,8 @@ func (g *Gateway) modifyResponse(resp *http.Response) error {
 	cpath := CanonicalPath(r.URL.Path)
 	routeMonitor := false
 	routeAllow := false
-	if rule := g.matchRouteRule(cpath, r.Method); rule != nil {
+	rule := g.matchRouteRule(cpath, r.Method)
+	if rule != nil {
 		switch rule.Action {
 		case "monitor":
 			routeMonitor = true
@@ -3297,24 +3998,77 @@ func (g *Gateway) modifyResponse(resp *http.Response) error {
 	}
 
 	if !exempt && !routeAllow && !routeMonitor && !isAsset(cpath) {
-		if (resp.StatusCode >= 200 && resp.StatusCode < 300) || resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusNotFound {
-			g.observeHypothesisOutcome(sess, r, cpath, resp.StatusCode)
+		if (resp.StatusCode >= 200 && resp.StatusCode < 300) ||
+			resp.StatusCode == http.StatusBadRequest ||
+			resp.StatusCode == http.StatusUnauthorized ||
+			resp.StatusCode == http.StatusForbidden ||
+			resp.StatusCode == http.StatusNotFound ||
+			resp.StatusCode == http.StatusMethodNotAllowed ||
+			resp.StatusCode == http.StatusUnsupportedMediaType ||
+			resp.StatusCode == http.StatusUnprocessableEntity {
+			g.observeHypothesisOutcome(sess, r, cpath, resp.StatusCode, rule)
 		}
 	}
 
 	// P0-04 & GAP-A8: Do not inject AgentBait in global/per-route monitor mode or for exempt clients.
-	if resp.StatusCode == http.StatusNotFound && r.Method == http.MethodGet && cfg.Deception.AgentBait && cfg.Scoring.Enforce != "log_only" && !routeMonitor && !routeAllow && !exempt {
-		if bkey, ct, ok := baitFileContentType(cfg, cpath); ok {
+	// T13 / Round-2 parity: compress AgentBait answers using the exact writeMaybeGzip predicate so
+	// Observe-level and Deceive-level responses have identical Content-Encoding: gzip & Server parity!
+	if resp.StatusCode == http.StatusNotFound && cfg.Deception.AgentBait && cfg.Scoring.Enforce != "log_only" && !routeMonitor && !routeAllow && !exempt {
+		if bkey, ct, ok := baitFileContentType(cfg, cpath); ok && (r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions) {
+			if cfg.Deception.MimicSite && g.mimic != nil {
+				_ = g.mimic.get()
+			}
 			g.sig(sess, "agent_discovery", 5, cpath, "asked for a file that AI agents read to find their way", true)
-			b := g.baitFile(bkey, sess)
+			ans := g.baitAnswer(r, bkey, ct, sess)
 			resp.Body.Close()
-			resp.StatusCode, resp.Status = 200, "200 OK"
-			resp.Body = io.NopCloser(bytes.NewReader(b))
-			resp.ContentLength = int64(len(b))
+			resp.StatusCode = ans.Status
+			resp.Status = fmt.Sprintf("%d %s", ans.Status, http.StatusText(ans.Status))
 			hdr := make(http.Header)
 			g.applyDecoyHeaders(hdr, r, sess)
-			hdr.Set("Content-Type", ct)
-			hdr.Set("Content-Length", strconv.Itoa(len(b)))
+			for k, v := range ans.Headers {
+				hdr.Set(k, v)
+			}
+			if ans.ContentType != "" {
+				hdr.Set("Content-Type", ans.ContentType)
+			}
+			if ans.Status == http.StatusNoContent || ans.Status == http.StatusNotModified || r.Method == http.MethodHead {
+				resp.Body = io.NopCloser(bytes.NewReader(nil))
+				resp.ContentLength = 0
+			} else {
+				outBody := g.maybeGzipDecoyBytes(r, hdr, ans.Status, ans.ContentType, ans.Body, respWasGzip)
+				resp.Body = io.NopCloser(bytes.NewReader(outBody))
+				resp.ContentLength = int64(len(outBody))
+				hdr.Set("Content-Length", strconv.Itoa(len(outBody)))
+			}
+			resp.Header = hdr
+			return nil
+		}
+		if _, _, allowPost, ok := decoy.IsAgentDiscoveryPath(cpath, cfg.Network.CaseInsensitivePath); ok && allowPost {
+			if cfg.Deception.MimicSite && g.mimic != nil {
+				_ = g.mimic.get()
+			}
+			g.sig(sess, "agent_discovery", 5, cpath, "probed OAuth2/OIDC token discovery endpoint", true)
+			ans := g.baitAnswer(r, cpath, "application/json; charset=utf-8", sess)
+			resp.Body.Close()
+			resp.StatusCode = ans.Status
+			resp.Status = fmt.Sprintf("%d %s", ans.Status, http.StatusText(ans.Status))
+			hdr := make(http.Header)
+			g.applyDecoyHeaders(hdr, r, sess)
+			for k, v := range ans.Headers {
+				hdr.Set(k, v)
+			}
+			if ans.ContentType != "" {
+				hdr.Set("Content-Type", ans.ContentType)
+			}
+			if ans.Status == http.StatusNoContent || ans.Status == http.StatusNotModified || r.Method == http.MethodHead {
+				resp.Body = io.NopCloser(bytes.NewReader(nil))
+				resp.ContentLength = 0
+			} else {
+				outBody := g.maybeGzipDecoyBytes(r, hdr, ans.Status, ans.ContentType, ans.Body, respWasGzip)
+				resp.Body = io.NopCloser(bytes.NewReader(outBody))
+				resp.ContentLength = int64(len(outBody))
+				hdr.Set("Content-Length", strconv.Itoa(len(outBody)))
+			}
 			resp.Header = hdr
 			return nil
 		}
@@ -3358,8 +4112,6 @@ func (g *Gateway) modifyResponse(resp *http.Response) error {
 			resp.Body.Close()
 			resp.StatusCode = ans.Status
 			resp.Status = fmt.Sprintf("%d %s", ans.Status, http.StatusText(ans.Status))
-			resp.Body = io.NopCloser(bytes.NewReader(body))
-			resp.ContentLength = int64(len(body))
 			hdr := make(http.Header)
 			g.applyDecoyHeaders(hdr, r, sess)
 			isSec := g.secure(r)
@@ -3377,9 +4129,18 @@ func (g *Gateway) modifyResponse(resp *http.Response) error {
 			if ans.ContentType != "" {
 				hdr.Set("Content-Type", ans.ContentType)
 			}
-			hdr.Set("Content-Length", strconv.Itoa(len(body)))
+			if ans.Status == http.StatusNoContent || ans.Status == http.StatusNotModified || r.Method == http.MethodHead {
+				resp.Body = io.NopCloser(bytes.NewReader(nil))
+				resp.ContentLength = 0
+				g.store.Decoy(sess, 0, 0, gen)
+			} else {
+				outBody := g.maybeGzipDecoyBytes(r, hdr, ans.Status, ans.ContentType, body, respWasGzip)
+				resp.Body = io.NopCloser(bytes.NewReader(outBody))
+				resp.ContentLength = int64(len(outBody))
+				hdr.Set("Content-Length", strconv.Itoa(len(outBody)))
+				g.store.Decoy(sess, int64(len(outBody)), 0, gen)
+			}
 			resp.Header = hdr
-			g.store.Decoy(sess, int64(len(body)), 0, gen)
 			return nil
 		}
 		// D2: Serve RFC 9116 security.txt with Policy disallowing unauthorized automated scanning when upstream returns 404.

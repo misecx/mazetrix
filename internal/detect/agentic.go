@@ -31,9 +31,9 @@ type AgenticOptions struct {
 	SkipPayloadClasses        map[string]bool
 }
 
-// AgenticResult holds up to 6 findings on the stack so InspectAgentic allocates 0 B/op.
+// AgenticResult holds up to 8 findings on the stack so InspectAgentic allocates 0 B/op.
 type AgenticResult struct {
-	Findings     [6]Finding
+	Findings     [8]Finding
 	Count        int
 	OASTDomain   string
 	ExploitClass string
@@ -937,6 +937,39 @@ func hasBoundedSQLWordBytes(hay []byte, word string) bool {
 	return false
 }
 
+func isSuspiciousJWTKeyURL(urlBytes []byte, reqHost string) bool {
+	if urlHostMismatchesReqHost(urlBytes, reqHost) {
+		return true
+	}
+	if bytesContainsFold(urlBytes, "..") || bytesContainsFold(urlBytes, "%2e%2e") {
+		return true
+	}
+	if _, _, _, ok := scanOffensiveOASTBytes(urlBytes); ok {
+		return true
+	}
+	// Reject open-redirect / nested scheme URLs after the initial scheme+authority.
+	s := 0
+	if len(urlBytes) >= 7 && bytesContainsFold(urlBytes[:7], "http://") {
+		s = 7
+	} else if len(urlBytes) >= 8 && bytesContainsFold(urlBytes[:8], "https://") {
+		s = 8
+	} else if len(urlBytes) >= 2 && urlBytes[0] == '/' && urlBytes[1] == '/' {
+		s = 2
+	}
+	if s > 0 {
+		rest := urlBytes[s:]
+		if slash := bytes.IndexByte(rest, '/'); slash >= 0 {
+			tail := rest[slash:]
+			if bytesContainsFold(tail, "http://") || bytesContainsFold(tail, "https://") ||
+				bytesContainsFold(tail, "http%3a") || bytesContainsFold(tail, "https%3a") ||
+				bytes.Contains(tail, []byte("//")) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func isSuspiciousKID(kid []byte) bool {
 	if len(kid) == 0 {
 		return false
@@ -956,6 +989,14 @@ func isSuspiciousKID(kid []byte) bool {
 			if i+1 < len(kid) && kid[i+1] == '.' {
 				hasDotDot = true
 			}
+		case '%':
+			if i+5 < len(kid) && bytesHasPrefixFold(kid[i:], "%2e%2e") {
+				return true
+			}
+		case '{':
+			if i+1 < len(kid) && kid[i+1] == '{' {
+				return true
+			}
 		case '\\':
 			if i+1 < len(kid) {
 				nc := kid[i+1]
@@ -965,7 +1006,7 @@ func isSuspiciousKID(kid []byte) bool {
 			}
 			hasSlash = true
 		case '$':
-			if i+1 < len(kid) && kid[i+1] == '(' {
+			if i+1 < len(kid) && (kid[i+1] == '(' || kid[i+1] == '{') {
 				return true
 			}
 		case '-':
@@ -979,10 +1020,13 @@ func isSuspiciousKID(kid []byte) bool {
 			}
 		}
 	}
-	if hasDotDot && (bytesContainsFold(kid, "../") || bytesContainsFold(kid, "..\\")) {
+	if hasDotDot && (bytesContainsFold(kid, "../") || bytesContainsFold(kid, "..\\") || bytesEqualFoldStr(kid, "..")) {
 		return true
 	}
-	if hasSlash && len(kid) >= 5 && (bytesContainsFold(kid, "/dev/null") || bytesContainsFold(kid, "/proc/") || bytesContainsFold(kid, "/etc/")) {
+	if hasSlash && len(kid) >= 5 && (bytesContainsFold(kid, "/dev/null") || bytesContainsFold(kid, "/proc/") || bytesContainsFold(kid, "/etc/") || bytesContainsFold(kid, "/var/")) {
+		return true
+	}
+	if bytesContainsFold(kid, "c:\\") || bytesContainsFold(kid, "sleep(") || bytesContainsFold(kid, "pg_sleep") || bytesContainsFold(kid, "waitfor") {
 		return true
 	}
 	if hasDelim && len(kid) >= 6 && (hasBoundedSQLWordBytes(kid, "union") || hasBoundedSQLWordBytes(kid, "select")) {
@@ -991,79 +1035,426 @@ func isSuspiciousKID(kid []byte) bool {
 	return false
 }
 
-func scanJWTHeaderFields(hdr []byte, reqHost string) (string, bool) {
-	n := len(hdr)
-	var valBuf [256]byte
-	for i := 0; i+6 < n; i++ {
-		if hdr[i] != '"' || hdr[i+4] != '"' {
-			continue
+const (
+	jwtKeyNone uint8 = 0
+	jwtKeyAlg  uint8 = 1
+	jwtKeyJKU  uint8 = 2
+	jwtKeyX5U  uint8 = 3
+	jwtKeyKID  uint8 = 4
+	jwtKeyJWK  uint8 = 5
+	jwtKeyX5C  uint8 = 6
+)
+
+const (
+	jwtStateRoot uint8 = iota
+	jwtStateObjKeyOrEnd
+	jwtStateAfterKey
+	jwtStateValue
+	jwtStatePrimitive
+	jwtStateAfterValue
+	jwtStateInString
+)
+
+const (
+	jwtStrSkipVal uint8 = iota
+	jwtStrSkipKey
+	jwtStrKey
+	jwtStrTopVal
+	jwtStrX5CElem
+)
+
+func classifyJWTHeaderKey(key []byte) uint8 {
+	if len(key) != 3 {
+		return jwtKeyNone
+	}
+	k0, k1, k2 := toLowerASCII(key[0]), toLowerASCII(key[1]), toLowerASCII(key[2])
+	switch {
+	case k0 == 'a' && k1 == 'l' && k2 == 'g':
+		return jwtKeyAlg
+	case k0 == 'j' && k1 == 'k' && k2 == 'u':
+		return jwtKeyJKU
+	case k0 == 'x' && k1 == '5' && k2 == 'u':
+		return jwtKeyX5U
+	case k0 == 'k' && k1 == 'i' && k2 == 'd':
+		return jwtKeyKID
+	case k0 == 'j' && k1 == 'w' && k2 == 'k':
+		return jwtKeyJWK
+	case k0 == 'x' && k1 == '5' && k2 == 'c':
+		return jwtKeyX5C
+	default:
+		return jwtKeyNone
+	}
+}
+
+// jwtJSONScanner is a zero-allocation streaming RFC 8259 JSON lexer for JOSE headers.
+// Maintaining container nesting and string/escape state across sequential base64 chunks
+// eliminates both quote-parity inversion on JSON arrays/strings and chunk-boundary splits.
+type jwtJSONScanner struct {
+	arrayMask   uint64
+	strBuf      [256]byte
+	strLen      int
+	x5cTotalLen int
+	uAcc        uint16
+	depth       uint8
+	state       uint8
+	curKind     uint8
+	strRole     uint8
+	uRem        uint8
+	inEsc       bool
+	strOverflow bool
+	x5cArray    bool
+	x5cBadChar  bool
+	done        bool
+}
+
+func (sc *jwtJSONScanner) isCurrentArray() bool {
+	if sc.depth == 0 {
+		return false
+	}
+	return (sc.arrayMask & (uint64(1) << (sc.depth - 1))) != 0
+}
+
+func (sc *jwtJSONScanner) popContainer() {
+	if sc.depth == 0 {
+		sc.done = true
+		return
+	}
+	if sc.depth == 2 {
+		sc.x5cArray = false
+	}
+	sc.depth--
+	sc.curKind = jwtKeyNone
+	if sc.depth == 0 {
+		sc.done = true
+	} else {
+		sc.state = jwtStateAfterValue
+	}
+}
+
+func (sc *jwtJSONScanner) appendStrByte(c byte) {
+	if sc.strRole == jwtStrX5CElem {
+		sc.x5cTotalLen++
+		if !isB64URLChar(c) && c != '\r' && c != '\n' {
+			sc.x5cBadChar = true
 		}
-		k0, k1, k2 := toLowerASCII(hdr[i+1]), toLowerASCII(hdr[i+2]), toLowerASCII(hdr[i+3])
-		kind := uint8(0)
-		if k0 == 'a' && k1 == 'l' && k2 == 'g' {
-			kind = 1
-		} else if k0 == 'j' && k1 == 'k' && k2 == 'u' {
-			kind = 2
-		} else if k0 == 'x' && k1 == '5' && k2 == 'u' {
-			kind = 3
-		} else if k0 == 'k' && k1 == 'i' && k2 == 'd' {
-			kind = 4
-		} else {
-			i += 4
-			continue
+	}
+	if sc.strLen < len(sc.strBuf) {
+		sc.strBuf[sc.strLen] = c
+		sc.strLen++
+	} else {
+		sc.strOverflow = true
+	}
+}
+
+func isValidDERX5CCert(prefix []byte, totalLen int, badChar bool) bool {
+	if badChar || totalLen < 16 {
+		return false
+	}
+	p := 0
+	for p < len(prefix) && (prefix[p] == '\r' || prefix[p] == '\n') {
+		p++
+	}
+	// Every ASN.1 DER X.509 Certificate begins with SEQUENCE (0x30 0x81..0x84), which Base64-encodes to "MI...".
+	return p+1 < len(prefix) && prefix[p] == 'M' && prefix[p+1] == 'I'
+}
+
+func (sc *jwtJSONScanner) appendUnicodePoint(cp uint16) {
+	if cp < 0x80 {
+		sc.appendStrByte(byte(cp))
+	} else if cp < 0x800 {
+		sc.appendStrByte(byte(0xc0 | (cp >> 6)))
+		sc.appendStrByte(byte(0x80 | (cp & 0x3f)))
+	} else {
+		sc.appendStrByte(byte(0xe0 | (cp >> 12)))
+		sc.appendStrByte(byte(0x80 | ((cp >> 6) & 0x3f)))
+		sc.appendStrByte(byte(0x80 | (cp & 0x3f)))
+	}
+}
+
+func evalJWTTopStringField(kind uint8, val []byte, reqHost string) (string, bool) {
+	switch kind {
+	case jwtKeyAlg:
+		if len(val) == 4 && toLowerASCII(val[0]) == 'n' && toLowerASCII(val[1]) == 'o' &&
+			toLowerASCII(val[2]) == 'n' && toLowerASCII(val[3]) == 'e' {
+			return "jwt alg:none bypass probe", true
 		}
-		pos := i + 5
-		for pos < n && (hdr[pos] == ' ' || hdr[pos] == '\t' || hdr[pos] == '\r' || hdr[pos] == '\n') {
-			pos++
+	case jwtKeyJKU:
+		if isSuspiciousJWTKeyURL(val, reqHost) {
+			return "jwt external jku key injection", true
 		}
-		if pos >= n || hdr[pos] != ':' {
-			continue
+	case jwtKeyX5U:
+		if isSuspiciousJWTKeyURL(val, reqHost) {
+			return "jwt external x5u key injection", true
 		}
-		pos++
-		for pos < n && (hdr[pos] == ' ' || hdr[pos] == '\t' || hdr[pos] == '\r' || hdr[pos] == '\n') {
-			pos++
+	case jwtKeyKID:
+		if isSuspiciousKID(val) {
+			return "jwt kid traversal/injection probe", true
 		}
-		if pos >= n || hdr[pos] != '"' {
-			continue
-		}
-		pos++
-		start := pos
-		for pos < n {
-			if hdr[pos] == '\\' && pos+1 < n {
-				pos += 2
-				continue
-			}
-			if hdr[pos] == '"' {
-				break
-			}
-			pos++
-		}
-		if pos >= n {
-			return "", false
-		}
-		val := unescapeJSONStringStack(&valBuf, hdr[start:pos])
-		switch kind {
-		case 1:
-			if len(val) == 4 && toLowerASCII(val[0]) == 'n' && toLowerASCII(val[1]) == 'o' &&
-				toLowerASCII(val[2]) == 'n' && toLowerASCII(val[3]) == 'e' {
-				return "jwt alg:none bypass probe", true
-			}
-		case 2:
-			if urlHostMismatchesReqHost(val, reqHost) {
-				return "jwt external jku key injection", true
-			}
-		case 3:
-			if urlHostMismatchesReqHost(val, reqHost) {
-				return "jwt external x5u key injection", true
-			}
-		case 4:
-			if isSuspiciousKID(val) {
-				return "jwt kid traversal/injection probe", true
-			}
-		}
-		i = pos
 	}
 	return "", false
+}
+
+func (sc *jwtJSONScanner) feed(b []byte, reqHost string) (string, bool) {
+	n := len(b)
+	for i := 0; i < n && !sc.done; {
+		switch sc.state {
+		case jwtStateInString:
+			isSkip := sc.strRole == jwtStrSkipVal || sc.strRole == jwtStrSkipKey
+			if sc.uRem > 0 {
+				nib, ok := decodeHexNibble(b[i])
+				if !ok {
+					if !isSkip {
+						sc.appendStrByte('u')
+					}
+					sc.uRem = 0
+					continue
+				}
+				sc.uAcc = (sc.uAcc << 4) | uint16(nib)
+				sc.uRem--
+				if sc.uRem == 0 && !isSkip {
+					sc.appendUnicodePoint(sc.uAcc)
+				}
+				i++
+				continue
+			}
+			if sc.inEsc {
+				sc.inEsc = false
+				esc := b[i]
+				i++
+				if isSkip {
+					continue
+				}
+				switch esc {
+				case '"', '\\', '/':
+					sc.appendStrByte(esc)
+				case 'b':
+					sc.appendStrByte('\b')
+				case 'f':
+					sc.appendStrByte('\f')
+				case 'n':
+					sc.appendStrByte('\n')
+				case 'r':
+					sc.appendStrByte('\r')
+				case 't':
+					sc.appendStrByte('\t')
+				case 'u':
+					sc.uRem = 4
+					sc.uAcc = 0
+				default:
+					sc.appendStrByte(esc)
+				}
+				continue
+			}
+			if isSkip {
+				for i < n {
+					ch := b[i]
+					if ch == '\\' {
+						sc.inEsc = true
+						i++
+						break
+					}
+					if ch == '"' {
+						if sc.strRole == jwtStrSkipKey {
+							sc.state = jwtStateAfterKey
+						} else {
+							sc.state = jwtStateAfterValue
+						}
+						i++
+						break
+					}
+					i++
+				}
+				continue
+			}
+			c := b[i]
+			i++
+			if c == '\\' {
+				sc.inEsc = true
+				continue
+			}
+			if c == '"' {
+				if sc.strRole == jwtStrKey {
+					if sc.depth == 1 && !sc.strOverflow {
+						sc.curKind = classifyJWTHeaderKey(sc.strBuf[:sc.strLen])
+					} else {
+						sc.curKind = jwtKeyNone
+					}
+					sc.state = jwtStateAfterKey
+				} else if sc.strRole == jwtStrX5CElem {
+					if !isValidDERX5CCert(sc.strBuf[:sc.strLen], sc.x5cTotalLen, sc.x5cBadChar) {
+						return "jwt malformed/injected x5c header probe", true
+					}
+					sc.state = jwtStateAfterValue
+				} else {
+					if detail, bad := evalJWTTopStringField(sc.curKind, sc.strBuf[:sc.strLen], reqHost); bad {
+						return detail, true
+					}
+					sc.curKind = jwtKeyNone
+					sc.state = jwtStateAfterValue
+				}
+				continue
+			}
+			sc.appendStrByte(c)
+
+		case jwtStateRoot:
+			c := b[i]
+			i++
+			if c == ' ' || c == '\t' || c == '\r' || c == '\n' {
+				continue
+			}
+			if c == '{' {
+				sc.depth = 1
+				sc.arrayMask = 0
+				sc.state = jwtStateObjKeyOrEnd
+			} else {
+				sc.done = true
+			}
+
+		case jwtStateObjKeyOrEnd:
+			c := b[i]
+			i++
+			if c == ' ' || c == '\t' || c == '\r' || c == '\n' {
+				continue
+			}
+			if c == '}' {
+				sc.popContainer()
+			} else if c == '"' {
+				if sc.depth == 1 {
+					sc.strRole = jwtStrKey
+				} else {
+					sc.strRole = jwtStrSkipKey
+				}
+				sc.strLen = 0
+				sc.strOverflow = false
+				sc.inEsc = false
+				sc.uRem = 0
+				sc.state = jwtStateInString
+			} else {
+				sc.done = true
+			}
+
+		case jwtStateAfterKey:
+			c := b[i]
+			i++
+			if c == ' ' || c == '\t' || c == '\r' || c == '\n' {
+				continue
+			}
+			if c == ':' {
+				sc.state = jwtStateValue
+			} else {
+				sc.done = true
+			}
+
+		case jwtStateValue:
+			c := b[i]
+			i++
+			if c == ' ' || c == '\t' || c == '\r' || c == '\n' {
+				continue
+			}
+			switch c {
+			case '{':
+				if sc.depth == 1 && sc.curKind == jwtKeyJWK {
+					return "jwt embedded jwk self-signed key injection", true
+				}
+				if sc.depth == 2 && sc.x5cArray {
+					return "jwt malformed/injected x5c header probe", true
+				}
+				if sc.depth >= 64 {
+					sc.done = true
+					break
+				}
+				sc.arrayMask &^= uint64(1) << sc.depth
+				sc.depth++
+				sc.curKind = jwtKeyNone
+				sc.state = jwtStateObjKeyOrEnd
+			case '[':
+				if sc.depth == 2 && sc.x5cArray {
+					return "jwt malformed/injected x5c header probe", true
+				}
+				if sc.depth >= 64 {
+					sc.done = true
+					break
+				}
+				isTopX5C := sc.depth == 1 && sc.curKind == jwtKeyX5C
+				sc.arrayMask |= uint64(1) << sc.depth
+				sc.depth++
+				sc.x5cArray = isTopX5C
+				sc.curKind = jwtKeyNone
+				sc.state = jwtStateValue
+			case ']':
+				if sc.isCurrentArray() {
+					sc.popContainer()
+				} else {
+					sc.done = true
+				}
+			case '"':
+				if sc.depth == 2 && sc.x5cArray {
+					sc.strRole = jwtStrX5CElem
+					sc.x5cTotalLen = 0
+					sc.x5cBadChar = false
+				} else if sc.depth == 1 && sc.curKind != jwtKeyNone && sc.curKind != jwtKeyJWK && sc.curKind != jwtKeyX5C {
+					sc.strRole = jwtStrTopVal
+				} else {
+					sc.strRole = jwtStrSkipVal
+				}
+				sc.strLen = 0
+				sc.strOverflow = false
+				sc.inEsc = false
+				sc.uRem = 0
+				sc.state = jwtStateInString
+			default:
+				if sc.depth == 2 && sc.x5cArray {
+					return "jwt malformed/injected x5c header probe", true
+				}
+				if c == 't' || c == 'f' || c == 'n' || c == '-' || (c >= '0' && c <= '9') {
+					sc.curKind = jwtKeyNone
+					sc.state = jwtStatePrimitive
+				} else {
+					sc.done = true
+				}
+			}
+
+		case jwtStatePrimitive:
+			c := b[i]
+			if c == ' ' || c == '\t' || c == '\r' || c == '\n' {
+				i++
+				sc.state = jwtStateAfterValue
+				continue
+			}
+			if c == ',' || c == '}' || c == ']' {
+				sc.state = jwtStateAfterValue
+				continue
+			}
+			i++
+
+		case jwtStateAfterValue:
+			c := b[i]
+			i++
+			if c == ' ' || c == '\t' || c == '\r' || c == '\n' {
+				continue
+			}
+			if c == ',' {
+				sc.curKind = jwtKeyNone
+				if sc.isCurrentArray() {
+					sc.state = jwtStateValue
+				} else {
+					sc.state = jwtStateObjKeyOrEnd
+				}
+			} else if c == '}' && !sc.isCurrentArray() {
+				sc.popContainer()
+			} else if c == ']' && sc.isCurrentArray() {
+				sc.popContainer()
+			} else {
+				sc.done = true
+			}
+		}
+	}
+	return "", false
+}
+
+func scanJWTHeaderFields(hdr []byte, reqHost string) (string, bool) {
+	var sc jwtJSONScanner
+	return sc.feed(hdr, reqHost)
 }
 
 func nextJWTSep(s string, from, limit int) (pos, sepLen int) {
@@ -1170,59 +1561,60 @@ func InspectJWTString(s, reqHost string) (string, bool) {
 			continue
 		}
 
-		hdrStart := findJWTHdrStart(s, sep1, false)
-		hdrLen := sep1 - hdrStart
-		var hdrBuf [512]byte
-		decN, ok := 0, false
-		validJSON := false
-		if hdrLen >= 8 && hdrLen <= 16384 {
-			decN, ok = decodeBase64URLSlice(hdrBuf[:], s[hdrStart:sep1])
-			if ok && decN >= 6 {
-				ws := 0
-				for ws < decN && (hdrBuf[ws] == ' ' || hdrBuf[ws] == '\t' || hdrBuf[ws] == '\r' || hdrBuf[ws] == '\n') {
-					ws++
-				}
-				validJSON = ws < decN && hdrBuf[ws] == '{'
+		const jwtChunkB64 = 512
+		var hdrBuf [384]byte
+		tryDecodeFirstChunk := func(seg string) (string, int, bool) {
+			for len(seg) > 0 && seg[len(seg)-1] == '=' {
+				seg = seg[:len(seg)-1]
 			}
+			if len(seg) < 8 || len(seg) > 16384 || (len(seg)&3) == 1 {
+				return "", 0, false
+			}
+			c0 := len(seg)
+			if c0 > jwtChunkB64 {
+				c0 = jwtChunkB64
+			}
+			dN, dOK := decodeBase64URLSlice(hdrBuf[:], seg[:c0])
+			if !dOK || dN < 6 {
+				return "", 0, false
+			}
+			ws := 0
+			for ws < dN && (hdrBuf[ws] == ' ' || hdrBuf[ws] == '\t' || hdrBuf[ws] == '\r' || hdrBuf[ws] == '\n') {
+				ws++
+			}
+			if ws >= dN || hdrBuf[ws] != '{' {
+				return "", 0, false
+			}
+			return seg, dN, true
 		}
+
+		hdrStart := findJWTHdrStart(s, sep1, false)
+		hdrSeg, decN, validJSON := tryDecodeFirstChunk(s[hdrStart:sep1])
 		if !validJSON {
-			altStart := findJWTHdrStart(s, sep1, true)
-			if altStart != hdrStart {
-				hdrStart = altStart
-				hdrLen = sep1 - hdrStart
-				if hdrLen >= 8 && hdrLen <= 16384 {
-					decN, ok = decodeBase64URLSlice(hdrBuf[:], s[hdrStart:sep1])
-					if ok && decN >= 6 {
-						ws := 0
-						for ws < decN && (hdrBuf[ws] == ' ' || hdrBuf[ws] == '\t' || hdrBuf[ws] == '\r' || hdrBuf[ws] == '\n') {
-							ws++
-						}
-						validJSON = ws < decN && hdrBuf[ws] == '{'
-					}
-				}
+			if altStart := findJWTHdrStart(s, sep1, true); altStart != hdrStart {
+				hdrSeg, decN, validJSON = tryDecodeFirstChunk(s[altStart:sep1])
 			}
 		}
 		if !validJSON {
 			continue
 		}
-		hdrSeg := s[hdrStart:sep1]
-		if detail, bad := scanJWTHeaderFields(hdrBuf[:decN], reqHost); bad {
+		var sc jwtJSONScanner
+		if detail, bad := sc.feed(hdrBuf[:decN], reqHost); bad {
 			return detail, true
 		}
-		// If attacker padded JWT header beyond 512 decoded bytes (>680 base64 chars),
-		// scan overlapping 4-char-aligned windows on the same [512]byte stack buffer!
-		if hdrLen > 680 {
-			for winOff := 512; winOff < hdrLen; winOff += 512 {
-				aligned := winOff &^ 3
-				if aligned+8 > hdrLen {
-					break
-				}
-				wN, wOK := decodeBase64URLSlice(hdrBuf[:], hdrSeg[aligned:])
-				if wOK && wN >= 6 {
-					if detail, bad := scanJWTHeaderFields(hdrBuf[:wN], reqHost); bad {
-						return detail, true
-					}
-				}
+		// Stream remaining 4-char-aligned Base64 chunks sequentially so quote parity,
+		// escapes, and container nesting remain continuous across >384B padded JOSE headers.
+		for off := jwtChunkB64; off < len(hdrSeg) && !sc.done; off += jwtChunkB64 {
+			cEnd := off + jwtChunkB64
+			if cEnd > len(hdrSeg) {
+				cEnd = len(hdrSeg)
+			}
+			wN, wOK := decodeBase64URLSlice(hdrBuf[:], hdrSeg[off:cEnd])
+			if !wOK || wN == 0 {
+				break
+			}
+			if detail, bad := sc.feed(hdrBuf[:wN], reqHost); bad {
+				return detail, true
 			}
 		}
 		searchPos = k + sep2Len
@@ -1249,6 +1641,7 @@ var cloudIMDSLiterals = [...]string{
 	"169.254.169.254",
 	"169.254.170.2",
 	"100.100.100.200",
+	"192.0.0.192",
 	"fd00:ec2::254",
 	"fd00%3aec2%3a%3a254",
 	"metadata.google.internal",
@@ -1324,12 +1717,40 @@ func hostStartAroundEndBytes(b []byte, endPos int) int {
 	return start
 }
 
+func isPrivateOrIMDSOctets(a, b, c, d int) bool {
+	return a == 127 || a == 10 || (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168) ||
+		(a == 169 && b == 254) || (a == 100 && b == 100 && c == 100 && d == 200) ||
+		(a == 192 && b == 0 && c == 0 && d == 192) || (a == 0 && b == 0 && c == 0 && d == 0)
+}
+
 func hasPrivateOrIMDSPrefixBytes(hostPrefix []byte) bool {
 	n := len(hostPrefix)
 	for i := 0; i < n; i++ {
 		if i > 0 && hostPrefix[i-1] != '.' && hostPrefix[i-1] != '-' {
 			continue
 		}
+		// 1. Hexadecimal 8-nibble IPv4 label supported by nip.io / sslip.io (e.g. a9fea9fe.nip.io, 0xa9fea9fe.sslip.io).
+		hStart := i
+		if hStart+2 < n && hostPrefix[hStart] == '0' && (hostPrefix[hStart+1] == 'x' || hostPrefix[hStart+1] == 'X') {
+			hStart += 2
+		}
+		if hStart+8 <= n && (hStart+8 == n || hostPrefix[hStart+8] == '.' || hostPrefix[hStart+8] == '-') {
+			var hb [4]int
+			hexOK := true
+			for o := 0; o < 4; o++ {
+				hi, ok0 := decodeHexNibble(hostPrefix[hStart+o*2])
+				lo, ok1 := decodeHexNibble(hostPrefix[hStart+o*2+1])
+				if !ok0 || !ok1 {
+					hexOK = false
+					break
+				}
+				hb[o] = int((hi << 4) | lo)
+			}
+			if hexOK && isPrivateOrIMDSOctets(hb[0], hb[1], hb[2], hb[3]) {
+				return true
+			}
+		}
+		// 2. Dotted or dashed 4-octet decimal IPv4 label (e.g. 169.254.169.254.nip.io, 169-254-169-254.sslip.io).
 		var octets [4]int
 		pos := i
 		ok4 := true
@@ -1359,9 +1780,7 @@ func hasPrivateOrIMDSPrefixBytes(hostPrefix []byte) bool {
 			}
 		}
 		if ok4 && (pos == n || hostPrefix[pos] == '.' || hostPrefix[pos] == '-') {
-			a, ob := octets[0], octets[1]
-			if a == 127 || a == 10 || (a == 172 && ob >= 16 && ob <= 31) || (a == 192 && ob == 168) ||
-				(a == 169 && ob == 254) || (a == 100 && ob == 100 && octets[2] == 100 && octets[3] == 200) {
+			if isPrivateOrIMDSOctets(octets[0], octets[1], octets[2], octets[3]) {
 				return true
 			}
 		}
@@ -1524,6 +1943,9 @@ func canonicalIMDSFromIPv4(ip4 [4]byte) string {
 	if ip4[0] == 100 && ip4[1] == 100 && ip4[2] == 100 && ip4[3] == 200 {
 		return "100.100.100.200"
 	}
+	if ip4[0] == 192 && ip4[1] == 0 && ip4[2] == 0 && ip4[3] == 192 {
+		return "192.0.0.192"
+	}
 	if ip4[0] == 169 && ip4[1] == 254 && ip4[2] == 170 && ip4[3] == 2 {
 		return "169.254.170.2"
 	}
@@ -1532,6 +1954,13 @@ func canonicalIMDSFromIPv4(ip4 [4]byte) string {
 
 // unescapeWindowInPlace performs up to 2 passes of %XX + \uXXXX + \/ unescaping inside stack window dst.
 func unescapeWindowInPlace(dst *[2048]byte, src string) int {
+	return unescapeWindowInPlaceMode(dst, src, false)
+}
+
+// unescapeWindowInPlaceMode performs up to 2 passes of %XX + \uXXXX + \/ unescaping inside stack window dst.
+// When plusAsSpace is true (URL query strings and application/x-www-form-urlencoded values), literal '+' on
+// the wire is converted to ' ' before %XX decoding so %2B remains a literal '+'.
+func unescapeWindowInPlaceMode(dst *[2048]byte, src string, plusAsSpace bool) int {
 	n := len(src)
 	if n > len(dst) {
 		n = len(dst)
@@ -1539,6 +1968,11 @@ func unescapeWindowInPlace(dst *[2048]byte, src string) int {
 	out := 0
 	for i := 0; i < n && out < len(dst); i++ {
 		c := src[i]
+		if plusAsSpace && c == '+' {
+			dst[out] = ' '
+			out++
+			continue
+		}
 		if c == '%' && i+2 < n {
 			if h0, ok0 := decodeHexNibble(src[i+1]); ok0 {
 				if h1, ok1 := decodeHexNibble(src[i+2]); ok1 {
@@ -1709,6 +2143,12 @@ func scanOffensiveOASTBytes(b []byte) (startIdx, endIdx int, canonical string, f
 					return dot - 3, dot + 12, "100.100.100.200", true
 				}
 			}
+		case '0':
+			if dot >= 3 && string(b[dot-3:dot]) == "192" && len(rem) >= 8 && string(rem[:8]) == ".0.0.192" {
+				if checkIMDSBoundaryBytes(b, dot-3, dot+8) {
+					return dot - 3, dot + 8, "192.0.0.192", true
+				}
+			}
 		case 'n', 's', 'x':
 			for _, rbs := range rebindSuffixes {
 				if dot > 0 && bytesHasPrefixFold(rem, rbs) {
@@ -1824,6 +2264,22 @@ func scanOffensiveOASTBytes(b []byte) (startIdx, endIdx int, canonical string, f
 						return idx, end, "fd00:ec2::254", true
 					}
 				}
+			}
+		}
+	}
+
+	// 4. AWS IMDSv2 token-mint header embedded inside SSRF payload/headers (x-aws-ec2-metadata-token[-ttl-seconds]).
+	if len(b) >= 24 {
+		for pos := 0; pos+16 <= len(b); {
+			rel := bytes.IndexByte(b[pos:], '2')
+			if rel < 0 {
+				break
+			}
+			idx := pos + rel
+			pos = idx + 1
+			if idx >= 8 && idx+16 <= len(b) && b[idx+1] == '-' &&
+				bytesEqualFoldStr(b[idx-8:idx+16], "x-aws-ec2-metadata-token") {
+				return 0, 0, "169.254.169.254", true
 			}
 		}
 	}
@@ -2018,19 +2474,28 @@ func hasGQLIntrospectionBytes(b []byte) bool {
 }
 
 type gqlScanState struct {
-	braceDepth int
-	parenDepth int
-	inComment  bool
-	inStr      bool
-	inBlockStr bool
+	braceDepth    int
+	maxBraceDepth int
+	parenDepth    int
+	inComment     bool
+	inStr         bool
+	inBlockStr    bool
 }
 
-// countGraphQLAliasesStream counts GraphQL SelectionSet field aliases (`alias : field`)
-// across decoded GraphQL query chunks while preserving `(braceDepth, parenDepth, inComment, inStr, inBlockStr)`
-// state across chunk boundaries with 0 heap allocations (A2-P1-1 / A3-P1-3).
-func countGraphQLAliasesStream(b []byte, st gqlScanState) (int, gqlScanState) {
+type gqlMetrics struct {
+	aliases         int
+	maxDepth        int
+	directives      int
+	fragmentSpreads int
+}
+
+// scanGraphQLStream counts GraphQL SelectionSet field aliases (`alias : field`), maximum brace
+// nesting depth, directive tokens (`@dir`), and fragment spreads (`...Frag`, excluding `... on Type`)
+// across decoded GraphQL query chunks while preserving `(braceDepth, maxBraceDepth, parenDepth, inComment, inStr, inBlockStr)`
+// state across chunk boundaries with 0 heap allocations.
+func scanGraphQLStream(b []byte, st gqlScanState) (gqlMetrics, gqlScanState) {
 	n := len(b)
-	aliases := 0
+	var m gqlMetrics
 	i := 0
 	for i < n {
 		if st.inComment {
@@ -2038,7 +2503,8 @@ func countGraphQLAliasesStream(b []byte, st gqlScanState) (int, gqlScanState) {
 				i++
 			}
 			if i >= n {
-				return aliases, st
+				m.maxDepth = st.maxBraceDepth
+				return m, st
 			}
 			st.inComment = false
 			i++
@@ -2112,6 +2578,9 @@ func countGraphQLAliasesStream(b []byte, st gqlScanState) (int, gqlScanState) {
 		}
 		if c == '{' {
 			st.braceDepth++
+			if st.braceDepth > st.maxBraceDepth {
+				st.maxBraceDepth = st.braceDepth
+			}
 			i++
 			continue
 		}
@@ -2120,6 +2589,31 @@ func countGraphQLAliasesStream(b []byte, st gqlScanState) (int, gqlScanState) {
 				st.braceDepth--
 			}
 			i++
+			continue
+		}
+		if c == '@' && i+1 < n && isGQLIdentStart(b[i+1]) {
+			j := i + 2
+			for j < n && isGQLIdentCont(b[j]) {
+				j++
+			}
+			m.directives++
+			i = j
+			continue
+		}
+		if c == '.' && i+2 < n && b[i+1] == '.' && b[i+2] == '.' {
+			k := skipGQLIgnored(b, i+3)
+			if k < n && isGQLIdentStart(b[k]) {
+				end := k + 1
+				for end < n && isGQLIdentCont(b[end]) {
+					end++
+				}
+				if !bytesEqualFoldStr(b[k:end], "on") {
+					m.fragmentSpreads++
+				}
+				i = end
+				continue
+			}
+			i += 3
 			continue
 		}
 		// Inside a SelectionSet (braceDepth > 0) and outside field/directive Arguments (parenDepth == 0),
@@ -2134,10 +2628,7 @@ func countGraphQLAliasesStream(b []byte, st gqlScanState) (int, gqlScanState) {
 			if k < n && b[k] == ':' && !isReservedGQLKeyword(ident) {
 				afterColon := skipGQLIgnored(b, k+1)
 				if afterColon < n && isGQLIdentStart(b[afterColon]) {
-					aliases++
-					if aliases >= 12 {
-						return aliases, st
-					}
+					m.aliases++
 					i = afterColon
 					continue
 				}
@@ -2147,12 +2638,18 @@ func countGraphQLAliasesStream(b []byte, st gqlScanState) (int, gqlScanState) {
 		}
 		i++
 	}
-	return aliases, st
+	m.maxDepth = st.maxBraceDepth
+	return m, st
+}
+
+func countGraphQLAliasesStream(b []byte, st gqlScanState) (int, gqlScanState) {
+	m, nextSt := scanGraphQLStream(b, st)
+	return m.aliases, nextSt
 }
 
 func countGraphQLAliasesRawBytes(b []byte) int {
-	a, _ := countGraphQLAliasesStream(b, gqlScanState{})
-	return a
+	m, _ := scanGraphQLStream(b, gqlScanState{})
+	return m.aliases
 }
 
 func skipJSONWS(s string, pos, n int) int {
@@ -2275,9 +2772,31 @@ func unescapeJSONChunk(dst *[2048]byte, raw string) int {
 	return out
 }
 
+func isGQLChunkWS(c byte, plusAsSpace bool) bool {
+	return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == ',' || (plusAsSpace && c == '+')
+}
+
+func isPctEncodedGQLPunct(hi, lo byte, allowAt bool) bool {
+	// %3a/%3A = ':', %2e/%2E = '.', %40 = '@'
+	if hi == '3' && (lo == 'a' || lo == 'A') {
+		return true
+	}
+	if hi == '2' && (lo == 'e' || lo == 'E') {
+		return true
+	}
+	if allowAt && hi == '4' && lo == '0' {
+		return true
+	}
+	return false
+}
+
 // findSafeGQLChunkEnd chooses a non-overlapping chunk boundary in raw[off:maxEnd] that
 // never splits an escape sequence (\uXXXX / %XX) or an `ident1 : ident2` alias token.
 func findSafeGQLChunkEnd(raw string, off, maxEnd int) int {
+	return findSafeGQLChunkEndMode(raw, off, maxEnd, false)
+}
+
+func findSafeGQLChunkEndMode(raw string, off, maxEnd int, plusAsSpace bool) int {
 	if maxEnd >= len(raw) {
 		return len(raw)
 	}
@@ -2307,20 +2826,26 @@ func findSafeGQLChunkEnd(raw string, off, maxEnd int) int {
 		if (c == '{' || c == '}' || c == '(' || c == ')') && !(cut >= 2 && raw[cut-2] == '\\') {
 			return cut
 		}
-		if c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == ',' {
-			// Ensure this whitespace does not sit inside `ident : ident`!
+		if isGQLChunkWS(c, plusAsSpace) {
+			// Ensure this whitespace does not sit inside `ident : ident`, `... ident`, or `@ident` (raw or %XX)!
 			bPos := cut - 1
-			for bPos > off && (raw[bPos-1] == ' ' || raw[bPos-1] == '\t' || raw[bPos-1] == '\n' || raw[bPos-1] == '\r' || raw[bPos-1] == ',') {
+			for bPos > off && isGQLChunkWS(raw[bPos-1], plusAsSpace) {
 				bPos--
 			}
-			if bPos > off && raw[bPos-1] == ':' {
+			if bPos > off && (raw[bPos-1] == ':' || raw[bPos-1] == '.' || raw[bPos-1] == '@') {
+				continue
+			}
+			if bPos >= off+3 && raw[bPos-3] == '%' && isPctEncodedGQLPunct(raw[bPos-2], raw[bPos-1], true) {
 				continue
 			}
 			fPos := cut
-			for fPos < len(raw) && (raw[fPos] == ' ' || raw[fPos] == '\t' || raw[fPos] == '\n' || raw[fPos] == '\r' || raw[fPos] == ',') {
+			for fPos < len(raw) && isGQLChunkWS(raw[fPos], plusAsSpace) {
 				fPos++
 			}
-			if fPos < len(raw) && raw[fPos] == ':' {
+			if fPos < len(raw) && (raw[fPos] == ':' || raw[fPos] == '.') {
+				continue
+			}
+			if fPos+2 < len(raw) && raw[fPos] == '%' && isPctEncodedGQLPunct(raw[fPos+1], raw[fPos+2], false) {
 				continue
 			}
 			return cut
@@ -2333,19 +2858,23 @@ func findSafeGQLChunkEnd(raw string, off, maxEnd int) int {
 	return end
 }
 
-func inspectGQLQueryString(raw string) (introspect bool, aliases int) {
+func inspectGQLQueryMetrics(raw string) (introspect bool, gm gqlMetrics) {
+	return inspectGQLQueryMetricsMode(raw, false)
+}
+
+func inspectGQLQueryMetricsMode(raw string, plusAsSpace bool) (introspect bool, gm gqlMetrics) {
 	if raw == "" {
-		return false, 0
+		return false, gqlMetrics{}
 	}
-	if strings.IndexByte(raw, '\\') < 0 && strings.IndexByte(raw, '%') < 0 {
+	if strings.IndexByte(raw, '\\') < 0 && strings.IndexByte(raw, '%') < 0 && (!plusAsSpace || strings.IndexByte(raw, '+') < 0) {
 		b := unsafe.Slice(unsafe.StringData(raw), len(raw))
-		return hasGQLIntrospectionBytes(b), countGraphQLAliasesRawBytes(b)
+		m, _ := scanGraphQLStream(b, gqlScanState{})
+		return hasGQLIntrospectionBytes(b), m
 	}
 	var win [2048]byte
 	var introBuf [2080]byte
 	var prevTail [32]byte
 	prevTailN := 0
-	totalAliases := 0
 	sawIntrospect := false
 	var st gqlScanState
 	hasPct := strings.IndexByte(raw, '%') >= 0
@@ -2355,13 +2884,13 @@ func inspectGQLQueryString(raw string) (introspect bool, aliases int) {
 		if maxEnd > len(raw) {
 			maxEnd = len(raw)
 		}
-		end := findSafeGQLChunkEnd(raw, off, maxEnd)
+		end := findSafeGQLChunkEndMode(raw, off, maxEnd, plusAsSpace)
 		if end <= off {
 			end = maxEnd
 		}
 		var wN int
-		if hasPct && strings.IndexByte(raw[off:end], '%') >= 0 {
-			wN = unescapeWindowInPlace(&win, raw[off:end])
+		if plusAsSpace || (hasPct && strings.IndexByte(raw[off:end], '%') >= 0) {
+			wN = unescapeWindowInPlaceMode(&win, raw[off:end], plusAsSpace)
 		} else {
 			wN = unescapeJSONChunk(&win, raw[off:end])
 		}
@@ -2379,35 +2908,54 @@ func inspectGQLQueryString(raw string) (introspect bool, aliases int) {
 				prevTailN = wN
 			}
 		}
-		if totalAliases < 12 && wN > 0 {
-			var a int
-			a, st = countGraphQLAliasesStream(win[:wN], st)
-			totalAliases += a
+		if wN > 0 {
+			var cm gqlMetrics
+			cm, st = scanGraphQLStream(win[:wN], st)
+			gm.aliases += cm.aliases
+			gm.directives += cm.directives
+			gm.fragmentSpreads += cm.fragmentSpreads
+			if st.maxBraceDepth > gm.maxDepth {
+				gm.maxDepth = st.maxBraceDepth
+			}
 		}
-		if totalAliases >= 12 && sawIntrospect {
+		if sawIntrospect && gm.aliases >= 12 && (gm.maxDepth >= 10 || gm.directives >= 15 || gm.fragmentSpreads >= 12) {
 			break
 		}
 		off = end
 	}
-	return sawIntrospect, totalAliases
+	return sawIntrospect, gm
 }
 
-func scanJSONObjectQueryFields(s string, objPos, n int) (nextPos int, introspect bool, aliases int) {
+func inspectGQLQueryString(raw string) (introspect bool, aliases int) {
+	intr, gm := inspectGQLQueryMetrics(raw)
+	return intr, gm.aliases
+}
+
+func mergeGQLMetrics(dst *gqlMetrics, src gqlMetrics) {
+	dst.aliases += src.aliases
+	dst.directives += src.directives
+	dst.fragmentSpreads += src.fragmentSpreads
+	if src.maxDepth > dst.maxDepth {
+		dst.maxDepth = src.maxDepth
+	}
+}
+
+func scanJSONObjectQueryFields(s string, objPos, n int) (nextPos int, introspect bool, gm gqlMetrics) {
 	pos := skipJSONWS(s, objPos+1, n)
 	for pos < n {
 		if s[pos] == '}' {
-			return pos + 1, introspect, aliases
+			return pos + 1, introspect, gm
 		}
 		if s[pos] == ',' {
 			pos = skipJSONWS(s, pos+1, n)
 			continue
 		}
 		if s[pos] != '"' {
-			return n, introspect, aliases
+			return n, introspect, gm
 		}
 		keyEnd := skipJSONStringEnd(s, pos, n)
 		if keyEnd >= n {
-			return n, introspect, aliases
+			return n, introspect, gm
 		}
 		keyRaw := s[pos+1 : keyEnd]
 		isQueryKey := asciiEqualFold(keyRaw, "query")
@@ -2418,20 +2966,20 @@ func scanJSONObjectQueryFields(s string, objPos, n int) (nextPos int, introspect
 		}
 		pos = skipJSONWS(s, keyEnd+1, n)
 		if pos >= n || s[pos] != ':' {
-			return n, introspect, aliases
+			return n, introspect, gm
 		}
 		pos = skipJSONWS(s, pos+1, n)
 		if pos >= n {
-			return n, introspect, aliases
+			return n, introspect, gm
 		}
 		if isQueryKey && s[pos] == '"' {
 			valEnd := skipJSONStringEnd(s, pos, n)
 			valStr := s[pos+1 : valEnd]
-			intr, al := inspectGQLQueryString(valStr)
+			intr, qm := inspectGQLQueryMetrics(valStr)
 			if intr {
 				introspect = true
 			}
-			aliases += al
+			mergeGQLMetrics(&gm, qm)
 			if valEnd < n {
 				pos = valEnd + 1
 			} else {
@@ -2442,10 +2990,10 @@ func scanJSONObjectQueryFields(s string, objPos, n int) (nextPos int, introspect
 		}
 		pos = skipJSONWS(s, pos, n)
 	}
-	return n, introspect, aliases
+	return n, introspect, gm
 }
 
-func analyzeGraphQLBody(s string) (introspect bool, aliases int, batchOps int) {
+func analyzeGraphQLBodyMetrics(s string) (introspect bool, gm gqlMetrics, batchOps int) {
 	n := len(s)
 	if n > 65536 {
 		n = 65536
@@ -2453,7 +3001,7 @@ func analyzeGraphQLBody(s string) (introspect bool, aliases int, batchOps int) {
 	}
 	pos := skipJSONWS(s, 0, n)
 	if pos >= n {
-		return false, 0, 0
+		return false, gqlMetrics{}, 0
 	}
 	// 1. JSON Array Batching: [{"query":"..."}, {"query":"..."}, ...]
 	if s[pos] == '[' {
@@ -2465,40 +3013,98 @@ func analyzeGraphQLBody(s string) (introspect bool, aliases int, batchOps int) {
 			}
 			if s[p] == '{' {
 				batchOps++
-				nextP, intr, al := scanJSONObjectQueryFields(s, p, n)
+				nextP, intr, qm := scanJSONObjectQueryFields(s, p, n)
 				if intr {
 					introspect = true
 				}
-				aliases += al
+				mergeGQLMetrics(&gm, qm)
 				p = skipJSONWS(s, nextP, n)
 			} else {
 				p = skipJSONWS(s, skipJSONValue(s, p, n), n)
 			}
 		}
-		return introspect, aliases, batchOps
+		return introspect, gm, batchOps
 	}
 	// 2. JSON Object: {"query":"...", "variables":{...}} — ONLY inspect "query" key (0% variables FPR!)
 	if s[pos] == '{' {
 		afterBrace := skipJSONWS(s, pos+1, n)
 		if afterBrace < n && s[afterBrace] == '"' {
-			_, intr, al := scanJSONObjectQueryFields(s, pos, n)
-			return intr, al, 1
+			_, intr, qm := scanJSONObjectQueryFields(s, pos, n)
+			return intr, qm, 1
 		}
 	}
 	// 3. Raw GraphQL query (e.g. Content-Type: application/graphql)
-	intr, al := inspectGQLQueryString(s)
-	return intr, al, 1
+	intr, qm := inspectGQLQueryMetrics(s)
+	return intr, qm, 1
 }
 
-func analyzeGraphQLRawQuery(rawQuery string) (introspect bool, aliases int) {
-	if rawQuery == "" {
-		return false, 0
+func analyzeGraphQLBody(s string) (introspect bool, aliases int, batchOps int) {
+	intr, gm, ops := analyzeGraphQLBodyMetrics(s)
+	return intr, gm.aliases, ops
+}
+
+// isFormQueryKey matches the GraphQL form/query parameter key "query" case-insensitively,
+// including percent-encoded parameter names such as "?%71uery=..." or "?%2571uery=...", with 0 heap allocations.
+func isFormQueryKey(rawKey string) bool {
+	if asciiEqualFold(rawKey, "query") {
+		return true
 	}
-	if len(rawQuery) > 65536 {
-		rawQuery = rawQuery[:65536]
+	if len(rawKey) < 5 || len(rawKey) > 24 || strings.IndexByte(rawKey, '%') < 0 {
+		return false
 	}
-	// Extract query=... parameter if present; otherwise scan rawQuery directly.
-	q := rawQuery
+	var kBuf [24]byte
+	out := 0
+	for i := 0; i < len(rawKey) && out < len(kBuf); i++ {
+		c := rawKey[i]
+		if c == '+' {
+			kBuf[out] = ' '
+			out++
+			continue
+		}
+		if c == '%' && i+2 < len(rawKey) {
+			if h0, ok0 := decodeHexNibble(rawKey[i+1]); ok0 {
+				if h1, ok1 := decodeHexNibble(rawKey[i+2]); ok1 {
+					kBuf[out] = (h0 << 4) | h1
+					out++
+					i += 2
+					continue
+				}
+			}
+		}
+		kBuf[out] = c
+		out++
+	}
+	if bytes.IndexByte(kBuf[:out], '%') >= 0 {
+		w := 0
+		for r := 0; r < out; r++ {
+			if kBuf[r] == '%' && r+2 < out {
+				if h0, ok0 := decodeHexNibble(kBuf[r+1]); ok0 {
+					if h1, ok1 := decodeHexNibble(kBuf[r+2]); ok1 {
+						kBuf[w] = (h0 << 4) | h1
+						w++
+						r += 2
+						continue
+					}
+				}
+			}
+			kBuf[w] = kBuf[r]
+			w++
+		}
+		out = w
+	}
+	return out == 5 && bytesEqualFoldStr(kBuf[:5], "query")
+}
+
+func scanFormEncodedGQLParams(form string, fallbackWhole bool) (introspect bool, gm gqlMetrics) {
+	if form == "" {
+		return false, gqlMetrics{}
+	}
+	if len(form) > 65536 {
+		form = form[:65536]
+	}
+	sawQueryParam := false
+	hasEq := false
+	q := form
 	for len(q) > 0 {
 		amp := strings.IndexByte(q, '&')
 		var kv string
@@ -2509,11 +3115,53 @@ func analyzeGraphQLRawQuery(rawQuery string) (introspect bool, aliases int) {
 			kv = q
 			q = ""
 		}
-		if eq := strings.IndexByte(kv, '='); eq > 0 && asciiEqualFold(kv[:eq], "query") {
-			return inspectGQLQueryString(kv[eq+1:])
+		eq := strings.IndexByte(kv, '=')
+		if eq < 0 {
+			continue
+		}
+		hasEq = true
+		if eq > 0 && isFormQueryKey(kv[:eq]) {
+			sawQueryParam = true
+			intr, qm := inspectGQLQueryMetricsMode(kv[eq+1:], true)
+			if intr {
+				introspect = true
+			}
+			mergeGQLMetrics(&gm, qm)
 		}
 	}
-	return inspectGQLQueryString(rawQuery)
+	if sawQueryParam {
+		return introspect, gm
+	}
+	if fallbackWhole || !hasEq {
+		return inspectGQLQueryMetricsMode(form, true)
+	}
+	return false, gqlMetrics{}
+}
+
+func analyzeGraphQLRawQueryMetrics(rawQuery string) (introspect bool, gm gqlMetrics) {
+	return scanFormEncodedGQLParams(rawQuery, true)
+}
+
+func analyzeGraphQLFormBodyMetrics(body string) (introspect bool, gm gqlMetrics, batchOps int) {
+	if body == "" {
+		return false, gqlMetrics{}, 0
+	}
+	n := len(body)
+	if n > 65536 {
+		n = 65536
+		body = body[:65536]
+	}
+	pos := skipJSONWS(body, 0, n)
+	if pos < n && (body[pos] == '{' || body[pos] == '[') {
+		return analyzeGraphQLBodyMetrics(body)
+	}
+	intr, gm := scanFormEncodedGQLParams(body, false)
+	return intr, gm, 1
+}
+
+func analyzeGraphQLRawQuery(rawQuery string) (introspect bool, aliases int) {
+	intr, gm := analyzeGraphQLRawQueryMetrics(rawQuery)
+	return intr, gm.aliases
 }
 
 // countGraphQLAliases preserves package helper compatibility for unit/fuzz callers.
@@ -2538,17 +3186,327 @@ func hasGQLPathSegment(cpath string) bool {
 	return false
 }
 
-func isGraphQLCandidateWithCT(hasGQLCT bool, cpath, rawQuery, body string) bool {
+// looksLikeGQLDocumentPrefix reports whether decoded prefix b starts with a valid GraphQL
+// shorthand selection ('{') or operation/fragment definition ('query', 'mutation', 'subscription', 'fragment')
+// while rejecting ordinary natural-language search strings (0 heap allocations).
+func looksLikeGQLDocumentPrefix(b []byte) bool {
+	pos := skipGQLIgnored(b, 0)
+	if pos >= len(b) {
+		return false
+	}
+	if b[pos] == '{' {
+		return true
+	}
+	rem := b[pos:]
+	var kwLen int
+	isFragment := false
+	switch {
+	case bytesHasPrefixFold(rem, "query"):
+		kwLen = 5
+	case bytesHasPrefixFold(rem, "mutation"):
+		kwLen = 8
+	case bytesHasPrefixFold(rem, "subscription"):
+		kwLen = 12
+	case bytesHasPrefixFold(rem, "fragment"):
+		kwLen = 8
+		isFragment = true
+	default:
+		return false
+	}
+	if kwLen >= len(rem) || isGQLIdentCont(rem[kwLen]) {
+		return false
+	}
+	next := skipGQLIgnored(b, pos+kwLen)
+	if next >= len(b) {
+		return false
+	}
+	if !isFragment && (b[next] == '{' || b[next] == '(' || b[next] == '@') {
+		return true
+	}
+	if !isGQLIdentStart(b[next]) {
+		return false
+	}
+	endName := next + 1
+	for endName < len(b) && isGQLIdentCont(b[endName]) {
+		endName++
+	}
+	afterName := skipGQLIgnored(b, endName)
+	if afterName >= len(b) {
+		return false
+	}
+	if isFragment {
+		return bytesHasPrefixFold(b[afterName:], "on") && (afterName+2 >= len(b) || !isGQLIdentCont(b[afterName+2]))
+	}
+	return b[afterName] == '{' || b[afterName] == '(' || b[afterName] == '@'
+}
+
+func unescapeJSONPrefix(dst *[192]byte, raw string) int {
+	n := len(raw)
+	out := 0
+	for i := 0; i < n && out < len(dst); i++ {
+		c := raw[i]
+		if c != '\\' || i+1 >= n {
+			dst[out] = c
+			out++
+			continue
+		}
+		i++
+		esc := raw[i]
+		switch esc {
+		case '"', '\\', '/':
+			dst[out] = esc
+			out++
+		case 'n':
+			dst[out] = '\n'
+			out++
+		case 'r':
+			dst[out] = '\r'
+			out++
+		case 't':
+			dst[out] = '\t'
+			out++
+		case 'u':
+			if i+4 < n {
+				h0, ok0 := decodeHexNibble(raw[i+1])
+				h1, ok1 := decodeHexNibble(raw[i+2])
+				h2, ok2 := decodeHexNibble(raw[i+3])
+				h3, ok3 := decodeHexNibble(raw[i+4])
+				if ok0 && ok1 && ok2 && ok3 {
+					cp := (uint16(h0) << 12) | (uint16(h1) << 8) | (uint16(h2) << 4) | uint16(h3)
+					i += 4
+					if cp < 0x80 {
+						dst[out] = byte(cp)
+						out++
+						continue
+					}
+				}
+			}
+			dst[out] = 'u'
+			out++
+		default:
+			dst[out] = esc
+			out++
+		}
+	}
+	return out
+}
+
+func hasJSONObjectGQLQuery(s string, objPos, n int) (nextPos int, matched bool) {
+	pos := skipJSONWS(s, objPos+1, n)
+	for pos < n {
+		if s[pos] == '}' {
+			return pos + 1, false
+		}
+		if s[pos] == ',' {
+			pos = skipJSONWS(s, pos+1, n)
+			continue
+		}
+		if s[pos] != '"' {
+			return n, false
+		}
+		keyEnd := skipJSONStringEnd(s, pos, n)
+		if keyEnd >= n {
+			return n, false
+		}
+		keyRaw := s[pos+1 : keyEnd]
+		isQueryKey := asciiEqualFold(keyRaw, "query")
+		if !isQueryKey && strings.IndexByte(keyRaw, '\\') >= 0 {
+			var kBuf [256]byte
+			uk := unescapeJSONStringStack(&kBuf, unsafe.Slice(unsafe.StringData(keyRaw), len(keyRaw)))
+			isQueryKey = bytesEqualFoldStr(uk, "query")
+		}
+		pos = skipJSONWS(s, keyEnd+1, n)
+		if pos >= n || s[pos] != ':' {
+			return n, false
+		}
+		pos = skipJSONWS(s, pos+1, n)
+		if pos >= n {
+			return n, false
+		}
+		if isQueryKey && s[pos] == '"' {
+			valEnd := skipJSONStringEnd(s, pos, n)
+			valRaw := s[pos+1 : valEnd]
+			var pfx [192]byte
+			pN := unescapeJSONPrefix(&pfx, valRaw)
+			if looksLikeGQLDocumentPrefix(pfx[:pN]) {
+				return valEnd + 1, true
+			}
+			if valEnd < n {
+				pos = valEnd + 1
+			} else {
+				pos = n
+			}
+		} else {
+			pos = skipJSONValue(s, pos, n)
+		}
+		pos = skipJSONWS(s, pos, n)
+	}
+	return n, false
+}
+
+func hasJSONTopLevelGQLQuery(body string) bool {
+	n := len(body)
+	if n < 10 {
+		return false
+	}
+	if n > 65536 {
+		n = 65536
+		body = body[:65536]
+	}
+	pos := skipJSONWS(body, 0, n)
+	if pos >= n || (body[pos] != '{' && body[pos] != '[') {
+		return false
+	}
+	if !asciiContainsFold(body, "query") && strings.IndexByte(body, '\\') < 0 {
+		return false
+	}
+	if body[pos] == '{' {
+		_, ok := hasJSONObjectGQLQuery(body, pos, n)
+		return ok
+	}
+	p := skipJSONWS(body, pos+1, n)
+	checked := 0
+	for p < n && body[p] != ']' && checked < 4 {
+		if body[p] == ',' {
+			p = skipJSONWS(body, p+1, n)
+			continue
+		}
+		if body[p] == '{' {
+			checked++
+			nextP, ok := hasJSONObjectGQLQuery(body, p, n)
+			if ok {
+				return true
+			}
+			p = skipJSONWS(body, nextP, n)
+		} else {
+			p = skipJSONWS(body, skipJSONValue(body, p, n), n)
+		}
+	}
+	return false
+}
+
+// extractMultipartOperationsJSON extracts the graphql-multipart-request-spec "operations" JSON part
+// from a multipart/form-data body as a zero-allocation substring slice.
+func extractMultipartOperationsJSON(body string, hasMultipartCT bool) (string, bool) {
+	if len(body) < 32 {
+		return "", false
+	}
+	if !hasMultipartCT && !(body[0] == '-' && body[1] == '-') {
+		return "", false
+	}
+	if len(body) > 65536 {
+		body = body[:65536]
+	}
+	idx := asciiIndexFold(body, "operations")
+	for idx >= 0 {
+		// Verify preceded by name=" / name=' / name= within a Content-Disposition header.
+		pre := idx
+		if pre > 0 && (body[pre-1] == '"' || body[pre-1] == '\'') {
+			pre--
+		}
+		if pre >= 5 && asciiEqualFold(body[pre-5:pre], "name=") {
+			afterName := idx + len("operations")
+			if afterName < len(body) && (body[afterName] == '"' || body[afterName] == '\'') {
+				afterName++
+			}
+			// Find end of multipart headers (\r\n\r\n or \n\n).
+			rest := body[afterName:]
+			hdrEnd := strings.Index(rest, "\r\n\r\n")
+			sepLen := 4
+			if nlEnd := strings.Index(rest, "\n\n"); nlEnd >= 0 && (hdrEnd < 0 || nlEnd < hdrEnd) {
+				hdrEnd = nlEnd
+				sepLen = 2
+			}
+			if hdrEnd >= 0 && hdrEnd <= 256 {
+				payload := rest[hdrEnd+sepLen:]
+				end := len(payload)
+				if bIdx := strings.Index(payload, "\r\n--"); bIdx >= 0 {
+					end = bIdx
+				} else if bIdx2 := strings.Index(payload, "\n--"); bIdx2 >= 0 {
+					end = bIdx2
+				}
+				part := payload[:end]
+				pos := skipJSONWS(part, 0, len(part))
+				if pos < len(part) && (part[pos] == '{' || part[pos] == '[') {
+					return part[pos:], true
+				}
+			}
+		}
+		nextRel := asciiIndexFold(body[idx+10:], "operations")
+		if nextRel < 0 {
+			break
+		}
+		idx = idx + 10 + nextRel
+	}
+	return "", false
+}
+
+func hasFormGQLQueryParam(form string) bool {
+	if len(form) < 7 || strings.IndexByte(form, '=') < 0 {
+		return false
+	}
+	if !asciiContainsFold(form, "query") && strings.IndexByte(form, '%') < 0 {
+		return false
+	}
+	if len(form) > 65536 {
+		form = form[:65536]
+	}
+	q := form
+	for len(q) > 0 {
+		amp := strings.IndexByte(q, '&')
+		var kv string
+		if amp >= 0 {
+			kv = q[:amp]
+			q = q[amp+1:]
+		} else {
+			kv = q
+			q = ""
+		}
+		eq := strings.IndexByte(kv, '=')
+		if eq > 0 && isFormQueryKey(kv[:eq]) {
+			val := kv[eq+1:]
+			if len(val) > 384 {
+				val = val[:384]
+			}
+			var pfx [2048]byte
+			pN := unescapeWindowInPlaceMode(&pfx, val, true)
+			if looksLikeGQLDocumentPrefix(pfx[:pN]) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func isGraphQLCandidateWithCT(hasGQLCT, hasFormCT, hasMultipartCT bool, cpath, rawQuery, body string) bool {
 	if hasGQLCT || hasGQLPathSegment(cpath) {
 		return true
 	}
-	if body != "" && (asciiContainsFold(body, "__schema") || asciiContainsFold(body, "__type") ||
-		asciiContainsFold(body, "IntrospectionQuery") || asciiContainsFold(body, "\\u005f")) {
-		return true
+	if body != "" {
+		if asciiContainsFold(body, "__schema") || asciiContainsFold(body, "__type") ||
+			asciiContainsFold(body, "IntrospectionQuery") || asciiContainsFold(body, "\\u005f") ||
+			(asciiContainsFold(body, `"query"`) && asciiContainsFold(body, `"operationName"`)) ||
+			(hasFormCT && (asciiContainsFold(body, "%5f") || (asciiContainsFold(body, "query=") && asciiContainsFold(body, "operationName=")))) {
+			return true
+		}
+		if hasJSONTopLevelGQLQuery(body) {
+			return true
+		}
+		if hasFormCT && hasFormGQLQueryParam(body) {
+			return true
+		}
+		if opsJSON, ok := extractMultipartOperationsJSON(body, hasMultipartCT); ok && hasJSONTopLevelGQLQuery(opsJSON) {
+			return true
+		}
 	}
-	if rawQuery != "" && (asciiContainsFold(rawQuery, "__schema") || asciiContainsFold(rawQuery, "__type") ||
-		asciiContainsFold(rawQuery, "IntrospectionQuery") || asciiContainsFold(rawQuery, "%5f")) {
-		return true
+	if rawQuery != "" {
+		if asciiContainsFold(rawQuery, "__schema") || asciiContainsFold(rawQuery, "__type") ||
+			asciiContainsFold(rawQuery, "IntrospectionQuery") || asciiContainsFold(rawQuery, "%5f") {
+			return true
+		}
+		if hasFormGQLQueryParam(rawQuery) {
+			return true
+		}
 	}
 	return false
 }
@@ -2594,7 +3552,7 @@ func InspectAgentic(r *http.Request, cpath, body string, opts AgenticOptions) Ag
 	skipGQL := opts.RouteMonitor || isClassSkipped(opts.SkipPayloadClasses, "graphql")
 
 	var oastDom, whDom, jwtDetail, agentHdrDetail string
-	var oastHit, whHit, jwtHit, agentHdrHit, hasGQLCT bool
+	var oastHit, whHit, jwtHit, agentHdrHit, hasGQLCT, hasFormCT, hasMultipartCT bool
 	checkWebhook := !skipSSRF && !opts.RouteMonitor && !isWebhookIntegrationPath(cpath)
 
 	if !skipSSRF {
@@ -2620,16 +3578,25 @@ func InspectAgentic(r *http.Request, cpath, body string, opts AgenticOptions) Ag
 	// Single unified r.Header pass covering OAST/IMDS, Webhook sinks, JWT headers, agent headers, and Content-Type!
 	if r != nil && len(r.Header) > 0 {
 		for k, vals := range r.Header {
-			if !opts.RouteMonitor && !agentHdrHit && len(k) >= 7 && (k[0] == 'X' || k[0] == 'x') && k[1] == '-' {
+			if !opts.RouteMonitor && !agentHdrHit && len(k) >= 6 && (k[0] == 'X' || k[0] == 'x') && k[1] == '-' {
 				if det, ok := detectAgentHeaderName(k); ok {
 					agentHdrDetail, agentHdrHit = det, true
 				}
 			}
-			if !skipGQL && !hasGQLCT && (k == "Content-Type" || asciiEqualFold(k, "Content-Type")) {
+			if !skipSSRF && !oastHit && len(k) >= 24 && (k[0] == 'X' || k[0] == 'x') && k[1] == '-' &&
+				(asciiEqualFold(k, "X-Aws-Ec2-Metadata-Token-Ttl-Seconds") || asciiEqualFold(k, "X-Aws-Ec2-Metadata-Token")) {
+				oastDom, oastHit = "169.254.169.254", true
+			}
+			if !skipGQL && (!hasGQLCT || !hasFormCT || !hasMultipartCT) && (k == "Content-Type" || asciiEqualFold(k, "Content-Type")) {
 				for _, v := range vals {
 					if asciiContainsFold(v, "application/graphql") {
 						hasGQLCT = true
-						break
+					}
+					if asciiContainsFold(v, "application/x-www-form-urlencoded") {
+						hasFormCT = true
+					}
+					if asciiContainsFold(v, "multipart/form-data") {
+						hasMultipartCT = true
 					}
 				}
 			}
@@ -2716,20 +3683,36 @@ func InspectAgentic(r *http.Request, cpath, body string, opts AgenticOptions) Ag
 		}
 	}
 
-	// 3. GraphQL Introspection, Alias Batching & Batch-Array Amplification (A2-P1-1)
-	if !skipGQL && isGraphQLCandidateWithCT(hasGQLCT, cpath, rawQuery, body) {
+	// 3. GraphQL Introspection, Alias Batching, Batch-Array & Depth/Directive/Fragment Amplification (A2-P1-1)
+	if !skipGQL && isGraphQLCandidateWithCT(hasGQLCT, hasFormCT, hasMultipartCT, cpath, rawQuery, body) {
 		var sawIntrospect bool
-		var aliases, batchOps int
+		var gm gqlMetrics
+		var batchOps int
 		if body != "" {
-			sawIntrospect, aliases, batchOps = analyzeGraphQLBody(body)
+			if opsJSON, ok := extractMultipartOperationsJSON(body, hasMultipartCT); ok {
+				sawIntrospect, gm, batchOps = analyzeGraphQLBodyMetrics(opsJSON)
+			} else if hasFormCT && !hasGQLCT {
+				sawIntrospect, gm, batchOps = analyzeGraphQLFormBodyMetrics(body)
+			} else {
+				sawIntrospect, gm, batchOps = analyzeGraphQLBodyMetrics(body)
+			}
 		}
-		if rawQuery != "" && (!sawIntrospect || aliases < 12) {
-			qIntr, qAl := analyzeGraphQLRawQuery(rawQuery)
+		if rawQuery != "" && (!sawIntrospect || gm.aliases < 12 || (gm.maxDepth < 10 && gm.directives < 15 && gm.fragmentSpreads < 12)) {
+			qIntr, qm := analyzeGraphQLRawQueryMetrics(rawQuery)
 			if qIntr {
 				sawIntrospect = true
 			}
-			if qAl > aliases {
-				aliases = qAl
+			if qm.aliases > gm.aliases {
+				gm.aliases = qm.aliases
+			}
+			if qm.maxDepth > gm.maxDepth {
+				gm.maxDepth = qm.maxDepth
+			}
+			if qm.directives > gm.directives {
+				gm.directives = qm.directives
+			}
+			if qm.fragmentSpreads > gm.fragmentSpreads {
+				gm.fragmentSpreads = qm.fragmentSpreads
 			}
 		}
 		if !opts.AllowGraphQLIntrospection && sawIntrospect {
@@ -2744,7 +3727,7 @@ func InspectAgentic(r *http.Request, cpath, body string, opts AgenticOptions) Ag
 				Once:   true,
 			})
 		}
-		if aliases >= 12 {
+		if gm.aliases >= 12 {
 			if res.ExploitClass == "" {
 				res.ExploitClass = "graphql_alias_batch"
 			}
@@ -2763,6 +3746,23 @@ func InspectAgentic(r *http.Request, cpath, body string, opts AgenticOptions) Ag
 				Name:   "graphql_batch_abuse",
 				Points: 45,
 				Detail: "graphql >=10 batch array operations",
+				Tag:    "attacker",
+			})
+		}
+		if gm.maxDepth >= 10 || gm.directives >= 15 || gm.fragmentSpreads >= 12 {
+			if res.ExploitClass == "" {
+				res.ExploitClass = "graphql_depth_abuse"
+			}
+			depthDetail := "graphql >=10 nested selection depth amplification"
+			if gm.maxDepth < 10 && gm.directives >= 15 {
+				depthDetail = "graphql >=15 directive overloading amplification"
+			} else if gm.maxDepth < 10 && gm.fragmentSpreads >= 12 {
+				depthDetail = "graphql >=12 fragment spread amplification"
+			}
+			res.add(Finding{
+				Name:   "graphql_depth_abuse",
+				Points: 45,
+				Detail: depthDetail,
 				Tag:    "attacker",
 			})
 		}
@@ -2804,6 +3804,18 @@ func detectAgentHeaderName(k string) (string, bool) {
 		return "x-hexstrike agent header", true
 	case asciiHasPrefixFold(k, "X-Vulnhuntr-"):
 		return "x-vulnhuntr agent header", true
+	case asciiEqualFold(k, "X-Schemathesis-TestCaseId") || asciiHasPrefixFold(k, "X-Schemathesis-"):
+		return "x-schemathesis fuzzer header", true
+	case asciiHasPrefixFold(k, "X-Restler-"):
+		return "x-restler fuzzer header", true
+	case asciiHasPrefixFold(k, "X-Autoattacker-"):
+		return "x-autoattacker agent header", true
+	case asciiHasPrefixFold(k, "X-Cai-"):
+		return "x-cai agent header", true
+	case asciiHasPrefixFold(k, "X-Pyrit-"):
+		return "x-pyrit redteam header", true
+	case asciiHasPrefixFold(k, "X-Garak-"):
+		return "x-garak redteam header", true
 	default:
 		return "", false
 	}

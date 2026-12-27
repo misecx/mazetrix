@@ -76,13 +76,14 @@ type ActorPivotEdge struct {
 }
 
 // JourneyStep is a 100% pointer-free fixed-size hop record (0 strings, 0 slices, 0 GC scan cost).
+// Packing Epoch (uint32) alongside the 32-bit fields keeps sizeof(JourneyStep) == 84 bytes (0-byte arena growth).
 type JourneyStep struct {
 	OffsetMs    uint32
 	HeldMs      uint32
 	DecoyBytes  uint32
+	Epoch       uint32
 	ScoreAfter  int16
 	PointsDelta int16
-	Epoch       uint16
 	RepeatCount uint16
 	Stage       uint8
 	StepKind    uint8
@@ -193,6 +194,13 @@ var journeySigDict = [...]string{
 	61: "decoy_mcp",
 	62: "decoy_sqli",
 	63: "tactical_action",
+	64: "tls_impersonator",
+	65: "schema_fuzz_cadence",
+	66: "graphql_depth_abuse",
+	67: "jwks_kid_pivot",
+	68: "decoy_a2a",
+	69: "decoy_jwks",
+	70: "agent_header",
 }
 
 func encodeJourneyMethod(m string) uint8 {
@@ -249,6 +257,10 @@ func encodeJourneySig(name string) uint8 {
 	switch {
 	case strings.HasPrefix(name, "payload_"):
 		return 34
+	case strings.HasPrefix(name, "decoy_a2a"):
+		return 68
+	case strings.HasPrefix(name, "decoy_jwks") || strings.HasPrefix(name, "decoy_oidc"):
+		return 69
 	case strings.HasPrefix(name, "decoy_mcp"):
 		return 61
 	case strings.HasPrefix(name, "decoy_graphql"):
@@ -275,18 +287,19 @@ func decodeJourneySig(code uint8) string {
 
 func classifySignalSwimlane(sigName, path string) uint8 {
 	switch sigName {
-	case "honeytoken_used", "protocol_canary", "cursor_lease_pivot", "ai_canary",
+	case "honeytoken_used", "protocol_canary", "cursor_lease_pivot", "jwks_kid_pivot", "ai_canary",
 		"actor_linked_hard", "actor_linked_soft", "dns_canary_callback", "sanctioned_token_untrusted_ip":
 		return SwimlanePivot
-	case "tls_ua_mismatch", "tls_transport_drift", "sec_ch_mismatch", "header_mismatch",
+	case "tls_ua_mismatch", "tls_impersonator", "tls_transport_drift", "sec_ch_mismatch", "header_mismatch",
 		"automation_js", "headless_webgl", "no_js", "no_assets", "challenge_ignored",
 		"pow_solved", "clearance_fp_mismatch", "bad_signature":
 		return SwimlaneChallenge
-	case "graphql_introspection", "mcp_probe", "mcp_tool_call", "bola_id_enum",
-		"bola_multi_principal", "method_tamper", "session_ip_fanout", "agentic_killchain_cadence":
+	case "graphql_introspection", "graphql_introspect", "mcp_probe", "mcp_tool_call", "bola_id_enum",
+		"bola_multi_principal", "bola_principal_diff", "method_tamper", "method_tamper_loop",
+		"auth_boundary_diff", "session_ip_fanout", "agentic_killchain_cadence", "schema_fuzz_cadence":
 		return SwimlaneSchema
-	case "oast_ssrf_probe", "jwt_tamper", "graphql_alias_batch", "graphql_batch_abuse",
-		"login_burst", "fake_good_bot":
+	case "oast_ssrf_probe", "jwt_tamper", "graphql_alias_batch", "graphql_batch_abuse", "graphql_depth_abuse",
+		"race_burst", "login_burst", "fake_good_bot":
 		return SwimlaneExploit
 	}
 	if strings.HasPrefix(sigName, "payload_") || strings.HasPrefix(sigName, "attack_") {
@@ -302,7 +315,10 @@ func classifySignalSwimlane(sigName, path string) uint8 {
 func classifyDecoySwimlane(decoyKind, path string) uint8 {
 	lp := strings.ToLower(path)
 	switch {
-	case strings.Contains(lp, "/openapi") || strings.Contains(lp, "/swagger") || lp == "/.well-known/mcp.json" || lp == "/.well-known/ai-plugin.json":
+	case strings.Contains(lp, "/openapi") || strings.Contains(lp, "/swagger") ||
+		lp == "/.well-known/mcp.json" || lp == "/.well-known/ai-plugin.json" ||
+		lp == "/.well-known/agent.json" || lp == "/.well-known/agent-card.json" ||
+		lp == "/.well-known/openid-configuration" || lp == "/.well-known/jwks.json":
 		return SwimlaneSchema
 	case lp == "/.env" || strings.HasPrefix(lp, "/.env.") || strings.HasPrefix(lp, "/.git/") || lp == "/robots.txt" || lp == "/llms.txt" || lp == "/llms-full.txt":
 		return SwimlaneRecon
@@ -416,7 +432,7 @@ func (sh *storeShard) allocJourneySlotLocked(sess *Session, now time.Time) *jour
 		st.DecoyBytes = sess.firstHopBytes
 		st.ScoreAfter = sess.firstHopScore
 		st.PointsDelta = sess.firstHopPoints
-		st.Epoch = uint16(sess.trapEpoch & 0xffff)
+		st.Epoch = sess.trapEpoch
 		st.RepeatCount = 1
 		st.Stage = sess.firstHopStage
 		st.StepKind = sess.firstHopKind
@@ -555,7 +571,7 @@ func (s *Store) appendJourneyStepLocked(sh *storeShard, sess *Session, now time.
 	st.DecoyBytes = clampUint32(decoyBytes)
 	st.ScoreAfter = clampInt16(scoreAfter)
 	st.PointsDelta = clampInt16(pointsDelta)
-	st.Epoch = uint16(ep & 0xffff)
+	st.Epoch = ep
 	st.RepeatCount = 1
 	st.Stage = stage
 	st.StepKind = stepKind
@@ -898,7 +914,7 @@ type ForensicDAGNode struct {
 	RepeatCount   int      `json:"repeat_count"`
 	HeldMs        uint32   `json:"held_ms"`
 	DecoyBytes    uint32   `json:"decoy_bytes"`
-	Epoch         uint16   `json:"epoch"`
+	Epoch         uint32   `json:"epoch"`
 	FirstOffsetMs uint32   `json:"first_offset_ms"`
 	AtUnixMs      int64    `json:"at_unix_ms"`
 	MITRETactic   string   `json:"mitre_tactic,omitempty"`
@@ -934,7 +950,7 @@ type ForensicWaterfallStep struct {
 	RepeatCount int    `json:"repeat_count"`
 	OffsetMs    int64  `json:"offset_ms"`
 	AtUnixMs    int64  `json:"at_unix_ms"`
-	Epoch       uint16 `json:"epoch"`
+	Epoch       uint32 `json:"epoch"`
 	MITREID     string `json:"mitre_id,omitempty"`
 }
 
@@ -1302,7 +1318,7 @@ func (s *Store) BuildForensicGraph(targetID string, mitreLookup func(string) (ta
 				DecoyBytes:  sp.firstHopBytes,
 				ScoreAfter:  sp.firstHopScore,
 				PointsDelta: sp.firstHopPoints,
-				Epoch:       uint16(sp.trapEpoch & 0xffff),
+				Epoch:       sp.trapEpoch,
 				RepeatCount: 1,
 				Stage:       sp.firstHopStage,
 				StepKind:    sp.firstHopKind,

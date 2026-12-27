@@ -49,19 +49,19 @@ Every GitHub Release includes hardened, PGO-optimized packages (`LimitNOFILE=104
 
 ```bash
 # Debian / Ubuntu (.deb — amd64 or arm64)
-curl -fsSLO https://github.com/misecx/mazetrix/releases/latest/download/mazetrix_1.4.0_linux_amd64.deb
+curl -fsSLO https://github.com/misecx/mazetrix/releases/latest/download/mazetrix_1.5.0_linux_amd64.deb
 curl -fsSLO https://github.com/misecx/mazetrix/releases/latest/download/SHA256SUMS
-sha256sum -c --ignore-missing SHA256SUMS && sudo dpkg -i mazetrix_1.4.0_linux_amd64.deb
+sha256sum -c --ignore-missing SHA256SUMS && sudo dpkg -i mazetrix_1.5.0_linux_amd64.deb
 
 # RHEL 9 / Rocky 9 / AlmaLinux 9 / Oracle Linux 9 / CentOS Stream 9 (.el9.rpm, GOAMD64=v2)
-sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/latest/download/mazetrix-1.4.0-1.el9.x86_64.rpm
+sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/latest/download/mazetrix-1.5.0-1.el9.x86_64.rpm
 
 # RHEL 8 / Rocky 8 / AlmaLinux 8 / Oracle Linux 8 / CentOS 7-8 (.el8.rpm, GOAMD64=v1)
-sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/latest/download/mazetrix-1.4.0-1.el8.x86_64.rpm
+sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/latest/download/mazetrix-1.5.0-1.el8.x86_64.rpm
 
 # Alpine Linux (.apk — x86_64 or aarch64, includes /etc/init.d/mazetrix)
-curl -fsSLO https://github.com/misecx/mazetrix/releases/latest/download/mazetrix_1.4.0_linux_x86_64.apk
-sudo apk add --allow-untrusted mazetrix_1.4.0_linux_x86_64.apk
+curl -fsSLO https://github.com/misecx/mazetrix/releases/latest/download/mazetrix_1.5.0_linux_x86_64.apk
+sudo apk add --allow-untrusted mazetrix_1.5.0_linux_x86_64.apk
 ```
 
 Or install the standalone static binary directly (`linux/amd64`, `linux/arm64`, `darwin/arm64`, `windows/amd64`):
@@ -83,7 +83,7 @@ set -a; . ./mazetrix.env; set +a
 mazetrix run -config mazetrix.json
 ```
 
-Verify stealth against 31 automated honeypot-tell checks at any time:
+Verify stealth against 33 automated honeypot-tell checks at any time:
 
 ```bash
 mazetrix selftest -tells
@@ -116,8 +116,8 @@ See [Windows Server &amp; IIS 10+ Guide](./docs/WINDOWS-IIS.md) for ARR setup, A
 | Pillar | What It Defends Against | How It Works |
 | :--- | :--- | :--- |
 | 1. RFC 9421 Web Bot Auth & SEO Guard | Blocking Googlebot/Bingbot by mistake, or bots spoofing search UAs | Verifies Ed25519/HTTP Message Signatures (`Signature` / `Signature-Input`) plus reverse DNS/ASN checks for search engines and ACME. |
-| 2. Polymorphic AI Labyrinth & HTTP Tarpit | Blind LLM scrapers (`Bytespider`, `CCBot`, `GPTBot`) & autonomous agents | Epoch-rotating (`12h`/`6h`) route grammars, split-secret `/labyrinth/` quorum sinks, and `X-Cursor-Lease` provenance leases throttled with RAM-light byte drips. |
-| 3. JA4 + Agentic Signatures + 8 CMS Stacks | Autonomous pentest agents (`Artex`, `Strix`, `PentAGI`) & scanner noise | Detects `JA4`-to-User-Agent mismatches, OAST callbacks, IMDS SSRF, JWT `alg:none`, GraphQL alias abuse, and ships 8 built-in profiles (`generic`, `wordpress`, `joomla`, `drupal`, `ghost`, `strapi`, `laravel`, `nextjs-spa`). |
+| 2. Polymorphic AI Labyrinth, A2A/JWKS Traps & HTTP Tarpit | Blind LLM scrapers (`Bytespider`, `CCBot`, `GPTBot`) & A2A/MCP/OIDC recon agents | Epoch-rotating (`12h`/`6h`) route grammars, `/.well-known/agent.json` & `jwks.json` SIV `kid` traps, `/labyrinth/` quorum sinks, and `X-Cursor-Lease` provenance leases. |
+| 3. JA4 Impersonator Guard + Agentic Signatures + 8 CMS Stacks | Autonomous pentest agents (`XBOW`, `Strix`, `Schemathesis`, `curl_cffi`) | Detects `curl_cffi` TLS/Fetch-Metadata contradictions, DNS-rebinding IMDSv2 SSRF, RFC 8259 JOSE `jwk`/`kid` tamper, off-path GraphQL depth/alias abuse, and ships 8 CMS profiles. |
 | 4. Adaptive Web-Worker PoW & Polymorphic Honeycreds | Credential scanners probing `/.env`, `/.git/config`, `/backup.sql` | Real browsers never see an interstitial; flagged clients solve an inline SHA-256 PoW inside a Web Worker; `.env` probes receive per-secret HMAC-derived honeycreds that fire high-confidence alerts if replayed. |
 | 5. Attack Story DAG, Sankey & SSH Tarpit | Multi-step reconnaissance, lateral pivots & port-22 spray bots | Zero-pointer `13.5 MiB` journey arena powering 6-Stage Kill-Chain Swimlane DAG, Sankey flow, 3-Ring radar, 1-click tactical controls, and slow-banner SSH tarpit in `:9090`. |
 
@@ -171,10 +171,10 @@ Measured on Apple M3 Max (14-core ARM64, Go 1.27 with PGO enabled, `profile=bala
 
 | Workload / Benchmark | Before (Single Mutex + Backtracking Gate) | After (64-Shard Store + Zero-Alloc Hot Path + PGO) | Improvement |
 | :--- | :--- | :--- | :--- |
-| `BenchmarkGatewayMixedHistogram-14` (in-process) | `8,335–8,545 ns/op` · `89–91 µs` p50 · `450–494 µs` p99 · `117k–120k rps` · `14,546 B/op` (`168 allocs`) | **`2,095–2,238 ns/op`** · **`24–25 µs` p50** · **`152–177 µs` p99** · **`447k–477k rps`** · **`2,095 B/op`** (`27 allocs`) | **3.9–4.0× throughput**, **85.6% less RAM churn** |
-| `BenchmarkPassThrough` (`/` HTML inject + gzip) | `72,013 B/op` (`483 allocs`) | **`27,512–27,562 B/op`** (`317 allocs`) | **62% less allocation** |
+| `BenchmarkGatewayMixedHistogram-14` (in-process) | `8,335–8,545 ns/op` · `89–91 µs` p50 · `450–494 µs` p99 · `117k–120k rps` · `14,546 B/op` (`168 allocs`) | **`1,736 ns/op`** · **`14.0 µs` p50** · **`173 µs` p99** · **`575,988 rps`** · **`188 B/op`** (`2 allocs`) | **4.8× throughput**, **98.7% less RAM churn** |
+| `BenchmarkPassThrough` (`/` HTML inject + gzip) | `72,013 B/op` (`483 allocs`) | **`27,082 B/op`** (`318 allocs`) | **62% less allocation** |
 | Live Sidecar Unix Socket (`c=1` / `c=16` / `c=64`) | `c=1: 15,440 rps (p50 0.061 ms)` · `c=64: 134,120 rps (p50 0.399 ms, p99 1.854 ms)` | **`c=1: 16,751 rps (p50 0.057 ms)`** · **`c=16: 84,360 rps (p50 0.166 ms)`** · **`c=64: 141,552 rps (p50 0.400 ms, p99 1.447 ms)`** | **+8.5% single-conn**, **-22% tail p99 at c=64** |
-| Live Sidecar Loopback TCP (`c=1` / `c=64`) | `c=1: 11,535 rps (p50 0.078 ms, p99 0.195 ms)` · `c=64: 105,287 rps (p50 0.463 ms)` | **`c=1: 13,737 rps (p50 0.069 ms, p99 0.097 ms)`** · **`c=64: 113,546 rps (p50 0.434 ms)`** (`124,519 rps` under 20 req/s Console polling) | **+19% single-conn**, **2× tighter c=1 p99**, **0 polling jitter** |
+| Live Sidecar Loopback TCP (`c=1` / `c=16` / `c=64`) | `c=1: 11,535 rps (p50 0.078 ms, p99 0.195 ms)` · `c=64: 105,287 rps (p50 0.463 ms)` | **`c=1: 18,303 rps (p50 0.047 ms, p99 0.128 ms)`** · **`c=16: 71,593 rps (p50 0.194 ms)`** · **`c=64: 113,546 rps (p50 0.434 ms)`** | **+59% single-conn**, **47 µs p50**, **0 polling jitter** |
 
 **Telemetry & Prometheus `/metrics`:** `:9090/api/summary` and `:9090/metrics` expose lock-free 281-bucket rolling 60-second `inspect_latency` and `sidecar_latency` histograms (`p50`/`p95`/`p99`/`max`), real OS `process_cpu_sec`, 16-stripe 5-second delta `time_series` buckets, and live Ring 1/2/3 listener status.
 

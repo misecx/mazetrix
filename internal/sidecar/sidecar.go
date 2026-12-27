@@ -19,6 +19,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -480,21 +481,98 @@ func (s *Server) curConfig() *config.Config {
 	return tbl.def.curConfig(tbl.rootCfg)
 }
 
-func parsePeerIP(raw string) (string, bool) {
+func headerSliceFast(h http.Header, canonKey, altKey string) []string {
+	if vals := h[canonKey]; len(vals) > 0 && vals[0] != "" {
+		return vals
+	}
+	if altKey != "" {
+		if vals := h[altKey]; len(vals) > 0 && vals[0] != "" {
+			return vals
+		}
+	}
+	return nil
+}
+
+func isCanonicalIPv4Peer(s string, a netip.Addr) bool {
+	if !a.Is4() || len(s) < 7 || len(s) > 15 {
+		return false
+	}
+	v4 := a.As4()
+	pos := 0
+	for oct := 0; oct < 4; oct++ {
+		if oct > 0 {
+			if pos >= len(s) || s[pos] != '.' {
+				return false
+			}
+			pos++
+		}
+		val := int(v4[oct])
+		if val >= 100 {
+			if pos+3 > len(s) || s[pos] != byte('0'+val/100) || s[pos+1] != byte('0'+(val/10)%10) || s[pos+2] != byte('0'+val%10) {
+				return false
+			}
+			pos += 3
+		} else if val >= 10 {
+			if pos+2 > len(s) || s[pos] != byte('0'+val/10) || s[pos+1] != byte('0'+val%10) {
+				return false
+			}
+			pos += 2
+		} else {
+			if pos+1 > len(s) || s[pos] != byte('0'+val) {
+				return false
+			}
+			pos++
+		}
+	}
+	return pos == len(s)
+}
+
+func parsePeerAddr(raw string) (string, netip.Addr, bool) {
 	t := strings.TrimSpace(raw)
 	if t == "" {
-		return "", false
+		return "", netip.Addr{}, false
 	}
-	if ip := net.ParseIP(t); ip != nil {
-		return ip.String(), true
+	if addr, err := netip.ParseAddr(t); err == nil {
+		addr = addr.Unmap()
+		if isCanonicalIPv4Peer(t, addr) {
+			return t, addr, true
+		}
+		return addr.String(), addr, true
+	}
+	if colon := strings.LastIndexByte(t, ':'); colon > 0 {
+		if t[0] == '[' && colon > 2 && t[colon-1] == ']' {
+			inner := t[1 : colon-1]
+			if addr, err := netip.ParseAddr(inner); err == nil {
+				addr = addr.Unmap()
+				return addr.String(), addr, true
+			}
+		} else if strings.IndexByte(t, ':') == colon {
+			inner := t[:colon]
+			if addr, err := netip.ParseAddr(inner); err == nil {
+				addr = addr.Unmap()
+				if isCanonicalIPv4Peer(inner, addr) {
+					return inner, addr, true
+				}
+				return addr.String(), addr, true
+			}
+		}
 	}
 	if h, _, err := net.SplitHostPort(t); err == nil {
 		h = strings.Trim(h, "[]")
-		if ip := net.ParseIP(h); ip != nil {
-			return ip.String(), true
+		if addr, err := netip.ParseAddr(h); err == nil {
+			addr = addr.Unmap()
+			if isCanonicalIPv4Peer(h, addr) {
+				return h, addr, true
+			}
+			return addr.String(), addr, true
 		}
 	}
-	return "", false
+	return "", netip.Addr{}, false
+}
+
+func parsePeerIP(raw string) (string, bool) {
+	ip, _, ok := parsePeerAddr(raw)
+	return ip, ok
 }
 
 func isTrustedForwardedHostPeer(r *http.Request, tbl *siteTable) bool {
@@ -551,21 +629,80 @@ func (s *Server) resolveSite(tbl *siteTable, r *http.Request, overrideHost strin
 	return tbl.def
 }
 
-func isUntrustedEdgeOrClientHeader(lk string) bool {
-	switch lk {
-	case "incap-client-ip", "fastly-client-ip", "true-client-ip", "cf-connecting-ip",
-		"cloudfront-viewer-address", "x-client-ip", "x-real-ip", "forwarded":
-		return true
+func hasPrefixFoldASCII(s, lowerPrefix string) bool {
+	if len(s) < len(lowerPrefix) {
+		return false
+	}
+	for i := 0; i < len(lowerPrefix); i++ {
+		c := s[i]
+		if c >= 'A' && c <= 'Z' {
+			c += 'a' - 'A'
+		}
+		if c != lowerPrefix[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func equalFoldASCII(a, lowerB string) bool {
+	if len(a) != len(lowerB) {
+		return false
+	}
+	return hasPrefixFoldASCII(a, lowerB)
+}
+
+func isUntrustedEdgeOrClientHeaderKey(k string) bool {
+	switch len(k) {
+	case 9:
+		return equalFoldASCII(k, "x-real-ip") || equalFoldASCII(k, "forwarded")
+	case 11:
+		return equalFoldASCII(k, "x-client-ip")
+	case 14:
+		return equalFoldASCII(k, "true-client-ip")
+	case 15:
+		return equalFoldASCII(k, "incap-client-ip")
+	case 16:
+		return equalFoldASCII(k, "fastly-client-ip") || equalFoldASCII(k, "cf-connecting-ip")
+	case 25:
+		return equalFoldASCII(k, "cloudfront-viewer-address")
 	}
 	return false
 }
 
-func isSingleValueEdgeHeader(lk string) bool {
-	switch lk {
-	case "cf-connecting-ip", "incap-client-ip", "true-client-ip", "cloudfront-viewer-address", "fastly-client-ip":
-		return true
+func isSingleValueEdgeHeaderKey(k string) bool {
+	switch len(k) {
+	case 14:
+		return equalFoldASCII(k, "true-client-ip")
+	case 15:
+		return equalFoldASCII(k, "incap-client-ip")
+	case 16:
+		return equalFoldASCII(k, "fastly-client-ip") || equalFoldASCII(k, "cf-connecting-ip")
+	case 25:
+		return equalFoldASCII(k, "cloudfront-viewer-address")
 	}
 	return false
+}
+
+func parseFastSidecarURI(rawURI string) *url.URL {
+	for i := 0; i < len(rawURI); i++ {
+		c := rawURI[i]
+		if c <= 0x20 || c >= 0x7f || c == '%' || c == '#' || c == '\\' {
+			u, err := url.ParseRequestURI(rawURI)
+			if err != nil {
+				rawPath, rawQuery, _ := strings.Cut(rawURI, "?")
+				if rawPath == "" {
+					rawPath = "/"
+				}
+				return &url.URL{Path: rawPath, RawPath: rawPath, RawQuery: rawQuery}
+			}
+			return u
+		}
+	}
+	if q := strings.IndexByte(rawURI, '?'); q >= 0 {
+		return &url.URL{Path: rawURI[:q], RawQuery: rawURI[q+1:]}
+	}
+	return &url.URL{Path: rawURI}
 }
 
 func xffEndsWithIP(xff, clientIP string) bool {
@@ -623,16 +760,7 @@ func (s *Server) reconstructRequest(tbl *siteTable, site *siteEntry, r *http.Req
 	if !strings.HasPrefix(rawURI, "/") {
 		rawURI = "/" + rawURI
 	}
-	u, err := url.ParseRequestURI(rawURI)
-	if err != nil {
-		// BLOCKER-05 fix: preserve raw path and query on malformed percent-escapes
-		// (e.g. /.env%ZZ) so CanonicalPath + TolerantUnescape still inspect the payload.
-		rawPath, rawQuery, _ := strings.Cut(rawURI, "?")
-		if rawPath == "" {
-			rawPath = "/"
-		}
-		u = &url.URL{Path: rawPath, RawPath: rawPath, RawQuery: rawQuery}
-	}
+	u := parseFastSidecarURI(rawURI)
 	host := strings.TrimSpace(r.Header.Get("X-Mazetrix-Orig-Host"))
 	if host == "" && isTrustedForwardedHostPeer(r, tbl) {
 		if xfh := strings.TrimSpace(r.Header.Get("X-Forwarded-Host")); xfh != "" {
@@ -646,77 +774,62 @@ func (s *Server) reconstructRequest(tbl *siteTable, site *siteEntry, r *http.Req
 
 	cfg := site.curConfig(tbl.rootCfg)
 	meta := site.headerMeta(cfg, tbl.rootCfg)
-	clientIP, validClientIP := parsePeerIP(r.Header.Get("X-Mazetrix-Client-IP"))
-	var clientAddr netip.Addr
-	if validClientIP {
-		clientAddr, _ = netip.ParseAddr(clientIP)
-	}
+	clientIP, clientAddr, validClientIP := parsePeerAddr(r.Header.Get("X-Mazetrix-Client-IP"))
 	trustedUpstreamProxy := validClientIP && ipInPrefixes(clientAddr, meta.extPrefixes)
 	trustedEdgeProxy := trustedUpstreamProxy && (len(meta.edgePrefixes) == 0 || ipInPrefixes(clientAddr, meta.edgePrefixes))
 
-	clone := (&http.Request{
-		Method:        method,
-		URL:           u,
-		Proto:         r.Proto,
-		ProtoMajor:    r.ProtoMajor,
-		ProtoMinor:    r.ProtoMinor,
-		Header:        make(http.Header, len(r.Header)),
-		Body:          r.Body,
-		ContentLength: r.ContentLength,
-		Host:          host,
-		RemoteAddr:    r.RemoteAddr,
-		RequestURI:    rawURI,
-		TLS:           r.TLS,
-	}).WithContext(r.Context())
+	clone := new(http.Request)
+	*clone = *r
+	clone.Method = method
+	clone.URL = u
+	clone.Header = make(http.Header, len(r.Header))
+	clone.Host = host
+	clone.RequestURI = rawURI
 
 	// Copy safe original headers forwarded by Thin Connector or Envoy, stripping untrusted
-	// client-spoofable IP/edge and JA4 headers.
+	// client-spoofable IP/edge and JA4 headers with zero strings.ToLower/slice allocations.
+	hasCustomIPHdrs := len(meta.cfgIPHdrs) > 0
 	for k, vals := range r.Header {
-		lk := strings.ToLower(k)
-		if strings.HasPrefix(lk, "x-mazetrix-") && (!meta.auditEnabled || lk != meta.auditHdrLower) {
+		if hasPrefixFoldASCII(k, "x-mazetrix-") && (!meta.auditEnabled || !equalFoldASCII(k, meta.auditHdrLower)) {
 			continue
 		}
 		if !trustedUpstreamProxy {
-			if isUntrustedEdgeOrClientHeader(lk) || meta.cfgIPHdrs[lk] {
+			if isUntrustedEdgeOrClientHeaderKey(k) || (hasCustomIPHdrs && meta.cfgIPHdrs[strings.ToLower(k)]) {
 				continue
 			}
-		} else if len(meta.edgePrefixes) > 0 && !trustedEdgeProxy && isSingleValueEdgeHeader(lk) {
+		} else if len(meta.edgePrefixes) > 0 && !trustedEdgeProxy && isSingleValueEdgeHeaderKey(k) {
 			continue
 		}
-		if lk == meta.ja4HdrLower || lk == "x-ja4-fingerprint" {
+		if equalFoldASCII(k, meta.ja4HdrLower) || equalFoldASCII(k, "x-ja4-fingerprint") {
 			if !trustedUpstreamProxy && !cfg.Detection.TrustConnectorJA4 {
 				continue
 			}
 		}
-		clone.Header[k] = append([]string(nil), vals...)
+		clone.Header[k] = vals
 	}
-	if ua := r.Header.Get("X-Mazetrix-User-Agent"); ua != "" {
-		clone.Header.Set("User-Agent", ua)
+	if vals := headerSliceFast(r.Header, "X-Mazetrix-User-Agent", "x-mazetrix-user-agent"); vals != nil {
+		clone.Header["User-Agent"] = vals
 	}
-	if acc := r.Header.Get("X-Mazetrix-Accept"); acc != "" {
-		clone.Header.Set("Accept", acc)
+	if vals := headerSliceFast(r.Header, "X-Mazetrix-Accept", "x-mazetrix-accept"); vals != nil {
+		clone.Header["Accept"] = vals
 	}
-	if lang := r.Header.Get("X-Mazetrix-Accept-Lang"); lang != "" {
-		clone.Header.Set("Accept-Language", lang)
+	if vals := headerSliceFast(r.Header, "X-Mazetrix-Accept-Lang", "x-mazetrix-accept-lang"); vals != nil {
+		clone.Header["Accept-Language"] = vals
 	}
-	if ck := r.Header.Get("X-Mazetrix-Cookie"); ck != "" {
-		clone.Header.Set("Cookie", ck)
+	if vals := headerSliceFast(r.Header, "X-Mazetrix-Cookie", "x-mazetrix-cookie"); vals != nil {
+		clone.Header["Cookie"] = vals
 	}
-	if auth := r.Header.Get("X-Mazetrix-Auth"); auth != "" {
-		clone.Header.Set("Authorization", auth)
+	if vals := headerSliceFast(r.Header, "X-Mazetrix-Auth", "x-mazetrix-auth"); vals != nil {
+		clone.Header["Authorization"] = vals
 	}
-	if ct := r.Header.Get("X-Mazetrix-Content-Type"); ct != "" {
-		clone.Header.Set("Content-Type", ct)
+	if vals := headerSliceFast(r.Header, "X-Mazetrix-Content-Type", "x-mazetrix-content-type"); vals != nil {
+		clone.Header["Content-Type"] = vals
 	}
-	if scheme := r.Header.Get("X-Mazetrix-Scheme"); scheme != "" {
-		clone.Header.Set("X-Forwarded-Proto", scheme)
+	if vals := headerSliceFast(r.Header, "X-Mazetrix-Scheme", "x-mazetrix-scheme"); vals != nil {
+		clone.Header["X-Forwarded-Proto"] = vals
 	}
-	if ja4 := r.Header.Get("X-Mazetrix-JA4"); ja4 != "" && (trustedUpstreamProxy || cfg.Detection.TrustConnectorJA4) {
-		hdr := cfg.Detection.TLSFingerprintHeader
-		if hdr == "" {
-			hdr = "X-JA4-Fingerprint"
-		}
-		clone.Header.Set(hdr, ja4)
+	if vals := headerSliceFast(r.Header, "X-Mazetrix-Ja4", "X-Mazetrix-JA4"); vals != nil && (trustedUpstreamProxy || cfg.Detection.TrustConnectorJA4) {
+		clone.Header[http.CanonicalHeaderKey(meta.ja4Hdr)] = vals
 	}
 
 	// When the direct peer connecting to the customer server is itself a trusted external proxy/CDN/WAF,
@@ -728,9 +841,9 @@ func (s *Server) reconstructRequest(tbl *siteTable, site *siteEntry, r *http.Req
 		clone.RemoteAddr = net.JoinHostPort(clientIP, "0")
 		if xff != "" {
 			if xffEndsWithIP(xff, clientIP) {
-				clone.Header.Set("X-Forwarded-For", xff)
+				clone.Header["X-Forwarded-For"] = []string{xff}
 			} else {
-				clone.Header.Set("X-Forwarded-For", xff+", "+clientIP)
+				clone.Header["X-Forwarded-For"] = []string{xff + ", " + clientIP}
 			}
 		}
 	} else {
@@ -738,14 +851,18 @@ func (s *Server) reconstructRequest(tbl *siteTable, site *siteEntry, r *http.Req
 		switch {
 		case xff != "" && validClientIP:
 			if xffEndsWithIP(xff, clientIP) {
-				clone.Header.Set("X-Forwarded-For", xff)
+				clone.Header["X-Forwarded-For"] = []string{xff}
 			} else {
-				clone.Header.Set("X-Forwarded-For", xff+", "+clientIP)
+				clone.Header["X-Forwarded-For"] = []string{xff + ", " + clientIP}
 			}
 		case validClientIP:
-			clone.Header.Set("X-Forwarded-For", clientIP)
+			if rawCIPVals := headerSliceFast(r.Header, "X-Mazetrix-Client-Ip", "X-Mazetrix-Client-IP"); len(rawCIPVals) == 1 && rawCIPVals[0] == clientIP {
+				clone.Header["X-Forwarded-For"] = rawCIPVals
+			} else {
+				clone.Header["X-Forwarded-For"] = []string{clientIP}
+			}
 		case xff != "":
-			clone.Header.Set("X-Forwarded-For", xff)
+			clone.Header["X-Forwarded-For"] = []string{xff}
 		}
 	}
 	// F05 fix: cap forwarded POST/PUT/PATCH/DELETE body safely at 64 KiB so InspectRequest evaluates JSON/form payloads.
@@ -798,6 +915,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			sub = "/"
 		}
 		s.handleFallback404(w, r, tbl, sub)
+	case strings.HasPrefix(p, "/v1/outcome"):
+		sub := strings.TrimPrefix(p, "/v1/outcome")
+		if sub == "" {
+			sub = "/"
+		}
+		s.handleOutcome(w, r, tbl, sub)
 	default:
 		site := s.resolveSite(tbl, r, "")
 		if site != nil && site.eng != nil {
@@ -821,9 +944,29 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleFallback404(w http.ResponseWriter, r *http.Request, tbl *siteTable, subPath string) {
 	site := s.resolveSite(tbl, r, "")
 	orig := s.reconstructRequest(tbl, site, r, subPath)
+	if stRaw := strings.TrimSpace(r.Header.Get("X-Mazetrix-Upstream-Status")); stRaw != "" && stRaw != "404" {
+		if code, err := strconv.Atoi(stRaw); err == nil {
+			site.eng.Gateway().ObserveUpstreamStatus(orig, code)
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+	}
 	if !site.eng.Gateway().ServeFallback404(w, orig) {
 		http.NotFound(w, r)
 	}
+}
+
+func (s *Server) handleOutcome(w http.ResponseWriter, r *http.Request, tbl *siteTable, subPath string) {
+	site := s.resolveSite(tbl, r, "")
+	orig := s.reconstructRequest(tbl, site, r, subPath)
+	stRaw := strings.TrimSpace(r.Header.Get("X-Mazetrix-Upstream-Status"))
+	if stRaw == "" && r.URL != nil {
+		stRaw = strings.TrimSpace(r.URL.Query().Get("status"))
+	}
+	if code, err := strconv.Atoi(stRaw); err == nil {
+		site.eng.Gateway().ObserveUpstreamStatus(orig, code)
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func decisionCacheKey(siteName string, orig *http.Request) string {

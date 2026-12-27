@@ -58,7 +58,11 @@ const (
 	SlotMazeAPI uint8 = 6
 	SlotTCP     uint8 = 7
 	SlotVault   uint8 = 8
+	SlotA2A     uint8 = 9
+	SlotJWKS    uint8 = 10
 )
+
+const jwtHS256HeaderPrefix = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9."
 
 // Kind of honeytoken.
 const (
@@ -677,29 +681,83 @@ func tolerantPercentDecode(s string) string {
 	return b.String()
 }
 
+func hasPercentHexEscape(s string) bool {
+	for i := 0; i+2 < len(s); i++ {
+		if s[i] == '%' {
+			if _, ok1 := hexVal(s[i+1]); ok1 {
+				if _, ok2 := hexVal(s[i+2]); ok2 {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+func (m *Maker) mayContainRawToken(s string) bool {
+	if s == "" {
+		return false
+	}
+	if m.rePwd == nil {
+		m.initPasswordPrefixes()
+	}
+	return strings.Contains(s, "sk_live_") ||
+		strings.Contains(s, "AKIA") ||
+		strings.Contains(s, "ghp_") ||
+		strings.Contains(s, jwtHS256HeaderPrefix) ||
+		strings.Contains(s, m.pwdPrefix) ||
+		strings.Contains(s, m.dbPrefix) ||
+		strings.Contains(s, m.gitPrefix) ||
+		strings.Contains(s, m.redisPrefix)
+}
+
+// MayContainToken reports with zero allocations whether s can possibly contain
+// a raw or percent-encoded honeytoken issued by m.
+func (m *Maker) MayContainToken(s string) bool {
+	if s == "" {
+		return false
+	}
+	if m.mayContainRawToken(s) {
+		return true
+	}
+	return hasPercentHexEscape(s)
+}
+
 // Scan finds honeytokens in text (including tolerantly decoded %xx sequences)
 // and keeps only those that decrypt and verify with a valid MAC.
 func (m *Maker) Scan(text string) []Hit {
+	if text == "" {
+		return nil
+	}
+	if m.rePwd == nil {
+		m.initPasswordPrefixes()
+	}
 	scanText := text
-	if strings.ContainsRune(text, '%') {
+	if hasPercentHexEscape(text) {
 		if dec := tolerantPercentDecode(text); dec != text {
-			if dec2 := tolerantPercentDecode(dec); dec2 != dec {
-				scanText = text + "\n" + dec + "\n" + dec2
+			if hasPercentHexEscape(dec) {
+				if dec2 := tolerantPercentDecode(dec); dec2 != dec {
+					scanText = text + "\n" + dec + "\n" + dec2
+				} else {
+					scanText = text + "\n" + dec
+				}
 			} else {
 				scanText = text + "\n" + dec
 			}
 		}
 	}
 
-	if m.rePwd == nil {
-		m.initPasswordPrefixes()
-	}
+	hasAWS := strings.Contains(scanText, "AKIA")
+	hasAPI := strings.Contains(scanText, "sk_live_")
+	hasPwd := strings.Contains(scanText, m.pwdPrefix)
+	hasPwdDB := strings.Contains(scanText, m.dbPrefix)
+	hasPwdGit := strings.Contains(scanText, m.gitPrefix)
+	hasPwdRedis := strings.Contains(scanText, m.redisPrefix)
+	hasGH := strings.Contains(scanText, "ghp_")
+	hasJWT := strings.Contains(scanText, jwtHS256HeaderPrefix)
 
 	// Fast path: nearly every request carries no token at all.
-	if !strings.Contains(scanText, "AKIA") && !strings.Contains(scanText, "sk_live_") &&
-		!strings.Contains(scanText, m.pwdPrefix) && !strings.Contains(scanText, m.dbPrefix) &&
-		!strings.Contains(scanText, m.gitPrefix) && !strings.Contains(scanText, m.redisPrefix) &&
-		!strings.Contains(scanText, "ghp_") && !strings.Contains(scanText, "eyJ") {
+	if !hasAWS && !hasAPI && !hasPwd && !hasPwdDB && !hasPwdGit && !hasPwdRedis && !hasGH && !hasJWT {
 		return nil
 	}
 
@@ -719,66 +777,76 @@ func (m *Maker) Scan(text string) []Hit {
 		return m.unseal10(kind, ct)
 	}
 
-	for _, g := range reAWS.FindAllStringSubmatch(scanText, maxScanMatchesPerKind) {
-		if sid, ok := check10(KindAWS, g[1], g[0]); ok {
-			seen[g[0]] = true
-			hits = append(hits, Hit{Kind: KindAWS, SessionID: sid, Token: g[0]})
+	if hasAWS {
+		for _, g := range reAWS.FindAllStringSubmatch(scanText, maxScanMatchesPerKind) {
+			if sid, ok := check10(KindAWS, g[1], g[0]); ok {
+				seen[g[0]] = true
+				hits = append(hits, Hit{Kind: KindAWS, SessionID: sid, Token: g[0]})
+			}
 		}
 	}
-	for _, g := range reAPIV3.FindAllStringSubmatch(scanText, maxScanMatchesPerKind) {
-		if seen[g[0]] {
-			continue
+	if hasAPI {
+		for _, g := range reAPIV3.FindAllStringSubmatch(scanText, maxScanMatchesPerKind) {
+			if seen[g[0]] {
+				continue
+			}
+			if hit, ok := m.verifyAPIV3(g[1], g[2], g[0]); ok {
+				seen[g[0]] = true
+				hits = append(hits, hit)
+			}
 		}
-		if hit, ok := m.verifyAPIV3(g[1], g[2], g[0]); ok {
-			seen[g[0]] = true
-			hits = append(hits, hit)
-		}
-	}
-	for _, g := range reAPIV2.FindAllStringSubmatch(scanText, maxScanMatchesPerKind) {
-		if seen[g[0]] {
-			continue
-		}
-		if sid, ok := check10(KindAPI, strings.ToUpper(g[1]), g[0]); ok {
-			var legacyTail strings.Builder
-			legacyTail.Grow(81)
-			for blk := 0; legacyTail.Len() < 81; blk++ {
-				sum := m.mac("api-filler-v2", KindAPI, sid, strconv.Itoa(blk))
-				for _, b := range sum {
-					if legacyTail.Len() >= 81 {
-						break
+		for _, g := range reAPIV2.FindAllStringSubmatch(scanText, maxScanMatchesPerKind) {
+			if seen[g[0]] {
+				continue
+			}
+			if sid, ok := check10(KindAPI, strings.ToUpper(g[1]), g[0]); ok {
+				var legacyTail strings.Builder
+				legacyTail.Grow(81)
+				for blk := 0; legacyTail.Len() < 81; blk++ {
+					sum := m.mac("api-filler-v2", KindAPI, sid, strconv.Itoa(blk))
+					for _, b := range sum {
+						if legacyTail.Len() >= 81 {
+							break
+						}
+						legacyTail.WriteByte(base62Alphabet[int(b)%len(base62Alphabet)])
 					}
-					legacyTail.WriteByte(base62Alphabet[int(b)%len(base62Alphabet)])
+				}
+				if g[2] == legacyTail.String() {
+					seen[g[0]] = true
+					hits = append(hits, Hit{Kind: KindAPI, SessionID: sid, Token: g[0]})
 				}
 			}
-			if g[2] == legacyTail.String() {
-				seen[g[0]] = true
-				hits = append(hits, Hit{Kind: KindAPI, SessionID: sid, Token: g[0]})
+		}
+		for _, g := range reAPI.FindAllStringSubmatch(scanText, maxScanMatchesPerKind) {
+			if sid, ok := check10(KindAPI, strings.ToUpper(g[1]), g[0]); ok {
+				wantFiller := hex.EncodeToString(m.mac("api-filler", KindAPI, sid)[:4])
+				if hmac.Equal([]byte(g[2]), []byte(wantFiller)) {
+					seen[g[0]] = true
+					hits = append(hits, Hit{Kind: KindAPI, SessionID: sid, Token: g[0]})
+				}
 			}
 		}
 	}
-	for _, g := range reAPI.FindAllStringSubmatch(scanText, maxScanMatchesPerKind) {
-		if sid, ok := check10(KindAPI, strings.ToUpper(g[1]), g[0]); ok {
-			wantFiller := hex.EncodeToString(m.mac("api-filler", KindAPI, sid)[:4])
-			if hmac.Equal([]byte(g[2]), []byte(wantFiller)) {
+	if hasPwd {
+		for _, g := range m.rePwd.FindAllStringSubmatch(scanText, maxScanMatchesPerKind) {
+			if sid, ok := check10(KindPwd, g[1]+g[2], g[0]); ok {
 				seen[g[0]] = true
-				hits = append(hits, Hit{Kind: KindAPI, SessionID: sid, Token: g[0]})
+				hits = append(hits, Hit{Kind: KindPwd, SessionID: sid, Token: g[0]})
 			}
-		}
-	}
-	for _, g := range m.rePwd.FindAllStringSubmatch(scanText, maxScanMatchesPerKind) {
-		if sid, ok := check10(KindPwd, g[1]+g[2], g[0]); ok {
-			seen[g[0]] = true
-			hits = append(hits, Hit{Kind: KindPwd, SessionID: sid, Token: g[0]})
 		}
 	}
 	for _, scoped := range []struct {
-		re   *regexp.Regexp
-		kind string
+		present bool
+		re      *regexp.Regexp
+		kind    string
 	}{
-		{m.rePwdDB, "pwd:db"},
-		{m.rePwdGit, "pwd:git"},
-		{m.rePwdRedis, "pwd:redis"},
+		{hasPwdDB, m.rePwdDB, "pwd:db"},
+		{hasPwdGit, m.rePwdGit, "pwd:git"},
+		{hasPwdRedis, m.rePwdRedis, "pwd:redis"},
 	} {
+		if !scoped.present {
+			continue
+		}
 		for _, g := range scoped.re.FindAllStringSubmatch(scanText, maxScanMatchesPerKind) {
 			if sid, ok := check10(scoped.kind, g[1]+g[2], g[0]); ok {
 				seen[g[0]] = true
@@ -786,14 +854,19 @@ func (m *Maker) Scan(text string) []Hit {
 			}
 		}
 	}
-	for _, full := range reGH.FindAllString(scanText, maxScanMatchesPerKind) {
-		if seen[full] {
-			continue
+	if hasGH {
+		for _, full := range reGH.FindAllString(scanText, maxScanMatchesPerKind) {
+			if seen[full] {
+				continue
+			}
+			if sid, ok := m.verifyGitHub(full); ok {
+				seen[full] = true
+				hits = append(hits, Hit{Kind: KindGH, SessionID: sid, Token: full})
+			}
 		}
-		if sid, ok := m.verifyGitHub(full); ok {
-			seen[full] = true
-			hits = append(hits, Hit{Kind: KindGH, SessionID: sid, Token: full})
-		}
+	}
+	if !hasJWT {
+		return hits
 	}
 	for _, j := range reJWT.FindAllString(scanText, maxScanMatchesPerKind) {
 		if seen[j] {

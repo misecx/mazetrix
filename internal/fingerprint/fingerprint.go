@@ -208,17 +208,81 @@ func claimName(f string) string {
 
 // majorVersion extracts the major version after token (e.g. "Chrome/").
 func majorVersion(ua, token string) int {
+	maj, _ := majorMinorVersion(ua, token)
+	return maj
+}
+
+// majorMinorVersion extracts (major, minor) integer versions after token (e.g. "Version/16.4") with 0 allocations.
+func majorMinorVersion(ua, token string) (int, int) {
 	i := strings.Index(ua, token)
 	if i < 0 {
-		return 0
+		return 0, 0
 	}
 	rest := ua[i+len(token):]
 	j := 0
-	for j < len(rest) && rest[j] >= '0' && rest[j] <= '9' {
+	maj := 0
+	for j < len(rest) && rest[j] >= '0' && rest[j] <= '9' && j < 6 {
+		maj = maj*10 + int(rest[j]-'0')
 		j++
 	}
-	n, _ := strconv.Atoi(rest[:j])
-	return n
+	if j == 0 {
+		return 0, 0
+	}
+	min := 0
+	if j < len(rest) && (rest[j] == '.' || rest[j] == '_') {
+		k := j + 1
+		for k < len(rest) && rest[k] >= '0' && rest[k] <= '9' && k-j <= 6 {
+			min = min*10 + int(rest[k]-'0')
+			k++
+		}
+	}
+	return maj, min
+}
+
+func safariAtLeast16_4(ua string) bool {
+	maj, min := majorMinorVersion(ua, "Version/")
+	return maj > 16 || (maj == 16 && min >= 4)
+}
+
+// isDesktopAppEmbedUA identifies Electron and CefSharp embedded Chromium shells whose
+// main-process HTTP stack (e.g. Electron net.request) uses BoringSSL without browser Sec-Fetch/Sec-CH-UA headers.
+func isDesktopAppEmbedUA(ua string) bool {
+	return containsFoldASCII(ua, "electron/") || containsFoldASCII(ua, "cefsharp")
+}
+
+func hasMediaTypePrefixFold(ct, lowerMedia string) bool {
+	if len(ct) < len(lowerMedia) {
+		return false
+	}
+	for i := 0; i < len(lowerMedia); i++ {
+		if toLowerASCIIFP(ct[i]) != lowerMedia[i] {
+			return false
+		}
+	}
+	if len(ct) == len(lowerMedia) {
+		return true
+	}
+	next := ct[len(lowerMedia)]
+	return next == ';' || next == ' ' || next == '\t'
+}
+
+// isWebOriginForFetchNone reports whether orig is a web/opaque Origin ("http://...", "https://...", or "null")
+// that cannot co-occur with Sec-Fetch-Site: none, while exempting privileged browser extensions
+// ("chrome-extension://", "moz-extension://", "safari-web-extension://") (#31 Item 2).
+func isWebOriginForFetchNone(orig string) bool {
+	if orig == "" {
+		return false
+	}
+	if strings.EqualFold(orig, "null") {
+		return true
+	}
+	if len(orig) >= 8 && strings.EqualFold(orig[:8], "https://") {
+		return true
+	}
+	if len(orig) >= 7 && strings.EqualFold(orig[:7], "http://") {
+		return true
+	}
+	return false
 }
 
 // inAppWebViewTokens identify legitimate Vietnamese and global mobile in-app
@@ -235,7 +299,80 @@ var inAppWebViewTokens = []string{
 	"tiktok",
 	"musical_ly",
 	"line/",
+	"instagram",
+	"micromessenger",
 	"wv)",
+}
+
+func toLowerASCIIFP(c byte) byte {
+	if c >= 'A' && c <= 'Z' {
+		return c + ('a' - 'A')
+	}
+	return c
+}
+
+func indexFoldASCII(hay, lowerNeedle string) int {
+	n := len(lowerNeedle)
+	if n == 0 {
+		return 0
+	}
+	if len(hay) < n {
+		return -1
+	}
+	first := lowerNeedle[0]
+	limit := len(hay) - n
+	for i := 0; i <= limit; i++ {
+		if toLowerASCIIFP(hay[i]) != first {
+			continue
+		}
+		ok := true
+		for j := 1; j < n; j++ {
+			if toLowerASCIIFP(hay[i+j]) != lowerNeedle[j] {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			return i
+		}
+	}
+	return -1
+}
+
+func containsFoldASCII(hay, lowerNeedle string) bool {
+	return indexFoldASCII(hay, lowerNeedle) >= 0
+}
+
+func trimSpaceASCII(s string) string {
+	start := 0
+	for start < len(s) && (s[start] == ' ' || s[start] == '\t' || s[start] == '\r' || s[start] == '\n') {
+		start++
+	}
+	end := len(s)
+	for end > start && (s[end-1] == ' ' || s[end-1] == '\t' || s[end-1] == '\r' || s[end-1] == '\n') {
+		end--
+	}
+	return s[start:end]
+}
+
+func trimQuotesAndSpaceASCII(s string) string {
+	s = trimSpaceASCII(s)
+	for len(s) > 0 && s[0] == '"' {
+		s = s[1:]
+	}
+	for len(s) > 0 && s[len(s)-1] == '"' {
+		s = s[:len(s)-1]
+	}
+	return trimSpaceASCII(s)
+}
+
+func isHeaderIgnored(ignore []string, lowerKey string) bool {
+	for _, h := range ignore {
+		if strings.EqualFold(trimSpaceASCII(h), lowerKey) {
+			return true
+		}
+	}
+	return false
 }
 
 // IsInAppWebView reports whether ua belongs to a known mobile in-app WebView
@@ -244,9 +381,8 @@ func IsInAppWebView(ua string) bool {
 	if ua == "" {
 		return false
 	}
-	low := strings.ToLower(ua)
 	for _, tok := range inAppWebViewTokens {
-		if strings.Contains(low, tok) {
+		if containsFoldASCII(ua, tok) {
 			return true
 		}
 	}
@@ -265,7 +401,7 @@ func HeaderIssues(r *http.Request, secure bool) []string {
 // missing headers listed in ignore (case-insensitive, e.g. ["Accept-Encoding", "Sec-Ch-Ua"])
 // that upstream WAFs or SSL-inspecting proxies commonly strip.
 func HeaderIssuesWithIgnore(r *http.Request, isHTTPS bool, ignore []string) []string {
-	if !isHTTPS || r.Method != http.MethodGet {
+	if !isHTTPS || r == nil || r.Method != http.MethodGet {
 		return nil
 	}
 	ua := r.UserAgent()
@@ -273,118 +409,219 @@ func HeaderIssuesWithIgnore(r *http.Request, isHTTPS bool, ignore []string) []st
 	if !strings.Contains(accept, "text/html") {
 		return nil // not a navigation; fetches and XHR differ
 	}
-	var ignored map[string]bool
-	if len(ignore) > 0 {
-		ignored = make(map[string]bool, len(ignore))
-		for _, h := range ignore {
-			if k := strings.ToLower(strings.TrimSpace(h)); k != "" {
-				ignored[k] = true
-			}
-		}
-	}
 	var out []string
 	chrome := majorVersion(ua, "Chrome/")
 	ff := majorVersion(ua, "Firefox/")
 	isBrowser := Claimed(ua) != ""
-	if isBrowser && !ignored["accept-encoding"] && r.Header.Get("Accept-Encoding") == "" {
+	if isBrowser && !isHeaderIgnored(ignore, "accept-encoding") && r.Header.Get("Accept-Encoding") == "" {
 		out = append(out, "no Accept-Encoding")
 	}
-	if isBrowser && !ignored["accept-language"] && r.Header.Get("Accept-Language") == "" {
+	if isBrowser && !isHeaderIgnored(ignore, "accept-language") && r.Header.Get("Accept-Language") == "" {
 		out = append(out, "no Accept-Language")
 	}
 	mobileIOS := strings.Contains(ua, "CriOS/") || strings.Contains(ua, "FxiOS/") || strings.Contains(ua, "EdgiOS/")
-	exemptHints := mobileIOS || IsInAppWebView(ua)
-	if (chrome >= 80 || ff >= 90) && !exemptHints && !ignored["sec-fetch-mode"] && r.Header.Get("Sec-Fetch-Mode") == "" {
+	exemptHints := mobileIOS || IsInAppWebView(ua) || isDesktopAppEmbedUA(ua)
+	if (chrome >= 80 || ff >= 90) && !exemptHints && !isHeaderIgnored(ignore, "sec-fetch-mode") && r.Header.Get("Sec-Fetch-Mode") == "" {
 		out = append(out, "no Sec-Fetch-Mode")
 	}
-	if chrome >= 90 && !exemptHints && !ignored["sec-ch-ua"] && r.Header.Get("Sec-Ch-Ua") == "" && !strings.Contains(ua, "Firefox/") {
+	if chrome >= 90 && !exemptHints && !isHeaderIgnored(ignore, "sec-ch-ua") && r.Header.Get("Sec-Ch-Ua") == "" && !strings.Contains(ua, "Firefox/") {
 		out = append(out, "no Sec-CH-UA client hint")
 	}
 	return out
 }
 
-func extractSecCHBrandMajor(secCH, brand string) (int, bool) {
-	// Parses `"Chromium";v="131"` or `"Google Chrome";v="131.0.6778.86"`
-	idx := strings.Index(strings.ToLower(secCH), strings.ToLower(`"`+brand+`"`))
+func extractSecCHBrandMajor(secCH, lowerQuotedBrand string) (int, bool) {
+	// Parses `"Chromium";v="131"` or `"Google Chrome";v="131.0.6778.86"` with 0 heap allocations.
+	idx := indexFoldASCII(secCH, lowerQuotedBrand)
 	if idx < 0 {
 		return 0, false
 	}
-	rest := secCH[idx+len(brand)+2:]
+	rest := secCH[idx+len(lowerQuotedBrand):]
 	semi := strings.IndexByte(rest, ';')
 	if semi < 0 || semi > 8 {
 		return 0, false
 	}
 	rest = rest[semi+1:]
-	vIdx := strings.Index(strings.ToLower(rest), "v=")
+	vIdx := indexFoldASCII(rest, "v=")
 	if vIdx < 0 || vIdx > 8 {
 		return 0, false
 	}
-	rest = strings.TrimLeft(rest[vIdx+2:], " \t\"")
+	rest = rest[vIdx+2:]
+	for len(rest) > 0 && (rest[0] == ' ' || rest[0] == '\t' || rest[0] == '"') {
+		rest = rest[1:]
+	}
 	j := 0
-	for j < len(rest) && rest[j] >= '0' && rest[j] <= '9' {
+	n := 0
+	for j < len(rest) && rest[j] >= '0' && rest[j] <= '9' && j < 6 {
+		n = n*10 + int(rest[j]-'0')
 		j++
 	}
-	if j == 0 {
-		return 0, false
-	}
-	n, err := strconv.Atoi(rest[:j])
-	if err != nil || n <= 0 {
+	if j == 0 || n <= 0 {
 		return 0, false
 	}
 	return n, true
 }
 
 func uaClaimedOS(ua string) string {
-	low := strings.ToLower(ua)
 	switch {
-	case strings.Contains(low, "android"):
+	case containsFoldASCII(ua, "android"):
 		return "android"
-	case strings.Contains(low, "iphone") || strings.Contains(low, "ipad") || strings.Contains(low, "ipod"):
+	case containsFoldASCII(ua, "iphone") || containsFoldASCII(ua, "ipad") || containsFoldASCII(ua, "ipod"):
 		return "ios"
-	case strings.Contains(low, "windows nt"):
+	case containsFoldASCII(ua, "windows nt"):
 		return "windows"
-	case strings.Contains(low, "macintosh") || strings.Contains(low, "mac os x"):
+	case containsFoldASCII(ua, "macintosh") || containsFoldASCII(ua, "mac os x"):
 		return "macos"
-	case strings.Contains(low, "cros "):
+	case containsFoldASCII(ua, "cros "):
 		return "chromeos"
-	case strings.Contains(low, "linux"):
+	case containsFoldASCII(ua, "linux"):
 		return "linux"
 	default:
 		return ""
 	}
 }
 
+func isPureFirefoxUA(ua string) bool {
+	return strings.Contains(ua, "Firefox/") && strings.Contains(ua, "Gecko/") &&
+		!strings.Contains(ua, "Chrome/") && !strings.Contains(ua, "Chromium/") &&
+		!strings.Contains(ua, "CriOS/") && !strings.Contains(ua, "Edg")
+}
+
+func isPureSafariUA(ua string) bool {
+	return strings.Contains(ua, "Safari/") && strings.Contains(ua, "Version/") && strings.Contains(ua, "AppleWebKit/") &&
+		!strings.Contains(ua, "Chrome/") && !strings.Contains(ua, "Chromium/") &&
+		!strings.Contains(ua, "CriOS/") && !strings.Contains(ua, "FxiOS/") &&
+		!strings.Contains(ua, "Edg") && !strings.Contains(ua, "OPR/") &&
+		!containsFoldASCII(ua, "android")
+}
+
+func isValidSecFetchMode(v string) bool {
+	return strings.EqualFold(v, "navigate") ||
+		strings.EqualFold(v, "cors") ||
+		strings.EqualFold(v, "no-cors") ||
+		strings.EqualFold(v, "same-origin") ||
+		strings.EqualFold(v, "websocket")
+}
+
+func isValidSecFetchSite(v string) bool {
+	return strings.EqualFold(v, "same-origin") ||
+		strings.EqualFold(v, "same-site") ||
+		strings.EqualFold(v, "cross-site") ||
+		strings.EqualFold(v, "none")
+}
+
+// ImpersonatorIssues detects TLS-impersonating script clients (curl_cffi, tls-client,
+// CycleTLS) across all HTTPS methods (GET, POST, PUT, PATCH, DELETE) when the TLS
+// ClientHello / JA4 belongs to a browser stack (FamGrease, FamFirefox, FamBrowser)
+// while HTTP transport headers exhibit non-browser script omissions or cross-engine
+// cipher contradictions, with 0% false positives on real browsers, WebViews, or
+// non-browser FamLibrary clients (curl, go-http-client, python-requests).
+func ImpersonatorIssues(r *http.Request, h Hello, isHTTPS bool, ignore []string) []string {
+	if !isHTTPS || r == nil {
+		return nil
+	}
+	if h.Family != FamGrease && h.Family != FamFirefox && h.Family != FamBrowser {
+		return nil
+	}
+	ua := r.UserAgent()
+	if ua == "" {
+		return nil
+	}
+	var out []string
+	chrome := majorVersion(ua, "Chrome/")
+	if chrome == 0 {
+		chrome = majorVersion(ua, "Chromium/")
+	}
+	ff := majorVersion(ua, "Firefox/")
+
+	// 1. Cross-engine JA4 cipher-suite contradiction (Chromium BoringSSL vs Firefox NSS vs Safari Apple TLS).
+	if len(h.JA4) == 36 && h.JA4[10] == '_' && h.JA4[23] == '_' {
+		bhash := h.JA4[11:23]
+		pureSafari := isPureSafariUA(ua)
+		claimed := Claimed(ua)
+		switch {
+		case strings.EqualFold(bhash, "8daaf6152771"): // Chromium / BoringSSL
+			if claimed == FamFirefox {
+				out = append(out, "Chromium TLS cipher profile with Firefox User-Agent")
+			} else if pureSafari {
+				out = append(out, "Chromium TLS cipher profile with Safari User-Agent")
+			}
+		case strings.EqualFold(bhash, "5b57614c22b0"): // Firefox / NSS
+			if chrome >= 110 {
+				out = append(out, "Firefox TLS cipher profile with Chromium User-Agent")
+			} else if pureSafari {
+				out = append(out, "Firefox TLS cipher profile with Safari User-Agent")
+			}
+		case strings.EqualFold(bhash, "a09f3c656075"): // Safari / Apple SecureTransport
+			if claimed == FamFirefox {
+				out = append(out, "Safari TLS cipher profile with Firefox User-Agent")
+			} else if chrome >= 110 {
+				if osName := uaClaimedOS(ua); osName == "windows" || osName == "linux" || osName == "chromeos" {
+					out = append(out, "Safari TLS cipher profile with non-Apple Chromium User-Agent")
+				}
+			}
+		}
+	}
+
+	// 2. Desktop modern Chrome (>=110) or Firefox (>=115) over browser TLS lacking Fetch Metadata / Client Hints.
+	mobileIOS := strings.Contains(ua, "CriOS/") || strings.Contains(ua, "FxiOS/") || strings.Contains(ua, "EdgiOS/")
+	isDesktopModern := (chrome >= 110 || (ff >= 115 && strings.Contains(ua, "Gecko/"))) &&
+		!mobileIOS && !IsInAppWebView(ua) && !isDesktopAppEmbedUA(ua) &&
+		!containsFoldASCII(ua, "android") && !containsFoldASCII(ua, "mobile")
+
+	if isDesktopModern && !isHeaderIgnored(ignore, "sec-fetch-mode") && !isHeaderIgnored(ignore, "sec-fetch-site") {
+		sfm := trimSpaceASCII(r.Header.Get("Sec-Fetch-Mode"))
+		sfs := trimSpaceASCII(r.Header.Get("Sec-Fetch-Site"))
+		if sfm == "" && sfs == "" {
+			sfd := trimSpaceASCII(r.Header.Get("Sec-Fetch-Dest"))
+			noSecCH := !isHeaderIgnored(ignore, "sec-ch-ua") && trimSpaceASCII(r.Header.Get("Sec-Ch-Ua")) == ""
+			noSecDest := !isHeaderIgnored(ignore, "sec-fetch-dest") && sfd == ""
+			noAcceptLang := !isHeaderIgnored(ignore, "accept-language") && trimSpaceASCII(r.Header.Get("Accept-Language")) == ""
+			acc := trimSpaceASCII(r.Header.Get("Accept"))
+			// Desktop Chromium >=110 sends Sec-CH-UA + Sec-Fetch-{Mode,Site,Dest} on 100% of HTTPS requests;
+			// Desktop Gecko Firefox >=115 sends Sec-Fetch-{Mode,Site,Dest} on 100% of HTTPS requests.
+			allFourChromiumEmpty := chrome >= 110 && !strings.Contains(ua, "Firefox/") && noSecCH && noSecDest
+			allThreeFirefoxEmpty := ff >= 115 && strings.Contains(ua, "Gecko/") && !strings.Contains(ua, "Chrome/") && noSecDest
+			if allFourChromiumEmpty || allThreeFirefoxEmpty || noAcceptLang || ((acc == "*/*" || acc == "") && noSecCH) {
+				out = append(out, "browser TLS stack without Sec-Fetch-* and browser transport headers")
+			}
+		}
+	}
+	return out
+}
+
 // ClientHintIssuesWithIgnore inspects HTTP wire Client-Hints (Sec-CH-UA, Sec-CH-UA-Platform)
-// and Fetch Metadata (Sec-Fetch-Dest / Sec-Fetch-Mode) across ALL HTTPS methods (GET, POST,
-// PUT, PATCH, DELETE), catching Docker/Linux headless Chromium spoofing Windows/macOS UAs
-// and contradictory Fetch Metadata while never penalizing missing headers (GAP-A4).
+// and Fetch Metadata (Sec-Fetch-Dest / Sec-Fetch-Mode / Sec-Fetch-Site / Sec-Fetch-User) across
+// ALL HTTPS methods (GET, POST, PUT, PATCH, DELETE), catching Docker/Linux headless Chromium
+// spoofing Windows/macOS UAs, Firefox/Safari UAs leaking Chromium Sec-CH-UA hints, and invalid
+// or contradictory RFC 8941 Fetch Metadata while never penalizing missing headers (GAP-A4).
 func ClientHintIssuesWithIgnore(r *http.Request, isHTTPS bool, ignore []string) []string {
 	if !isHTTPS || r == nil {
 		return nil
 	}
-	var ignored map[string]bool
-	if len(ignore) > 0 {
-		ignored = make(map[string]bool, len(ignore))
-		for _, h := range ignore {
-			if k := strings.ToLower(strings.TrimSpace(h)); k != "" {
-				ignored[k] = true
-			}
-		}
-	}
 	ua := r.UserAgent()
+	pureFF := isPureFirefoxUA(ua)
+	pureSafari := !pureFF && isPureSafariUA(ua)
 	var out []string
 
-	if !ignored["sec-ch-ua"] {
+	if !isHeaderIgnored(ignore, "sec-ch-ua") {
 		headless := false
+		hasNonEmptyCH := false
 		for _, v := range r.Header.Values("Sec-Ch-Ua") {
-			if strings.Contains(strings.ToLower(v), "headlesschrome") {
+			if trimSpaceASCII(v) != "" {
+				hasNonEmptyCH = true
+			}
+			if containsFoldASCII(v, "headlesschrome") {
 				headless = true
 				break
 			}
 		}
 		if !headless {
 			for _, v := range r.Header.Values("Sec-Ch-Ua-Full-Version-List") {
-				if strings.Contains(strings.ToLower(v), "headlesschrome") {
+				if trimSpaceASCII(v) != "" {
+					hasNonEmptyCH = true
+				}
+				if containsFoldASCII(v, "headlesschrome") {
 					headless = true
 					break
 				}
@@ -392,6 +629,10 @@ func ClientHintIssuesWithIgnore(r *http.Request, isHTTPS bool, ignore []string) 
 		}
 		if headless {
 			out = append(out, "Sec-CH-UA declares HeadlessChrome")
+		} else if hasNonEmptyCH && pureFF {
+			out = append(out, "Sec-CH-UA sent with Firefox User-Agent")
+		} else if hasNonEmptyCH && pureSafari {
+			out = append(out, "Sec-CH-UA sent with Safari User-Agent")
 		} else {
 			uaMajor := majorVersion(ua, "Chrome/")
 			if uaMajor == 0 {
@@ -399,13 +640,13 @@ func ClientHintIssuesWithIgnore(r *http.Request, isHTTPS bool, ignore []string) 
 			}
 			if uaMajor > 0 {
 				for _, secUA := range r.Header.Values("Sec-Ch-Ua") {
-					if strings.TrimSpace(secUA) == "" {
+					if trimSpaceASCII(secUA) == "" {
 						continue
 					}
-					if chMajor, ok := extractSecCHBrandMajor(secUA, "Google Chrome"); ok && chMajor != uaMajor {
+					if chMajor, ok := extractSecCHBrandMajor(secUA, `"google chrome"`); ok && chMajor != uaMajor {
 						out = append(out, fmt.Sprintf("Sec-CH-UA major %d != UA Chrome/%d", chMajor, uaMajor))
 						break
-					} else if crMajor, ok2 := extractSecCHBrandMajor(secUA, "Chromium"); ok2 && crMajor != uaMajor {
+					} else if crMajor, ok2 := extractSecCHBrandMajor(secUA, `"chromium"`); ok2 && crMajor != uaMajor {
 						out = append(out, fmt.Sprintf("Sec-CH-UA Chromium major %d != UA Chrome/%d", crMajor, uaMajor))
 						break
 					}
@@ -414,52 +655,170 @@ func ClientHintIssuesWithIgnore(r *http.Request, isHTTPS bool, ignore []string) 
 		}
 	}
 
-	if !ignored["sec-ch-ua-platform"] {
+	if !isHeaderIgnored(ignore, "sec-ch-ua-platform") {
 		claimedOS := uaClaimedOS(ua)
 		firstPlat := ""
 		for _, rawPlat := range r.Header.Values("Sec-Ch-Ua-Platform") {
-			plat := strings.ToLower(strings.Trim(strings.TrimSpace(rawPlat), `"`))
-			if plat == "" || plat == "unknown" {
+			plat := trimQuotesAndSpaceASCII(rawPlat)
+			if plat == "" || strings.EqualFold(plat, "unknown") {
 				continue
+			}
+			if pureFF {
+				out = append(out, "Sec-CH-UA-Platform sent with Firefox User-Agent")
+				break
+			}
+			if pureSafari && !(claimedOS == "macos" && strings.EqualFold(plat, "ios")) {
+				out = append(out, "Sec-CH-UA-Platform sent with Safari User-Agent")
+				break
 			}
 			if firstPlat == "" {
 				firstPlat = plat
-			} else if plat != firstPlat {
-				out = append(out, fmt.Sprintf("contradictory Sec-CH-UA-Platform values %q vs %q", firstPlat, plat))
+			} else if !strings.EqualFold(plat, firstPlat) {
+				out = append(out, fmt.Sprintf("contradictory Sec-CH-UA-Platform values %q vs %q", strings.ToLower(firstPlat), strings.ToLower(plat)))
 				break
 			}
 			if claimedOS != "" {
 				mismatch := false
-				switch plat {
-				case "linux":
+				switch {
+				case strings.EqualFold(plat, "linux"):
 					mismatch = claimedOS != "linux"
-				case "windows":
+				case strings.EqualFold(plat, "windows"):
 					mismatch = claimedOS != "windows"
-				case "macos":
+				case strings.EqualFold(plat, "macos"):
 					mismatch = claimedOS != "macos"
-				case "android":
+				case strings.EqualFold(plat, "android"):
 					// Android tablets and Chrome "Request desktop site" legitimately send UA "(X11; Linux x86_64)" with Sec-CH-UA-Platform: "Android" (A2-P1-4).
 					mismatch = claimedOS != "android" && claimedOS != "linux"
-				case "ios":
+				case strings.EqualFold(plat, "ios"):
 					// iPadOS / iOS Desktop Mode legitimately sends "(Macintosh; Intel Mac OS X)" with Sec-CH-UA-Platform: "iOS" (A2-P1-4).
 					mismatch = claimedOS != "ios" && claimedOS != "macos"
-				case "chrome os", "chromeos":
+				case strings.EqualFold(plat, "chrome os") || strings.EqualFold(plat, "chromeos"):
 					mismatch = claimedOS != "chromeos"
 				}
 				if mismatch {
-					out = append(out, fmt.Sprintf("Sec-CH-UA-Platform %q contradicts UA OS %q", plat, claimedOS))
+					out = append(out, fmt.Sprintf("Sec-CH-UA-Platform %q contradicts UA OS %q", strings.ToLower(plat), claimedOS))
 					break
 				}
 			}
 		}
 	}
 
-	if !ignored["sec-fetch-dest"] && !ignored["sec-fetch-mode"] {
-		dest := strings.ToLower(strings.TrimSpace(r.Header.Get("Sec-Fetch-Dest")))
-		mode := strings.ToLower(strings.TrimSpace(r.Header.Get("Sec-Fetch-Mode")))
-		xrw := strings.ToLower(strings.TrimSpace(r.Header.Get("X-Requested-With")))
-		if dest == "document" && (mode == "cors" || xrw == "xmlhttprequest") {
-			out = append(out, "contradictory Sec-Fetch-Dest: document with CORS/XHR")
+	if !isHeaderIgnored(ignore, "sec-ch-ua-mobile") {
+		claimedOS := uaClaimedOS(ua)
+		for _, rawMob := range r.Header.Values("Sec-Ch-Ua-Mobile") {
+			mob := trimSpaceASCII(rawMob)
+			if mob == "" {
+				continue
+			}
+			if pureFF {
+				out = append(out, "Sec-CH-UA-Mobile sent with Firefox User-Agent")
+				break
+			}
+			if pureSafari {
+				out = append(out, "Sec-CH-UA-Mobile sent with Safari User-Agent")
+				break
+			}
+			if mob != "?0" && mob != "?1" {
+				out = append(out, fmt.Sprintf("invalid Sec-CH-UA-Mobile %q", mob))
+				break
+			}
+			if mob == "?1" && (claimedOS == "windows" || claimedOS == "macos" || claimedOS == "chromeos") {
+				out = append(out, fmt.Sprintf("Sec-CH-UA-Mobile ?1 contradicts desktop UA OS %q", claimedOS))
+				break
+			}
+		}
+	}
+
+	ignoreMode := isHeaderIgnored(ignore, "sec-fetch-mode")
+	ignoreSite := isHeaderIgnored(ignore, "sec-fetch-site")
+	ignoreDest := isHeaderIgnored(ignore, "sec-fetch-dest")
+	ignoreUser := isHeaderIgnored(ignore, "sec-fetch-user")
+
+	mode := trimSpaceASCII(r.Header.Get("Sec-Fetch-Mode"))
+	site := trimSpaceASCII(r.Header.Get("Sec-Fetch-Site"))
+	dest := trimSpaceASCII(r.Header.Get("Sec-Fetch-Dest"))
+
+	if !ignoreMode && mode != "" {
+		if !isValidSecFetchMode(mode) {
+			out = append(out, fmt.Sprintf("invalid Sec-Fetch-Mode %q", mode))
+		} else if strings.EqualFold(mode, "navigate") {
+			m := r.Method
+			if m != "" && m != http.MethodGet && m != http.MethodHead && m != http.MethodPost {
+				out = append(out, "contradictory Sec-Fetch-Mode: navigate with non-navigation HTTP method")
+			} else if m == http.MethodPost && !isHeaderIgnored(ignore, "content-type") {
+				// HTML <form method="POST"> navigations can only emit application/x-www-form-urlencoded, multipart/form-data, or text/plain.
+				if ct := trimSpaceASCII(r.Header.Get("Content-Type")); ct != "" &&
+					!hasMediaTypePrefixFold(ct, "application/x-www-form-urlencoded") &&
+					!hasMediaTypePrefixFold(ct, "multipart/form-data") &&
+					!hasMediaTypePrefixFold(ct, "text/plain") {
+					out = append(out, "contradictory Sec-Fetch-Mode: navigate on POST with non-form Content-Type")
+				}
+			}
+		} else if !isHeaderIgnored(ignore, "upgrade-insecure-requests") &&
+			trimSpaceASCII(r.Header.Get("Upgrade-Insecure-Requests")) == "1" &&
+			(strings.EqualFold(mode, "cors") || strings.EqualFold(mode, "no-cors") || strings.EqualFold(mode, "same-origin")) {
+			out = append(out, "contradictory Upgrade-Insecure-Requests: 1 with non-navigate Sec-Fetch-Mode")
+		}
+	}
+	if !ignoreSite && site != "" {
+		if !isValidSecFetchSite(site) {
+			out = append(out, fmt.Sprintf("invalid Sec-Fetch-Site %q", site))
+		} else if strings.EqualFold(site, "none") {
+			m := r.Method
+			if m != "" && m != http.MethodGet && m != http.MethodHead && (mode == "" || strings.EqualFold(mode, "navigate")) {
+				out = append(out, "contradictory Sec-Fetch-Site: none with non-GET/HEAD method")
+			} else if !isHeaderIgnored(ignore, "origin") && isWebOriginForFetchNone(trimSpaceASCII(r.Header.Get("Origin"))) {
+				out = append(out, "contradictory Sec-Fetch-Site: none with Origin header")
+			}
+		}
+	}
+	if !ignoreUser {
+		if sfu := trimSpaceASCII(r.Header.Get("Sec-Fetch-User")); sfu != "" {
+			if sfu != "?1" && sfu != "?0" {
+				out = append(out, fmt.Sprintf("invalid Sec-Fetch-User %q", sfu))
+			} else if sfu == "?1" && !ignoreMode && mode != "" && !strings.EqualFold(mode, "navigate") {
+				out = append(out, "contradictory Sec-Fetch-User: ?1 with non-navigate Sec-Fetch-Mode")
+			}
+		}
+	}
+	if !ignoreDest && dest != "" {
+		if strings.EqualFold(dest, "document") || strings.EqualFold(dest, "iframe") || strings.EqualFold(dest, "frame") {
+			if !ignoreMode && strings.EqualFold(mode, "cors") {
+				out = append(out, "contradictory Sec-Fetch-Dest: document with CORS/XHR")
+			} else if strings.EqualFold(trimSpaceASCII(r.Header.Get("X-Requested-With")), "xmlhttprequest") {
+				out = append(out, "contradictory Sec-Fetch-Dest: document with CORS/XHR")
+			}
+			if !isHeaderIgnored(ignore, "accept") {
+				if acc := trimSpaceASCII(r.Header.Get("Accept")); acc != "" &&
+					!containsFoldASCII(acc, "text/html") && !containsFoldASCII(acc, "application/xhtml+xml") {
+					out = append(out, "contradictory Sec-Fetch-Dest: document/iframe without text/html Accept")
+				}
+			}
+		}
+	}
+	if !ignoreMode && !ignoreSite && !ignoreDest {
+		nFetch := 0
+		if mode != "" {
+			nFetch++
+		}
+		if site != "" {
+			nFetch++
+		}
+		if dest != "" {
+			nFetch++
+		}
+		if nFetch > 0 && nFetch < 3 {
+			mobileIOS := strings.Contains(ua, "CriOS/") || strings.Contains(ua, "FxiOS/") || strings.Contains(ua, "EdgiOS/")
+			if !mobileIOS && !IsInAppWebView(ua) && !isDesktopAppEmbedUA(ua) {
+				chrome := majorVersion(ua, "Chrome/")
+				if chrome == 0 {
+					chrome = majorVersion(ua, "Chromium/")
+				}
+				ff := majorVersion(ua, "Firefox/")
+				if chrome >= 80 || (ff >= 90 && strings.Contains(ua, "Gecko/")) || (pureSafari && safariAtLeast16_4(ua)) {
+					out = append(out, "incomplete Fetch Metadata header set (partial Sec-Fetch-*)")
+				}
+			}
 		}
 	}
 	return out

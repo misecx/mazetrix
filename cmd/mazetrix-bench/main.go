@@ -31,6 +31,7 @@ type result struct {
 	RPS        float64 `json:"rps"`
 	P50        float64 `json:"p50_ms"`
 	P90        float64 `json:"p90_ms"`
+	P95        float64 `json:"p95_ms"`
 	P99        float64 `json:"p99_ms"`
 	P999       float64 `json:"p999_ms"`
 	Max        float64 `json:"max_ms"`
@@ -110,6 +111,10 @@ func main() {
 					req.Header.Set("Authorization", bearerTok)
 					req.Header.Set("Sec-Fetch-Mode", "cors")
 					req.Header.Set("Sec-Fetch-Dest", "empty")
+					req.Header.Set("Sec-Fetch-Site", "same-origin")
+				} else if strings.HasSuffix(targetURL, ".css") {
+					req.Header.Set("Sec-Fetch-Mode", "no-cors")
+					req.Header.Set("Sec-Fetch-Dest", "style")
 					req.Header.Set("Sec-Fetch-Site", "same-origin")
 				} else {
 					req.Header.Set("Sec-Fetch-Mode", "navigate")
@@ -199,6 +204,7 @@ func main() {
 		RPS:        float64(n) / dur.Seconds(),
 		P50:        q(0.50),
 		P90:        q(0.90),
+		P95:        q(0.95),
 		P99:        q(0.99),
 		P999:       q(0.999),
 		Max:        float64(maxUs.Load()) / 1000.0,
@@ -211,6 +217,6 @@ func main() {
 		_ = json.NewEncoder(os.Stdout).Encode(r)
 		return
 	}
-	fmt.Printf("%s c=%d n=%d err=%d rps=%.0f p50=%.3fms p90=%.3fms p99=%.3fms p99.9=%.3fms max=%.1fms\n",
-		r.URL, r.Conc, r.Requests, r.Errors, r.RPS, r.P50, r.P90, r.P99, r.P999, r.Max)
+	fmt.Printf("%s c=%d n=%d err=%d rps=%.0f p50=%.3fms p90=%.3fms p95=%.3fms p99=%.3fms p99.9=%.3fms max=%.1fms\n",
+		r.URL, r.Conc, r.Requests, r.Errors, r.RPS, r.P50, r.P90, r.P95, r.P99, r.P999, r.Max)
 }

@@ -172,3 +172,58 @@ func TestJourneyLockOrderConcurrencyAndSwarmAutoRatchet(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+func TestRound2JourneyEpochUint32NoTruncation(t *testing.T) {
+	if sz := unsafe.Sizeof(JourneyStep{}); sz != 84 {
+		t.Fatalf("expected sizeof(JourneyStep) == 84 bytes (0-byte arena growth), got %d", sz)
+	}
+	assertZeroPointers(t, reflect.TypeOf(journeySlot{}), "journeySlot")
+
+	cfg := config.Default()
+	cfg.DataDir = ""
+	if err := cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	st, err := NewStore(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	// Realistic 2026 6-hour epoch ID (> uint16 max 65535): 83255 (previously truncated to 83255 & 0xffff = 17719).
+	const wantEpoch uint32 = 83255
+	st.SetEpochController(func() (uint32, uint32, int64) {
+		return wantEpoch, 2, time.Now().Unix()
+	}, nil)
+
+	// Verify 1-hit inline session graph preserves full uint32 Epoch.
+	sInline := st.Get("198.51.100.210", "Strix/1.0")
+	st.Signal(sInline, "agent_header", 65, "/.env", "x-strix agent header")
+	gInline, ok := st.BuildForensicGraph(sInline.ID, nil)
+	if !ok || len(gInline.Nodes) != 1 || gInline.Nodes[0].Epoch != wantEpoch {
+		t.Fatalf("1-hit inline graph truncated Epoch: ok=%v nodes=%+v (want %d)", ok, gInline.Nodes, wantEpoch)
+	}
+	if len(gInline.Waterfall) != 1 || gInline.Waterfall[0].Epoch != wantEpoch || gInline.Waterfall[0].Label != "agent_header" {
+		t.Fatalf("1-hit waterfall mismatch: %+v", gInline.Waterfall)
+	}
+
+	// Verify multi-hop arena slot graph preserves full uint32 Epoch on every node & waterfall step.
+	sMulti := st.Get("198.51.100.211", "Strix/1.0")
+	st.Signal(sMulti, "agent_header", 65, "/.env", "x-strix agent header")
+	_ = st.Get("198.51.100.211", "Strix/1.0")
+	st.DecoyHop(sMulti, "GET", "/.well-known/agent.json", "/.env", "decoy_a2a", 1200, 5*time.Millisecond, time.Millisecond)
+	gMulti, ok := st.BuildForensicGraph(sMulti.ID, nil)
+	if !ok || len(gMulti.Nodes) != 2 {
+		t.Fatalf("expected 2-node multi-hop graph, got ok=%v nodes=%+v", ok, gMulti.Nodes)
+	}
+	for i, n := range gMulti.Nodes {
+		if n.Epoch != wantEpoch {
+			t.Fatalf("node[%d] (%s) truncated Epoch=%d, want %d", i, n.Path, n.Epoch, wantEpoch)
+		}
+	}
+	for i, w := range gMulti.Waterfall {
+		if w.Epoch != wantEpoch {
+			t.Fatalf("waterfall[%d] (%s) truncated Epoch=%d, want %d", i, w.Path, w.Epoch, wantEpoch)
+		}
+	}
+}

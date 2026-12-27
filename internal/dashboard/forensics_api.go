@@ -16,6 +16,100 @@ import (
 	"github.com/misecx/mazetrix/internal/siem"
 )
 
+// AIDefenseSignalHit summarizes one triggered counter-AI or red-team detection signal.
+type AIDefenseSignalHit struct {
+	Signal  string `json:"signal"`
+	Count   int    `json:"count"`
+	MITREID string `json:"mitre_id,omitempty"`
+}
+
+// AIDefenseShield summarizes live posture and hit telemetry for one counter-AI shield pillar.
+type AIDefenseShield struct {
+	ID              string               `json:"id"`
+	State           string               `json:"state"` // active | alert | monitor | quiet | disabled
+	Enabled         bool                 `json:"enabled"`
+	Hits            int                  `json:"hits"`
+	Pivots          int                  `json:"pivots,omitempty"`
+	DecoysServed    int64                `json:"decoys_served,omitempty"`
+	LatencySource   string               `json:"latency_source,omitempty"`
+	P50Ms           float64              `json:"p50_ms,omitempty"`
+	P95Ms           float64              `json:"p95_ms,omitempty"`
+	P99Ms           float64              `json:"p99_ms,omitempty"`
+	SampleCount     uint64               `json:"sample_count,omitempty"`
+	TimeAsymmetry   float64              `json:"time_asymmetry,omitempty"`
+	HeldSec         float64              `json:"held_sec,omitempty"`
+	EstTokens       int64                `json:"est_tokens,omitempty"`
+	EstCostUSD      float64              `json:"est_cost_usd,omitempty"`
+	GlobalEpoch     uint32               `json:"global_epoch,omitempty"`
+	RatchetCount    uint32               `json:"ratchet_count,omitempty"`
+	ArenaUsed       int                  `json:"arena_used,omitempty"`
+	ArenaCapacity   int                  `json:"arena_capacity,omitempty"`
+	ConfigSummary   string               `json:"config_summary"`
+	SignalsTracked  []string             `json:"signals_tracked,omitempty"`
+	SignalBreakdown []AIDefenseSignalHit `json:"signal_breakdown,omitempty"`
+}
+
+// AIDefensePosture aggregates live counter-AI & autonomous red-team defense coverage for the SOC Console.
+type AIDefensePosture struct {
+	OverallState        string            `json:"overall_state"` // active | alert | monitor_only | quiet
+	ActiveShields       int               `json:"active_shields"`
+	TotalShields        int               `json:"total_shields"`
+	TotalCounterAIHits  int               `json:"total_counter_ai_hits"`
+	PromptShieldEnabled bool              `json:"prompt_shield_enabled"`
+	PromptShieldRules   int               `json:"prompt_shield_rules"`
+	StealthSteering     bool              `json:"stealth_steering"`
+	WAFSafeDecoy        bool              `json:"waf_safe_decoy"`
+	Shields             []AIDefenseShield `json:"shields"`
+}
+
+var dashboardMITREFallback = map[string]struct {
+	tactic string
+	ids    []string
+}{
+	"tls_impersonator":          {"Defense Evasion", []string{"T1036", "T1595.002"}},
+	"tls_transport_drift":       {"Defense Evasion", []string{"T1036", "T1595"}},
+	"tls_ua_mismatch":           {"Defense Evasion", []string{"T1036"}},
+	"sec_ch_mismatch":           {"Defense Evasion", []string{"T1036"}},
+	"header_mismatch":           {"Reconnaissance", []string{"T1595.002"}},
+	"clearance_fp_mismatch":     {"Defense Evasion", []string{"T1550.004"}},
+	"automation_js":             {"Reconnaissance", []string{"T1595"}},
+	"headless_webgl":            {"Reconnaissance", []string{"T1595"}},
+	"schema_fuzz_cadence":       {"Reconnaissance", []string{"T1595.002", "T1190"}},
+	"agentic_killchain_cadence": {"Reconnaissance", []string{"T1595.002"}},
+	"graphql_depth_abuse":       {"Initial Access", []string{"T1190", "T1499"}},
+	"graphql_alias_batch":       {"Initial Access", []string{"T1190", "T1499"}},
+	"graphql_batch_abuse":       {"Initial Access", []string{"T1190"}},
+	"graphql_introspection":     {"Discovery", []string{"T1595.002"}},
+	"bola_id_enum":              {"Discovery", []string{"T1087", "T1190"}},
+	"bola_multi_principal":      {"Credential Access", []string{"T1078", "T1190"}},
+	"method_tamper":             {"Initial Access", []string{"T1190"}},
+	"agent_header":              {"Reconnaissance", []string{"T1595.002"}},
+	"jwks_kid_pivot":            {"Credential Access", []string{"T1552", "T1606.002", "T1078"}},
+	"cursor_lease_pivot":        {"Lateral Movement", []string{"T1550", "T1078"}},
+	"protocol_canary":           {"Reconnaissance", []string{"T1595"}},
+	"mcp_probe":                 {"Discovery", []string{"T1595.002"}},
+	"mcp_tool_call":             {"Execution", []string{"T1059", "T1190"}},
+	"honey_vuln_probe":          {"Initial Access", []string{"T1190"}},
+	"actor_linked_hard":         {"Command and Control", []string{"T1090", "T1078"}},
+	"actor_linked_soft":         {"Command and Control", []string{"T1090"}},
+	"session_ip_fanout":         {"Command and Control", []string{"T1090.003"}},
+	"dns_canary_callback":       {"Command and Control", []string{"T1071.004"}},
+	"decoy_path":                {"Discovery", []string{"T1083", "T1595.003"}},
+	"trap_link":                 {"Reconnaissance", []string{"T1595.003"}},
+	"decoy_mcp":                 {"Discovery", []string{"T1595.002"}},
+	"decoy_a2a":                 {"Discovery", []string{"T1595.002"}},
+	"decoy_jwks":                {"Credential Access", []string{"T1552", "T1595.002"}},
+	"decoy_graphql":             {"Discovery", []string{"T1595.002"}},
+	"decoy_rest":                {"Discovery", []string{"T1595.002"}},
+	"payload_sqli":              {"Initial Access", []string{"T1190"}},
+	"payload_xss":               {"Initial Access", []string{"T1190"}},
+	"payload_rce":               {"Execution", []string{"T1190", "T1059"}},
+	"payload_lfi":               {"Initial Access", []string{"T1190", "T1005"}},
+	"payload_ssrf":              {"Initial Access", []string{"T1190"}},
+	"payload_ssti":              {"Execution", []string{"T1190"}},
+	"payload_xxe":               {"Initial Access", []string{"T1190"}},
+}
+
 func lookupMITREForForensics(sigOrKind string) (string, []string, bool) {
 	if sigOrKind == "" {
 		return "", nil, false
@@ -23,7 +117,212 @@ func lookupMITREForForensics(sigOrKind string) (string, []string, bool) {
 	if m, ok := siem.LookupMITRE(sigOrKind); ok {
 		return m.Tactic, m.ID, true
 	}
+	if fb, ok := dashboardMITREFallback[sigOrKind]; ok {
+		return fb.tactic, fb.ids, true
+	}
 	return "", nil, false
+}
+
+func collectShieldHits(sigTotals map[string]int, keys []string) (int, []AIDefenseSignalHit) {
+	total := 0
+	var breakdown []AIDefenseSignalHit
+	for _, k := range keys {
+		c := sigTotals[k]
+		if c <= 0 {
+			continue
+		}
+		total += c
+		mitreID := ""
+		if _, ids, ok := lookupMITREForForensics(k); ok && len(ids) > 0 {
+			mitreID = ids[0]
+		}
+		breakdown = append(breakdown, AIDefenseSignalHit{
+			Signal:  k,
+			Count:   c,
+			MITREID: mitreID,
+		})
+	}
+	// Deterministic descending sort by hit count, then signal name.
+	for i := 1; i < len(breakdown); i++ {
+		for j := i; j > 0; j-- {
+			a, b := breakdown[j-1], breakdown[j]
+			if b.Count > a.Count || (b.Count == a.Count && b.Signal < a.Signal) {
+				breakdown[j-1], breakdown[j] = b, a
+			} else {
+				break
+			}
+		}
+	}
+	return total, breakdown
+}
+
+func (d *Dashboard) buildAIDefensePosture(cfg *config.Config, sum core.Summary, quiet bool, pivotCount int, epoch, ratchets uint32, arenaUsed, arenaCap int) AIDefensePosture {
+	if cfg == nil {
+		cfg = config.Default()
+	}
+	monitorOnly := cfg.Scoring.Enforce == "log_only"
+	shieldState := func(enabled bool, hits int) string {
+		if !enabled {
+			return "disabled"
+		}
+		if quiet {
+			return "quiet"
+		}
+		if hits > 0 {
+			return "alert"
+		}
+		if monitorOnly {
+			return "monitor"
+		}
+		return "active"
+	}
+
+	transportSignals := []string{
+		"tls_impersonator", "tls_transport_drift", "tls_ua_mismatch",
+		"sec_ch_mismatch", "header_mismatch", "clearance_fp_mismatch",
+		"automation_js", "headless_webgl",
+	}
+	fuzzerSignals := []string{
+		"schema_fuzz_cadence", "agentic_killchain_cadence",
+		"graphql_depth_abuse", "graphql_alias_batch", "graphql_batch_abuse", "graphql_introspection",
+		"bola_id_enum", "bola_multi_principal", "bola_principal_diff", "method_tamper",
+		"jwt_tamper", "oast_ssrf_probe", "agent_header",
+		"payload_ssrf", "payload_sqli", "payload_rce", "payload_ssti", "payload_xxe", "payload_lfi",
+	}
+	lineageSignals := []string{
+		"jwks_kid_pivot", "cursor_lease_pivot", "protocol_canary", "ai_canary",
+		"honeytoken_used", "mcp_probe", "mcp_tool_call", "honey_vuln_probe",
+		"actor_linked_hard", "actor_linked_soft", "session_ip_fanout", "dns_canary_callback",
+		"decoy_a2a", "decoy_jwks", "decoy_mcp", "decoy_graphql", "decoy_rest",
+	}
+
+	tHits, tBreak := collectShieldHits(sum.Signals, transportSignals)
+	fHits, fBreak := collectShieldHits(sum.Signals, fuzzerSignals)
+	lHits, lBreak := collectShieldHits(sum.Signals, lineageSignals)
+
+	tEnabled := cfg.Detection.TLSFingerprint || cfg.Detection.HeaderConsistency || cfg.Detection.SensorJS
+	tSummaryParts := []string{}
+	if cfg.Detection.TLSFingerprint {
+		tSummaryParts = append(tSummaryParts, "JA4")
+	}
+	if cfg.Detection.HeaderConsistency {
+		tSummaryParts = append(tSummaryParts, "RFC8941 Sec-Fetch & CH")
+	}
+	if cfg.Detection.SensorJS {
+		tSummaryParts = append(tSummaryParts, "JS Sensor")
+	}
+	if cfg.Network.TrustOriginPullTLS {
+		tSummaryParts = append(tSummaryParts, "WAF Origin-Pull")
+	}
+	if len(tSummaryParts) == 0 {
+		tSummaryParts = append(tSummaryParts, "Passive UA")
+	}
+
+	fSummary := "400/422 Cadence · GraphQL Depth/Alias · IMDSv2/JWT"
+	if cfg.Detection.AllowGraphQLIntrospection {
+		fSummary = "400/422 Cadence · GraphQL Depth · IMDSv2/JWT (Introspect Allowed)"
+	}
+
+	lEnabled := cfg.Deception.AgentBait || cfg.Deception.HoneyVuln.Enabled
+	lSummary := "A2A/MCP · RSA-2048 JWKS kid · ETag/GraphQL Sinks"
+	if cfg.Deception.WAFSafeDecoy {
+		lSummary += " · WAF-Safe"
+	}
+
+	latSrc := "inspect"
+	lat := sum.InspectLatency
+	if sum.SidecarLatency.Count > 0 {
+		latSrc = "sidecar"
+		lat = sum.SidecarLatency
+	}
+
+	shields := []AIDefenseShield{
+		{
+			ID:              "transport_impersonation",
+			State:           shieldState(tEnabled, tHits),
+			Enabled:         tEnabled,
+			Hits:            tHits,
+			ConfigSummary:   strings.Join(tSummaryParts, " · "),
+			SignalsTracked:  transportSignals,
+			SignalBreakdown: tBreak,
+		},
+		{
+			ID:              "api_fuzzer_graphql_ssrf",
+			State:           shieldState(true, fHits),
+			Enabled:         true,
+			Hits:            fHits,
+			ConfigSummary:   fSummary,
+			SignalsTracked:  fuzzerSignals,
+			SignalBreakdown: fBreak,
+		},
+		{
+			ID:              "deception_lineage_traps",
+			State:           shieldState(lEnabled, lHits+pivotCount),
+			Enabled:         lEnabled,
+			Hits:            lHits,
+			Pivots:          pivotCount,
+			DecoysServed:    sum.DecoyRequests,
+			ConfigSummary:   lSummary,
+			SignalsTracked:  lineageSignals,
+			SignalBreakdown: lBreak,
+		},
+		{
+			ID:            "hotpath_mtd_asymmetry",
+			State:         shieldState(true, 0),
+			Enabled:       true,
+			LatencySource: latSrc,
+			P50Ms:         lat.P50Ms,
+			P95Ms:         lat.P95Ms,
+			P99Ms:         lat.P99Ms,
+			SampleCount:   lat.Count,
+			TimeAsymmetry: sum.TimeAsymmetry,
+			HeldSec:       sum.HeldSec + sum.TCPHeldSec,
+			EstTokens:     sum.EstTokens,
+			EstCostUSD:    sum.EstTokenUSD + sum.EstTimeUSD,
+			GlobalEpoch:   epoch,
+			RatchetCount:  ratchets,
+			ArenaUsed:     arenaUsed,
+			ArenaCapacity: arenaCap,
+			ConfigSummary: fmt.Sprintf("Epoch #%d · 0-GC-Ptr Arena · %s Mode", epoch, strings.ToUpper(firstNonEmpty(cfg.Mode, "gateway"))),
+		},
+	}
+
+	activeCnt := 0
+	for _, sh := range shields {
+		if sh.Enabled {
+			activeCnt++
+		}
+	}
+	ps := resolvePromptShield(cfg)
+	psActiveRules := 0
+	for _, r := range ps.Rules {
+		if r.Enabled {
+			psActiveRules++
+		}
+	}
+
+	totalHits := tHits + fHits + lHits
+	overall := "active"
+	switch {
+	case quiet:
+		overall = "quiet"
+	case totalHits > 0 || pivotCount > 0:
+		overall = "alert"
+	case monitorOnly:
+		overall = "monitor_only"
+	}
+
+	return AIDefensePosture{
+		OverallState:        overall,
+		ActiveShields:       activeCnt,
+		TotalShields:        len(shields),
+		TotalCounterAIHits:  totalHits,
+		PromptShieldEnabled: ps.Enabled,
+		PromptShieldRules:   psActiveRules,
+		StealthSteering:     cfg.Deception.Polymorphic.StealthSteering,
+		WAFSafeDecoy:        cfg.Deception.WAFSafeDecoy,
+		Shields:             shields,
+	}
 }
 
 func (d *Dashboard) handleSystemCockpit(w http.ResponseWriter, r *http.Request) {
@@ -67,13 +366,16 @@ func (d *Dashboard) handleSystemCockpit(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 
+	quiet := d.isQuietMode()
+	aiPosture := d.buildAIDefensePosture(cfg, sum, quiet, pivotCount, epoch, ratchets, arenaUsed, arenaCap)
+
 	writeJSON(w, map[string]any{
 		"generated_at": time.Now().UTC(),
 		"site":         cfg.EffectiveSiteID(),
 		"mode":         cfg.Mode,
 		"profile":      cfg.Profile,
 		"enforce":      cfg.Scoring.Enforce,
-		"quiet_mode":   d.isQuietMode(),
+		"quiet_mode":   quiet,
 		"summary":      sum,
 		"time_series":  series60,
 		"tarpit": map[string]any{
@@ -117,11 +419,12 @@ func (d *Dashboard) handleSystemCockpit(w http.ResponseWriter, r *http.Request) 
 			"ai_agents":       sum.AIAgents,
 			"trapped_total":   sum.Trapped,
 		},
-		"rings_status":    d.computeRingsStatus(cfg, sum),
-		"multi_ip_swarms": multiIPSwarms,
-		"ai_campaigns":    aiCampaigns,
-		"pivot_campaigns": pivotCount,
-		"top_threats":     roster,
+		"ai_defense_posture": aiPosture,
+		"rings_status":       d.computeRingsStatus(cfg, sum),
+		"multi_ip_swarms":    multiIPSwarms,
+		"ai_campaigns":       aiCampaigns,
+		"pivot_campaigns":    pivotCount,
+		"top_threats":        roster,
 	})
 }
 

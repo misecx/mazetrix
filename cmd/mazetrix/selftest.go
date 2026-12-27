@@ -65,6 +65,7 @@ func selftestCmd(args []string) error {
 	selftestPrepareAirGap(*cfgPath)
 
 	baseURL := strings.TrimRight(*target, "/")
+	ephemSecret := ""
 	var cleanup func()
 	if baseURL == "" {
 		up := httptest.NewServer(demosite.Handler())
@@ -72,6 +73,7 @@ func selftestCmd(args []string) error {
 		cfg.Upstream = up.URL
 		cfg.DataDir = ""
 		cfg.Secret = "selftest-ephemeral-secret-key-2026"
+		ephemSecret = cfg.Secret
 		cfg.TrustedProxies = []string{"127.0.0.0/8"}
 		cfg.Deception.MimicSite = true
 		cfg.Detection.VerifyGoodBots = false
@@ -103,7 +105,7 @@ func selftestCmd(args []string) error {
 		defer cleanup()
 	}
 
-	checks, err := runTwelveTellAudit(baseURL)
+	checks, err := runTwelveTellAudit(baseURL, ephemSecret)
 	if err != nil {
 		return err
 	}
@@ -143,7 +145,7 @@ func selftestCmd(args []string) error {
 	return nil
 }
 
-func runTwelveTellAudit(baseURL string) ([]TellCheck, error) {
+func runTwelveTellAudit(baseURL, ephemSecret string) ([]TellCheck, error) {
 	const selftestUA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 	dial := runtimegate.WrapDialContext((&net.Dialer{Timeout: 5 * time.Second}).DialContext)
 	cl := &http.Client{
@@ -541,6 +543,155 @@ func runTwelveTellAudit(baseURL string) ([]TellCheck, error) {
 		t35 = linksEq && linksRot && tot0 > 50000 && strings.HasPrefix(lease, "cl1.") && lOK && lSID == "0a0b0c0d01" && lEp == ep0
 	}
 
+	// T39: CE+EE A2A Agent Card (/.well-known/agent.json) & AI Plugin (/.well-known/ai-plugin.json) zero-tell & SlotA2A/lease parity.
+	t39 := false
+	{
+		agResp, agBody, _ := doReqCustom(http.MethodGet, "/.well-known/agent.json", "198.51.100.236", "", "", nil)
+		plResp, plBody, _ := doReqCustom(http.MethodGet, "/.well-known/ai-plugin.json", "198.51.100.236", "", "", nil)
+		if agResp != nil && agResp.StatusCode == http.StatusOK && plResp != nil && plResp.StatusCode == http.StatusOK {
+			var agDoc, plDoc map[string]any
+			jsonOK := json.Unmarshal([]byte(agBody), &agDoc) == nil &&
+				json.Unmarshal([]byte(plBody), &plDoc) == nil &&
+				agDoc["name"] != nil && agDoc["skills"] != nil && plDoc["schema_version"] == "v1"
+			srvOK := !(agResp.Header.Get("Server") != "" && h0Resp.Header.Get("Server") == "") &&
+				!(plResp.Header.Get("Server") != "" && h0Resp.Header.Get("Server") == "")
+			noIdxOK := !strings.Contains(agResp.Header.Get("X-Robots-Tag"), "noindex") &&
+				!strings.Contains(plResp.Header.Get("X-Robots-Tag"), "noindex")
+			combLow := strings.ToLower(agBody + "\n" + plBody)
+			zeroTells := agResp.Header.Get("X-AI-Policy") == "" &&
+				plResp.Header.Get("X-AI-Policy") == "" &&
+				!strings.Contains(combLow, "mazetrix") &&
+				!strings.Contains(combLow, "misecx") &&
+				!strings.Contains(combLow, "honeytoken") &&
+				!strings.Contains(combLow, "restricted-decoy") &&
+				!strings.Contains(combLow, "this environment is synthetic") &&
+				!strings.Contains(combLow, `"_notice"`) &&
+				!strings.Contains(combLow, `"_meta"`) &&
+				!strings.Contains(combLow, "mt_pwd_")
+			agLease := agResp.Header.Get(decoy.CursorLeaseHeader)
+			agSK := selftestStripeRE.FindStringSubmatch(agBody)
+			plSK := selftestStripeRE.FindStringSubmatch(plBody)
+			fmtOK := strings.HasPrefix(agLease, "cl1.") &&
+				len(agSK) == 2 && len(agSK[1]) == 99 &&
+				len(plSK) == 2 && len(plSK[1]) == 99
+			// Verify SlotA2A lineage round-trip (standalone + live ephemeral secret when self-hosted).
+			a2aSelf := tokA.APIKeyWithLineage("0a1b2c3d4e", 9, token.SlotA2A, 1)
+			a2aHits := tokA.Scan(a2aSelf)
+			linOK := len(a2aHits) == 1 && a2aHits[0].Slot == token.SlotA2A
+			if linOK && ephemSecret != "" {
+				epTok := token.New(ephemSecret)
+				liveHits := epTok.Scan(agBody)
+				_, _, lOK := epTok.VerifyCursorLease(agLease)
+				linOK = len(liveHits) >= 1 && liveHits[0].Slot == token.SlotA2A && lOK
+			}
+			t39 = jsonOK && srvOK && noIdxOK && zeroTells && fmtOK && linOK
+			// Round 2 (#15 2.2): Observe-level Accept-Encoding: gzip parity on /.well-known/agent.json vs GET / (T13 oracle).
+			rAgentGz, _ := rawGet("/.well-known/agent.json", "198.51.100.238")
+			t39 = t39 && rAgentGz != nil && rClean != nil &&
+				strings.EqualFold(rAgentGz.Header.Get("Content-Encoding"), "gzip") == strings.EqualFold(rClean.Header.Get("Content-Encoding"), "gzip")
+		}
+	}
+
+	// T40: CE+EE OIDC & JWKS valid 256-byte RSA-2048 modulus n (MSB set, odd, 0 2-IP oracle), non-mz kid, /oauth/token jti JWT, and T17 intact.
+	t40 := false
+	{
+		oidcResp, oidcBody, _ := doReqCustom(http.MethodGet, "/.well-known/openid-configuration", "198.51.100.236", "", "", nil)
+		jwksR1, jwksB1, _ := doReqCustom(http.MethodGet, "/.well-known/jwks.json", "198.51.100.236", "", "", nil)
+		jwksR2, jwksB2, _ := doReqCustom(http.MethodGet, "/.well-known/jwks.json", "198.51.100.237", "", "", nil)
+		tokResp, tokBody, _ := doReqCustom(http.MethodPost, "/oauth/token", "198.51.100.236", "", "grant_type=client_credentials",
+			map[string]string{"Content-Type": "application/x-www-form-urlencoded"})
+		if oidcResp != nil && oidcResp.StatusCode == http.StatusOK &&
+			jwksR1 != nil && jwksR1.StatusCode == http.StatusOK &&
+			jwksR2 != nil && jwksR2.StatusCode == http.StatusOK &&
+			tokResp != nil && tokResp.StatusCode == http.StatusOK {
+			var oidcDoc map[string]any
+			oidcOK := json.Unmarshal([]byte(oidcBody), &oidcDoc) == nil &&
+				oidcDoc["jwks_uri"] != nil && oidcDoc["token_endpoint"] != nil &&
+				!strings.Contains(oidcResp.Header.Get("X-Robots-Tag"), "noindex") &&
+				!(oidcResp.Header.Get("Server") != "" && h0Resp.Header.Get("Server") == "")
+
+			var jDoc1, jDoc2 struct {
+				Keys []struct {
+					Kty string `json:"kty"`
+					Alg string `json:"alg"`
+					Use string `json:"use"`
+					Kid string `json:"kid"`
+					N   string `json:"n"`
+					E   string `json:"e"`
+				} `json:"keys"`
+			}
+			jwksOK := false
+			if json.Unmarshal([]byte(jwksB1), &jDoc1) == nil && json.Unmarshal([]byte(jwksB2), &jDoc2) == nil &&
+				len(jDoc1.Keys) >= 1 && len(jDoc2.Keys) >= 1 {
+				k1, k2 := jDoc1.Keys[0], jDoc2.Keys[0]
+				modBytes, mErr := base64.RawURLEncoding.DecodeString(k1.N)
+				kidLow := strings.ToLower(k1.Kid)
+				kidClean := k1.Kid != "" && !strings.Contains(kidLow, "mz") && !strings.Contains(kidLow, "mt") && !strings.Contains(kidLow, "mazetrix")
+				rsaOK := mErr == nil && len(modBytes) == 256 && (modBytes[0]&0x80) != 0 && (modBytes[255]&0x01) == 1
+				selfKid := decoy.IssueJWKSKid(tokA, "0a1b2c3d4e", 5)
+				sSID, sEp, sOK := decoy.VerifyJWKSKid(tokA, selfKid)
+				kidVerifyOK := sOK && sSID == "0a1b2c3d4e" && sEp == 5
+				// Round 2 (#13 B.1/D): base-36 epoch tell regression (821 -> "mt", 827 -> "mz", 2117 -> "1mt",
+				// 2123 -> "1mz", 29772 -> "mz0", 83255 = 6h GlobalEpochID) must never surface in kid.
+				for _, ep := range []uint32{821, 827, 2117, 2123, 29772, 29807, 83255, 0xffffffff} {
+					k := decoy.IssueJWKSKid(tokA, "0a1b2c3d4e", ep)
+					kl := strings.ToLower(k)
+					vSID, vEp, vOK := decoy.VerifyJWKSKid(tokA, k)
+					if strings.Contains(kl, "mz") || strings.Contains(kl, "mt") || !vOK || vSID != "0a1b2c3d4e" || vEp != ep {
+						kidVerifyOK = false
+					}
+				}
+				// Round 2 (#26 Item 2): SIV wrap guarantees 0 common Base32 prefix across adjacent session IDs.
+				sivA := decoy.IssueJWKSKid(tokA, "0a1b2c3d4e", 827)
+				sivB := decoy.IssueJWKSKid(tokA, "0a1b2c3d4f", 827)
+				b32A := sivA[strings.LastIndexByte(sivA, '-')+1:]
+				b32B := sivB[strings.LastIndexByte(sivB, '-')+1:]
+				sivOK := len(b32A) == 16 && len(b32B) == 16 && b32A[:4] != b32B[:4]
+				if kidVerifyOK && ephemSecret != "" {
+					_, _, kidVerifyOK = decoy.VerifyJWKSKid(token.New(ephemSecret), k1.Kid)
+				}
+				jwksOK = k1.Kty == "RSA" && k1.Alg == "RS256" && k1.E == "AQAB" &&
+					k1.N == k2.N && kidClean && rsaOK && kidVerifyOK && sivOK &&
+					!strings.Contains(jwksR1.Header.Get("X-Robots-Tag"), "noindex")
+			}
+
+			var tDoc map[string]any
+			oauthOK := false
+			if json.Unmarshal([]byte(tokBody), &tDoc) == nil {
+				accJWT, _ := tDoc["access_token"].(string)
+				refTok, _ := tDoc["refresh_token"].(string)
+				parts := strings.Split(accJWT, ".")
+				if len(parts) == 3 && strings.HasPrefix(refTok, "sk_live_51") && len(refTok) == 107 {
+					if raw, err := base64.RawURLEncoding.DecodeString(parts[1]); err == nil {
+						var claims map[string]any
+						if json.Unmarshal(raw, &claims) == nil {
+							_, hasJTI := claims["jti"]
+							_, hasSID := claims["sid"]
+							oauthOK = hasJTI && !hasSID
+						}
+					}
+				}
+				if oauthOK && ephemSecret != "" {
+					rHits := token.New(ephemSecret).Scan(refTok)
+					oauthOK = len(rHits) == 1 && rHits[0].Slot == token.SlotJWKS
+				}
+				// Round 2 (#26 Item 1): OIDC userinfo_endpoint returns 401 JSON (T30) unauthenticated & 200 JSON authenticated.
+				if oauthOK {
+					uiUnauthR, uiUnauthB, _ := doReqCustom(http.MethodGet, "/oauth/userinfo", "198.51.100.236", "", "", nil)
+					uiAuthR, uiAuthB, _ := doReqCustom(http.MethodGet, "/oauth/userinfo", "198.51.100.236", "", "",
+						map[string]string{"Authorization": "Bearer " + accJWT})
+					var uiDoc map[string]any
+					oauthOK = uiUnauthR != nil && uiUnauthR.StatusCode == http.StatusUnauthorized &&
+						uiUnauthR.Header.Get("WWW-Authenticate") == `Bearer realm="restricted"` &&
+						strings.Contains(uiUnauthB, `"invalid_token"`) &&
+						uiAuthR != nil && uiAuthR.StatusCode == http.StatusOK &&
+						json.Unmarshal([]byte(uiAuthB), &uiDoc) == nil && uiDoc["sub"] != nil
+				}
+			}
+			t40 = oidcOK && jwksOK && oauthOK && t17 && diffLines <= 4
+		}
+	}
+
 	checks := []TellCheck{
 		{ID: "T01", Name: "No markup injected after </html>", Passed: !selftestAfterHTMLRE.MatchString(home)},
 		{ID: "T02", Name: "No static TODO(ops) HTML comment", Passed: !strings.Contains(home, "TODO(ops)")},
@@ -576,6 +727,8 @@ func runTwelveTellAudit(baseURL string) ([]TellCheck, error) {
 		TellCheck{ID: "T33", Name: "Tier-128 zero-seam Base62 sk_live_ & lineage recovery", Passed: t33},
 		TellCheck{ID: "T34", Name: "Cool-down 503 omits X-Robots-Tag noindex tell", Passed: t34},
 		TellCheck{ID: "T35", Name: "Polymorphic InfraSeed zero-oracle & cursor_lease HMAC", Passed: t35},
+		TellCheck{ID: "T39", Name: "A2A agent.json & ai-plugin.json zero-tell lineage", Passed: t39},
+		TellCheck{ID: "T40", Name: "OIDC/JWKS RSA-2048 modulus, non-mz kid & /oauth/token", Passed: t40},
 	)
 	return checks, nil
 }

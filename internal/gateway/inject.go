@@ -435,7 +435,7 @@ func (g *Gateway) streamInject(resp *http.Response, bait []byte) bool {
 	enc := strings.ToLower(resp.Header.Get("Content-Encoding"))
 	// The outgoing request may have lost Accept-Encoding; the client's own
 	// answer was saved in the context.
-	clientGz, _ := resp.Request.Context().Value(gzipKey{}).(bool)
+	clientGz := reqClientGzip(resp.Request)
 	live := resp.ContentLength < 0
 	switch enc {
 	case "", "identity":

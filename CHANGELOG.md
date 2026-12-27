@@ -3,6 +3,17 @@
 All notable changes to Mazetrix Community Edition (GNU AGPL-3.0) are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.0] - 2026-12-27
+
+### Added
+- **Agentic Discovery & OIDC/JWKS `kid`-Confusion Traps (`/.well-known/*`, `/oauth/*`):** Added zero-tell Google/AAIF A2A Agent Cards (`/.well-known/agent.json`, `/.well-known/agent-card.json`), AI Plugin & MCP manifests (`/.well-known/ai-plugin.json`, `/.well-known/mcp.json`), and RFC 7517 OIDC/JWKS traps (`/.well-known/openid-configuration`, `/.well-known/jwks.json`, `POST /oauth/token`, `/oauth/userinfo`) with deterministic 2048-bit RSA moduli, 80-bit SIV-wrapped base-16 epoch `k26-...` `kid` canaries (`jwks_kid_pivot`), and `SlotA2A` / `SlotJWKS` Tier-128 Base62 lineage tokens.
+- **TLS-Impersonator, Fetch-Metadata & Off-Path GraphQL/JOSE Defenses:** Added `ImpersonatorIssues` and expanded `ClientHintIssuesWithIgnore` defeating `curl_cffi` / `tls-client` / `CycleTLS` browser-JA4 impersonation (including default navigation-header JSON POSTs and cross-engine JA4 mismatches) with `0.00%` FPR on real browsers, mobile WebViews, Electron, and WebExtensions; added streaming RFC 8259 JOSE header lexing (`jwk`, `jku`, `x5u`, `kid`, malformed `x5c`) and off-path/form-encoded/multipart GraphQL depth, directive, fragment, and alias amplification detection (`graphql_depth_abuse`).
+- **4-Shield AI Red-Team & Autonomous Agent Defense Posture Console (`:9090`):** Added live 4-shield counter-AI coverage matrix on `#view-command`, interactive CSP-clean Overview & 6-Swimlane Attack Story Hop Inspectors with metro-rail cross-IP pivot routing, intact MITRE ATT&CK tags, `uint32` epoch tracking, roving `tabindex` keyboard navigation, and WCAG 2.2 AA SC 2.5.8 `24px` touch targets across `320px..1920px`.
+
+### Performance & Security
+- **Ultra-Low-Allocation Gateway & Detection Hot Path + Refreshed PGO:** Reduced `BenchmarkGatewayMixedHistogram-14` allocations by **92.6%** (`2,096 B/op, 27 allocs/op` -> **`188 B/op, 2 allocs/op`**, `1,736 ns/op`, `14.00 µs` p50, `575,988 rps`) and accelerated `detect.Inspect` 3.1x (`48 B/op, 1 alloc/op`) while keeping `ObserveRequest`, `InspectAgentic`, and `ExtractAndVerifyJWKSKid` at **`0 B/op, 0 allocs/op`**.
+- Expanded `mazetrix selftest -tells` from `31/31` to **`33/33`** automated zero-tell checks (`T39` A2A/plugin lineage & Observe-vs-Deceive gzip parity, `T40` OIDC/JWKS RSA-2048 modulus, SIV `k26-` `kid` & `/oauth/userinfo` `T30` parity).
+
 ## [1.4.0] - 2026-12-20
 
 ### Added

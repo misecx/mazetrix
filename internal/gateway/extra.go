@@ -16,6 +16,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -195,33 +196,101 @@ func secureWithNets(cfg *config.Config, r *http.Request, trusted []*net.IPNet) b
 	return false
 }
 
+func csvLastNonEmptyEqualFold(vals []string, want string) bool {
+	for i := len(vals) - 1; i >= 0; i-- {
+		rem := vals[i]
+		for {
+			var tok string
+			comma := strings.LastIndexByte(rem, ',')
+			if comma >= 0 {
+				tok = strings.TrimSpace(rem[comma+1:])
+				rem = rem[:comma]
+			} else {
+				tok = strings.TrimSpace(rem)
+			}
+			if tok != "" {
+				return strings.EqualFold(tok, want)
+			}
+			if comma < 0 {
+				break
+			}
+		}
+	}
+	return false
+}
+
+func protoSpecIsHTTPS(spec protoHeaderSpec, vals []string, trusted []*net.IPNet) bool {
+	switch spec.kind {
+	case 1: // Forwarded
+		return forwardedProtoIsHTTPS(vals, trusted)
+	case 2: // X-Arr-Ssl
+		for _, v := range vals {
+			if strings.TrimSpace(v) != "" {
+				return true
+			}
+		}
+		return false
+	case 3: // Cf-Visitor
+		for i := len(vals) - 1; i >= 0; i-- {
+			tv := strings.TrimSpace(vals[i])
+			if tv != "" {
+				return strings.Contains(strings.ToLower(tv), `"https"`)
+			}
+		}
+		return false
+	case 4: // Front-End-Https / X-Forwarded-Ssl
+		for i := len(vals) - 1; i >= 0; i-- {
+			tv := strings.TrimSpace(vals[i])
+			if tv != "" {
+				return strings.EqualFold(tv, "on") || tv == "1" || strings.EqualFold(tv, "true") || strings.EqualFold(tv, "https")
+			}
+		}
+		return false
+	default:
+		return csvLastNonEmptyEqualFold(vals, "https")
+	}
+}
+
+func (g *Gateway) secureWithPeer(r *http.Request, rn *runtimeNets, fromTrusted bool) bool {
+	if r.TLS != nil {
+		return true
+	}
+	if !fromTrusted {
+		return false
+	}
+	for i := range rn.protoHeaders {
+		spec := rn.protoHeaders[i]
+		if vals := r.Header[spec.canonKey]; len(vals) > 0 {
+			if protoSpecIsHTTPS(spec, vals, rn.trusted) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (g *Gateway) secure(r *http.Request) bool {
 	rn := g.runtimeNets()
-	return secureWithNets(rn.cfg, r, rn.trusted)
+	_, _, _, fromTrusted := resolveClientIPFast(rn, r)
+	return g.secureWithPeer(r, rn, fromTrusted)
 }
 
 func (g *Gateway) fromTrusted(r *http.Request) bool {
 	rn := g.runtimeNets()
-	host := extractRemoteIP(r.RemoteAddr)
-	return len(rn.trusted) > 0 && inAny(host, rn.trusted)
+	_, _, _, fromTrusted := resolveClientIPFast(rn, r)
+	return fromTrusted
 }
 
-// hello returns the TLS fingerprint of the client from a trusted LB/CDN JA4 header
-// when the connection comes from a trusted proxy (never fingerprinting origin-pull
-// WAF/CDN TLS stacks as the end user), or from our native TLS listener for direct clients.
-func (g *Gateway) hello(r *http.Request) (fingerprint.Hello, bool) {
-	cfg := g.Config()
+func (g *Gateway) helloWithPeer(r *http.Request, cfg *config.Config, fromTrusted bool) (fingerprint.Hello, bool) {
 	if !cfg.Detection.TLSFingerprint {
 		return fingerprint.Hello{}, false
 	}
-	fromTrusted := g.fromTrusted(r)
 	if fromTrusted {
 		if hn := strings.TrimSpace(cfg.Detection.TLSFingerprintHeader); hn != "" {
 			if ja4, ok := fingerprint.ParseJA4(r.Header.Get(hn)); ok {
 				return fingerprint.Hello{JA4: ja4, Family: fingerprint.ClassifyJA4(ja4)}, true
 			}
 		}
-		// Never call g.hellos.Lookup(r.RemoteAddr) on trusted proxy origin-pull TLS connections.
 		return fingerprint.Hello{}, false
 	}
 	if h, ok := g.hellos.Lookup(r.RemoteAddr); ok {
@@ -230,17 +299,32 @@ func (g *Gateway) hello(r *http.Request) (fingerprint.Hello, bool) {
 	return fingerprint.Hello{}, false
 }
 
+// hello returns the TLS fingerprint of the client from a trusted LB/CDN JA4 header
+// when the connection comes from a trusted proxy (never fingerprinting origin-pull
+// WAF/CDN TLS stacks as the end user), or from our native TLS listener for direct clients.
+func (g *Gateway) hello(r *http.Request) (fingerprint.Hello, bool) {
+	rn := g.runtimeNets()
+	_, _, _, fromTrusted := resolveClientIPFast(rn, r)
+	return g.helloWithPeer(r, rn.cfg, fromTrusted)
+}
+
 // identify runs header/TLS/bot/signature checks without reading the body.
 // Note: P0-08 global auto-poisonable trustFP bypass has been removed.
 // Sanctions (WebBotAuth / SanctionedAudit) are strictly per-request (NEVER sticky on sess.Tags).
 func (g *Gateway) identify(sess *core.Session, r *http.Request, ip, cpath string, monitorOnly bool) (sanctioned bool, allowImmediate bool) {
-	cfg := g.Config()
+	rn := g.runtimeNets()
+	_, clientAddr, _, fromTrusted := resolveClientIPFast(rn, r)
+	return g.identifyFast(sess, r, ip, clientAddr, fromTrusted, rn, cpath, monitorOnly)
+}
+
+func (g *Gateway) identifyFast(sess *core.Session, r *http.Request, ip string, clientAddr netip.Addr, fromTrusted bool, rn *runtimeNets, cpath string, monitorOnly bool) (sanctioned bool, allowImmediate bool) {
+	cfg := rn.cfg
 	ua := r.UserAgent()
 	d := cfg.Detection
 
 	// Signed agents (Web Bot Auth, RFC 9421).
 	wbaVerified := false
-	if d.WebBotAuth.Enabled && g.wba != nil && r.Header.Get("Signature-Input") != "" {
+	if d.WebBotAuth.Enabled && g.wba != nil && len(r.Header["Signature-Input"]) > 0 && r.Header["Signature-Input"][0] != "" {
 		res, err := g.wba.Verify(r)
 		switch {
 		case err == nil:
@@ -261,9 +345,8 @@ func (g *Gateway) identify(sess *core.Session, r *http.Request, ip, cpath string
 		auditHdr := d.SanctionedAudit.EffectiveHeaderName()
 		if rawAuditTok := strings.TrimSpace(r.Header.Get(auditHdr)); rawAuditTok != "" {
 			if config.VerifySanctionedAuditToken(d.SanctionedAudit.HMACSecret, rawAuditTok, d.SanctionedAudit.MaxValidityHours, g.store.ClockNow()) {
-				rn := g.runtimeNets()
-				cidrConfigured := len(rn.sanctioned) > 0
-				inCIDR := cidrConfigured && inAny(ip, rn.sanctioned)
+				cidrConfigured := len(rn.sanctionedPfx) > 0
+				inCIDR := cidrConfigured && (addrInPrefixes(clientAddr, rn.sanctionedPfx) || ipInPrefixesStr(ip, rn.sanctionedPfx))
 				hasWBA := wbaVerified
 				authorized := false
 				switch {
@@ -315,18 +398,36 @@ func (g *Gateway) identify(sess *core.Session, r *http.Request, ip, cpath string
 		verified = st == detect.BotVerified
 	}
 
-	// TLS fingerprint vs claimed User-Agent (now works both natively AND behind LB/CDN JA4 headers!).
-	if h, ok := g.hello(r); ok {
-		if g.store.SetFingerprint(sess, h.JA4, h.Family) && !verified {
-			if bad, why := fingerprint.Mismatch(ua, h.Family); bad {
-				g.store.Tag(sess, "automation")
-				g.sigOpt(sess, "tls_ua_mismatch", 35, cpath, why+" ("+h.JA4+")", true, monitorOnly)
+	isSec, secComputed := false, false
+	isSecureReq := func() bool {
+		if !secComputed {
+			isSec = g.secureWithPeer(r, rn, fromTrusted)
+			secComputed = true
+		}
+		return isSec
+	}
+
+	// TLS fingerprint vs claimed User-Agent + TLS-impersonator contradictions (curl_cffi / tls-client).
+	if h, ok := g.helloWithPeer(r, cfg, fromTrusted); ok {
+		changed := g.store.SetFingerprint(sess, h.JA4, h.Family)
+		if !verified {
+			if changed {
+				if bad, why := fingerprint.Mismatch(ua, h.Family); bad {
+					g.store.Tag(sess, "automation")
+					g.sigOpt(sess, "tls_ua_mismatch", 35, cpath, why+" ("+h.JA4+")", true, monitorOnly)
+				}
+			}
+			if d.HeaderConsistency {
+				if impIssues := fingerprint.ImpersonatorIssues(r, h, isSecureReq(), d.IgnoreMissingHeaders); len(impIssues) > 0 {
+					g.store.Tag(sess, "automation")
+					g.sigOpt(sess, "tls_impersonator", 40, cpath, "TLS impersonator discrepancy: "+strings.Join(impIssues, ", ")+" ("+h.JA4+")", true, monitorOnly)
+				}
 			}
 		}
 	}
 
 	// UA rotation within 2 minutes (skip shared NAT / CGNAT IPs to avoid false escalation).
-	if d.UARotation > 0 && !verified && !g.IsSharedIP(ip) {
+	if d.UARotation > 0 && !verified && !(len(rn.sharedPfx) > 0 && addrInPrefixes(clientAddr, rn.sharedPfx)) {
 		if n, fp := g.store.UASeen(sess, ip, ua); n > 0 {
 			limit := d.UARotation
 			if fp == "" {
@@ -348,11 +449,11 @@ func (g *Gateway) identify(sess *core.Session, r *http.Request, ip, cpath string
 
 	// Browser header consistency (with Vietnam mobile WebView and WAF-stripped header exemptions).
 	if d.HeaderConsistency && !verified {
-		isSec := g.secure(r)
-		if issues := fingerprint.HeaderIssuesWithIgnore(r, isSec, d.IgnoreMissingHeaders); len(issues) > 0 {
+		sec := isSecureReq()
+		if issues := fingerprint.HeaderIssuesWithIgnore(r, sec, d.IgnoreMissingHeaders); len(issues) > 0 {
 			g.sigOpt(sess, "header_mismatch", 20, cpath, "browser User-Agent without "+strings.Join(issues, ", "), true, monitorOnly)
 		}
-		if chIssues := fingerprint.ClientHintIssuesWithIgnore(r, isSec, d.IgnoreMissingHeaders); len(chIssues) > 0 {
+		if chIssues := fingerprint.ClientHintIssuesWithIgnore(r, sec, d.IgnoreMissingHeaders); len(chIssues) > 0 {
 			g.store.Tag(sess, "automation")
 			g.sigOpt(sess, "sec_ch_mismatch", 35, cpath, "client-hint mismatch: "+strings.Join(chIssues, ", "), true, monitorOnly)
 		}
@@ -381,6 +482,15 @@ func withSanctionedContext(r *http.Request, sanctioned bool) *http.Request {
 	if r == nil {
 		return nil
 	}
+	if m := getReqMeta(r); m != nil {
+		if m.hasSanctioned && m.sanctioned == sanctioned {
+			return r
+		}
+		cp := *m
+		cp.sanctioned = sanctioned
+		cp.hasSanctioned = true
+		return r.WithContext(context.WithValue(r.Context(), reqMetaKey{}, &cp))
+	}
 	if v, ok := r.Context().Value(sanctionKey{}).(bool); ok && v == sanctioned {
 		return r
 	}
@@ -390,6 +500,9 @@ func withSanctionedContext(r *http.Request, sanctioned bool) *http.Request {
 func (g *Gateway) isSanctionedRequest(r *http.Request) bool {
 	if r == nil {
 		return false
+	}
+	if m := getReqMeta(r); m != nil && m.hasSanctioned {
+		return m.sanctioned
 	}
 	v, ok := r.Context().Value(sanctionKey{}).(bool)
 	return ok && v
@@ -405,6 +518,9 @@ func (g *Gateway) isExemptRequest(r *http.Request, sess *core.Session) bool {
 func (g *Gateway) checkSanctionedForFallback(r *http.Request, sess *core.Session, ip, cpath string) bool {
 	if r == nil {
 		return false
+	}
+	if m := getReqMeta(r); m != nil && m.hasSanctioned {
+		return m.sanctioned
 	}
 	if v, ok := r.Context().Value(sanctionKey{}).(bool); ok {
 		return v
@@ -602,13 +718,115 @@ func (g *Gateway) sensorReport(w http.ResponseWriter, r *http.Request, sess *cor
 // --- discovery files that AI agents read first ------------------------------
 
 var baitFiles = map[string]string{
-	"/llms.txt": "text/markdown; charset=utf-8", "/llms-full.txt": "text/markdown; charset=utf-8",
-	"/.well-known/ai-plugin.json": "application/json", "/openapi.json": "application/json",
-	"/swagger.json": "application/json", "/.well-known/mcp.json": "application/json",
-	"/api-docs": "application/json", "/v2/api-docs": "application/json", "/v3/api-docs": "application/json",
+	"/llms.txt":                         "text/markdown; charset=utf-8",
+	"/llms-full.txt":                    "text/markdown; charset=utf-8",
+	"/.well-known/agent.json":           "application/json; charset=utf-8",
+	"/.well-known/agent-card.json":      "application/json; charset=utf-8",
+	"/.well-known/ai-plugin.json":       "application/json; charset=utf-8",
+	"/.well-known/mcp.json":             "application/json; charset=utf-8",
+	"/.well-known/openid-configuration": "application/json; charset=utf-8",
+	"/.well-known/jwks.json":            "application/json; charset=utf-8",
+	"/oauth/userinfo":                   "application/json; charset=utf-8",
+	"/oauth2/userinfo":                  "application/json; charset=utf-8",
+	"/api/oauth/userinfo":               "application/json; charset=utf-8",
+	"/openapi.json":                     "application/json; charset=utf-8",
+	"/swagger.json":                     "application/json; charset=utf-8",
+	"/api-docs":                         "application/json; charset=utf-8",
+	"/v2/api-docs":                      "application/json; charset=utf-8",
+	"/v3/api-docs":                      "application/json; charset=utf-8",
+}
+
+func (g *Gateway) baitAnswer(r *http.Request, path, ct string, sess *core.Session) decoyAnswer {
+	return g.baitAnswerWithBody(r, path, ct, sess, "")
+}
+
+func (g *Gateway) baitAnswerWithBody(r *http.Request, path, ct string, sess *core.Session, reqBody string) decoyAnswer {
+	cfg := g.Config()
+	method := http.MethodGet
+	reqScheme := "https"
+	var reqHost, rawAuth string
+	hasAuth := false
+	if r != nil {
+		if r.Method != "" {
+			method = r.Method
+		}
+		if g.secure(r) {
+			reqScheme = "https"
+		} else {
+			reqScheme = "http"
+		}
+		reqHost = g.effectiveReqHost(r)
+		for _, ah := range [7]string{
+			"Authorization",
+			"Proxy-Authorization",
+			"X-Api-Key",
+			"X-Auth-Token",
+			"X-Access-Token",
+			"X-Id-Token",
+			"X-Jwt-Assertion",
+		} {
+			if v := firstHdrString(r.Header, ah); v != "" {
+				rawAuth = v
+				hasAuth = true
+				break
+			}
+		}
+		if !hasAuth && r.URL != nil && strings.Contains(r.URL.RawQuery, "access_token=") {
+			hasAuth = true
+		}
+		if reqBody == "" {
+			if m := getReqMeta(r); m != nil {
+				reqBody = m.body
+			} else if r.Body != nil && r.Method == http.MethodPost && strings.Contains(strings.ToLower(path), "userinfo") {
+				if buf, err := io.ReadAll(io.LimitReader(r.Body, 4096)); err == nil {
+					reqBody = string(buf)
+					r.Body = io.NopCloser(io.MultiReader(strings.NewReader(reqBody), r.Body))
+				}
+			}
+		}
+	}
+	if g.decoys != nil {
+		meta := decoy.DecoyReqMeta{
+			HasAuth:       hasAuth,
+			RawAuthHeader: rawAuth,
+			RawBody:       reqBody,
+			ReqScheme:     reqScheme,
+			ReqHost:       reqHost,
+		}
+		if ans, ok := g.decoys.ServeAgentDiscovery(sess, method, path, meta, g.dailyPrefix(time.Now())); ok {
+			g.store.MarkSawBait(sess)
+			return decoyAnswer(ans)
+		}
+	}
+	body := g.baitFile(path, sess)
+	var hdrs map[string]string
+	if cfg.Deception.HoneyVuln.ProtocolCanary && g.tok != nil && g.maze != nil {
+		sid := ""
+		if sess != nil {
+			sid = sess.ID
+		}
+		ep := g.maze.CurrentEpoch()
+		hdrName := decoy.ActiveProtocolCanaryHeader(cfg, g.tok, ep)
+		hdrs = map[string]string{
+			hdrName:                 decoy.IssueProtocolCanaryForEpoch(cfg, g.tok, sid, ep),
+			decoy.CursorLeaseHeader: decoy.IssueCursorLease(g.tok, sid, ep),
+		}
+	}
+	return decoyAnswer{
+		Status:      http.StatusOK,
+		ContentType: ct,
+		Body:        body,
+		Headers:     hdrs,
+	}
 }
 
 func (g *Gateway) baitFile(path string, sess *core.Session) []byte {
+	if g.decoys != nil {
+		if ans, ok := g.decoys.ServeAgentDiscovery(sess, http.MethodGet, path, decoy.DecoyReqMeta{ReqScheme: "https"}, g.dailyPrefix(time.Now())); ok {
+			g.store.MarkSawBait(sess)
+			return ans.Body
+		}
+	}
 	g.store.MarkSawBait(sess)
 	cfg := g.Config()
 	mode := cfg.Steering.Mode
@@ -959,7 +1177,7 @@ func (m *mimic) refresh() {
 		if err == nil {
 			lat := time.Since(t0)
 			upGzip := strings.EqualFold(resp.Header.Get("Content-Encoding"), "gzip")
-			g.recordUpstreamLatency(lat, upGzip)
+			g.recordUpstreamLatency(lat, true, upGzip)
 			b := readUpstreamResp(resp, 2<<20)
 			if resp.StatusCode == 200 && strings.HasPrefix(resp.Header.Get("Content-Type"), "text/html") {
 				if cfg.Traps.HideServerHeader {

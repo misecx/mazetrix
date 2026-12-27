@@ -111,17 +111,17 @@ func BenchmarkGatewayMixedHistogram(b *testing.B) {
 	// Pre-build 20 representative request templates matching 70% static/HTML, 25% auth JSON API, 5% 404.
 	var reqs [20]*http.Request
 	for idx := 0; idx < 20; idx++ {
-		var p, accept string
+		var p, accept, sfMode, sfDest string
 		withAuth := false
 		switch {
 		case idx < 7:
-			p, accept = "/static/site.css", "text/css,*/*;q=0.1"
+			p, accept, sfMode, sfDest = "/static/site.css", "text/css,*/*;q=0.1", "no-cors", "style"
 		case idx < 14:
-			p, accept = "/", "text/html,application/xhtml+xml"
+			p, accept, sfMode, sfDest = "/", "text/html,application/xhtml+xml", "navigate", "document"
 		case idx < 19:
-			p, accept, withAuth = "/products", "application/json", true
+			p, accept, sfMode, sfDest, withAuth = "/products", "application/json", "cors", "empty", true
 		default:
-			p, accept = "/missing-page-check", "text/html"
+			p, accept, sfMode, sfDest = "/missing-page-check", "text/html", "navigate", "document"
 		}
 		r := &http.Request{
 			Method:     http.MethodGet,
@@ -132,8 +132,12 @@ func BenchmarkGatewayMixedHistogram(b *testing.B) {
 				"User-Agent":         {chromeUA},
 				"Accept":             {accept},
 				"Accept-Language":    {"vi-VN,vi;q=0.9,en;q=0.8"},
+				"Accept-Encoding":    {"gzip, deflate, br"},
 				"X-Forwarded-For":    {"10.20." + strconv.Itoa(idx) + "." + strconv.Itoa(10+idx)},
 				"X-Forwarded-Proto":  {"https"},
+				"Sec-Fetch-Mode":     {sfMode},
+				"Sec-Fetch-Site":     {"same-origin"},
+				"Sec-Fetch-Dest":     {sfDest},
 				"Sec-Ch-Ua":          {`"Chromium";v="131", "Not_A Brand";v="24"`},
 				"Sec-Ch-Ua-Platform": {`"Windows"`},
 			},
@@ -201,4 +205,29 @@ func BenchmarkGatewayMixedHistogram(b *testing.B) {
 			b.ReportMetric(float64(n)/elapsed.Seconds(), "rps")
 		}
 	}
+}
+
+func BenchmarkGatewayClientIPZeroAlloc(b *testing.B) {
+	s := newStack(&testing.T{}, nil)
+	req := &http.Request{
+		Method:     http.MethodGet,
+		RemoteAddr: "127.0.0.1:41000",
+		URL:        &url.URL{Path: "/products"},
+		Header: http.Header{
+			"X-Forwarded-For":   {"203.0.113.42, 127.0.0.1"},
+			"X-Forwarded-Proto": {"https"},
+		},
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			if ip := s.gwObj.ClientIP(req); ip != "203.0.113.42" {
+				b.Fatalf("got %q", ip)
+			}
+			if !s.gwObj.secure(req) {
+				b.Fatal("expected secure=true")
+			}
+		}
+	})
 }

@@ -35,6 +35,11 @@ run_container_check() {
   local t0 t1
   t0="$(date +%s)"
 
+  for _try in 1 2 3; do
+    docker pull -q --platform "$platform" "$image" >/dev/null 2>&1 && break
+    sleep 2
+  done
+
   if docker run --rm -i --platform "$platform" -v "${ABS_DIST}:/pkg:ro" "$image" sh -eu -s "$pkg_file" "$kind" "$PKG_PREFIX" "$VER" <<'CONTAINER_SH'
 PKG="/pkg/$1"
 KIND="$2"
@@ -53,9 +58,9 @@ VER_OUT="$(/usr/bin/mazetrix version)"
 echo "[version] $(echo "$VER_OUT" | head -n 1)"
 echo "$VER_OUT" | grep -Fq "$VER"
 
-# 3. 31-point stealth selftest
+# 3. 33-point CE / 42-point EE stealth selftest
 /usr/bin/mazetrix selftest -tells >/tmp/selftest.out
-grep -Eq '(28/28|31/31|32/32|38/38|checks passed)' /tmp/selftest.out
+grep -Eq '(28/28|31/31|32/32|33/33|38/38|42/42|checks passed)' /tmp/selftest.out
 tail -n 1 /tmp/selftest.out
 
 # 4. System user, directory permissions, config, distro integration files

@@ -307,6 +307,9 @@ func (d *Decoys) ServeWithMeta(ctx context.Context, sess *core.Session, method, 
 	lp := strings.ToLower(p)
 	ab := d.adminBase()
 	lab := strings.ToLower(ab)
+	if ans, handled := d.ServeAgentDiscovery(sess, method, p, meta, ""); handled {
+		return ans
+	}
 	if ans, handled := d.serveEnterpriseInteractive(ctx, sess, method, p, query, form, meta, sidecarFast); handled {
 		return ans
 	}

@@ -88,6 +88,8 @@ func TestP002XForwardedProtoPreservedBehindLB(t *testing.T) {
 	req.Header.Set("Accept", "text/html")
 	req.Header.Set("Accept-Language", "vi-VN")
 	req.Header.Set("Sec-Fetch-Mode", "navigate")
+	req.Header.Set("Sec-Fetch-Site", "none")
+	req.Header.Set("Sec-Fetch-Dest", "document")
 	req.Header.Set("Sec-Ch-Ua", `"Chromium";v="131"`)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {

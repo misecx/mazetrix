@@ -298,7 +298,7 @@
       live_reconn: 'KẾT NỐI LẠI',
       cp_latency: 'Độ trễ quyết định (p50/p99)',
       cp_tarpit_arena: 'Tarpit & Arena 0-Pointer',
-      cp_epoch: 'Epoch Đa hình (MTD)',
+      cp_epoch: 'Epoch Đa hình',
       btn_rotate_epoch: 'Xoay Epoch',
       cp_swarms: 'Chiến dịch Swarm & AI',
       cp_asymmetry: 'Bất đối xứng Tiêu hao',
@@ -326,6 +326,23 @@
       sw_stage_4: '4 · Khai thác & Auth',
       sw_stage_5: '5 · Mê cung & Tarpit',
       sw_stage_6: '6 · Honeytoken & Pivot',
+      aip_heading: 'Thế trận Chống AI Red-Team & Tác nhân Tự hành',
+      aip_sub: '4 lá chắn thời gian thực chống mạo danh JA4/TLS, fuzzer API/GraphQL, mồi A2A/JWKS đa IP và tiêu hao bất đối xứng sub-ms.',
+      aip_state_active: '4/4 Lá chắn Hoạt động',
+      aip_state_alert: 'Phát hiện Tác nhân AI / Pentest',
+      aip_state_monitor: 'Chế độ Giám sát (Log-Only)',
+      aip_state_quiet: 'Quiet Shield đang bật',
+      aip_btn_story: 'Bản đồ Đường đi',
+      aip_btn_ps: 'Prompt Shield',
+      ais_transport_title: '1 · Chống Mạo danh TLS / JA4',
+      ais_fuzzer_title: '2 · Fuzzer API, GraphQL & SSRF',
+      ais_lineage_title: '3 · Mồi A2A/JWKS & Đa IP',
+      ais_hotpath_title: '4 · Hot-Path Sub-ms',
+      ais_clean_baseline: 'Sạch · 0 tín hiệu vi phạm',
+      ov_insp_idle: 'Di chuột hoặc dùng phím Tab trên biểu đồ để xem chi tiết từng mốc 5s, nhánh Sankey hoặc nút Radar 3 vòng.',
+      story_insp_idle: 'Di chuột, nhấn phím Tab/Mũi tên hoặc nhấp vào bất kỳ nút DAG hay bậc Waterfall nào để soi chi tiết MITRE ATT&CK, IP & Tarpit.',
+      dr_ai_conf: 'Độ tin cậy AI / Chiến thuật',
+      dr_actor_epoch: 'Chiến dịch Swarm / Epoch',
     },
     en: {
       setup_heading: 'Create Initial Super Admin',
@@ -620,7 +637,7 @@
       live_reconn: 'RECONNECTING',
       cp_latency: 'Decision Latency (p50/p99)',
       cp_tarpit_arena: 'Tarpit & 0-Ptr Arena',
-      cp_epoch: 'Polymorphic Epoch (MTD)',
+      cp_epoch: 'MTD Epoch',
       btn_rotate_epoch: 'Rotate Epoch',
       cp_swarms: 'Swarm & AI Campaigns',
       cp_asymmetry: 'Time Asymmetry',
@@ -648,6 +665,23 @@
       sw_stage_4: '4 · Exploit & Auth',
       sw_stage_5: '5 · Deception & Tarpit',
       sw_stage_6: '6 · Honeytoken & Pivot',
+      aip_heading: 'AI Red-Team & Autonomous Agent Defense Posture',
+      aip_sub: '4 real-time shields defeating JA4/TLS impersonators, stateful API/GraphQL fuzzers, A2A/JWKS cross-IP pivots, and sub-ms cost asymmetry.',
+      aip_state_active: '4/4 Shields Active',
+      aip_state_alert: 'Counter-AI / Red-Team Triggered',
+      aip_state_monitor: 'Monitor Mode (Log-Only)',
+      aip_state_quiet: 'Quiet Shield Engaged',
+      aip_btn_story: 'Attack Story Map',
+      aip_btn_ps: 'Prompt Shield',
+      ais_transport_title: '1 · TLS / JA4 Drift & Stealth',
+      ais_fuzzer_title: '2 · Stateful API, GraphQL & SSRF',
+      ais_lineage_title: '3 · A2A/JWKS & Cross-IP Lineage',
+      ais_hotpath_title: '4 · Sub-ms Hot-Path',
+      ais_clean_baseline: 'Clean · 0 hostile triggers',
+      ov_insp_idle: 'Hover or press Tab across the chart to inspect 5s delta buckets, Sankey flow branches, or 3-Ring Radar threat nodes.',
+      story_insp_idle: 'Hover, press Tab/Arrow keys, or click any DAG node or Waterfall step to inspect full MITRE ATT&CK, IP, score delta & tarpit hold.',
+      dr_ai_conf: 'AI Confidence / Tactical',
+      dr_actor_epoch: 'Actor Swarm / Epoch',
     },
   };
 
@@ -740,6 +774,8 @@
     forensicActors: null,
     selectedTarget: '',
     forensicGraph: null,
+    inspectedNodeId: '',
+    inspectedSessionId: '',
   };
 
   const $ = (id) => document.getElementById(id);
@@ -802,6 +838,9 @@
     document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
       el.placeholder = t(el.dataset.i18nPlaceholder);
     });
+    document.querySelectorAll('[data-i18n-aria]').forEach((el) => {
+      el.setAttribute('aria-label', t(el.dataset.i18nAria));
+    });
     if ($('btn-lang')) $('btn-lang').textContent = state.lang.toUpperCase();
     if ($('live-label')) $('live-label').textContent = state.live ? t('live_on') : t('live_paused');
     renderQuietButton();
@@ -810,6 +849,7 @@
     renderSitePolicySummary();
     renderComplianceAndGuide();
     renderCockpit();
+    renderAIDefensePosture();
     renderChart(true);
     renderForensicRoster();
     if (state.forensicGraph) renderAttackStory();
@@ -1184,7 +1224,9 @@
 
     const pm = cp.polymorphic || {};
     $('cp-val-epoch').textContent = '#' + fmtNum(pm.global_epoch || 0);
-    $('cp-sub-epoch').textContent = (pm.epoch_hours || 12) + 'h · ' + fmtNum(pm.ratchet_count || 0) + ' ratchets · ' + (pm.auto_ratchet_swarm ? 'Auto ON' : 'Manual');
+    $('cp-sub-epoch').textContent = isVI
+      ? ((pm.epoch_hours || 12) + 'h · ' + fmtNum(pm.ratchet_count || 0) + ' lần xoay · ' + (pm.auto_ratchet_swarm ? 'Tự động BẬT' : 'Thủ công'))
+      : ((pm.epoch_hours || 12) + 'h · ' + fmtNum(pm.ratchet_count || 0) + ' ratchets · ' + (pm.auto_ratchet_swarm ? 'Auto ON' : 'Manual'));
 
     $('cp-val-swarms').textContent = fmtNum(cp.multi_ip_swarms || 0) + ' Swarm · ' + fmtNum(cp.ai_campaigns || 0) + ' AI';
     $('cp-sub-swarms').textContent = fmtNum(cp.pivot_campaigns || 0) + (isVI ? ' Pivot đa IP xác thực' : ' verified cross-IP pivots');
@@ -1198,6 +1240,209 @@
     const heapMB = Number(rt.heap_alloc_bytes || 0) / (1024 * 1024);
     $('cp-val-runtime').textContent = heapMB.toFixed(1) + ' MB';
     $('cp-sub-runtime').textContent = fmtNum(rt.goroutines || 0) + ' goroutines · ' + fmtNum(rt.dropped_events || 0) + ' drop';
+    renderAIDefensePosture();
+  }
+
+  function shieldBadgeSpec(st) {
+    switch (st) {
+      case 'alert': return ['badge badge-crimson', t('st_alert')];
+      case 'quiet': return ['badge badge-amber', t('st_quiet')];
+      case 'monitor': return ['badge badge-sky', t('st_monitor')];
+      case 'disabled': return ['badge badge-neutral', t('st_disabled')];
+      default: return ['badge badge-ok', t('st_active')];
+    }
+  }
+
+  function renderShieldSignals(containerId, breakdown, onJumpStory) {
+    const box = $(containerId);
+    if (!box) return;
+    while (box.firstChild) box.removeChild(box.firstChild);
+    const list = Array.isArray(breakdown) ? breakdown.slice(0, 3) : [];
+    if (list.length === 0) {
+      const clean = document.createElement('span');
+      clean.className = 'ai-sig-clean';
+      clean.textContent = t('ais_clean_baseline');
+      box.appendChild(clean);
+      return;
+    }
+    list.forEach((item) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ai-sig-pill';
+      const mitre = item.mitre_id ? (' · ' + item.mitre_id) : '';
+      btn.textContent = item.signal + ' ×' + fmtNum(item.count) + mitre;
+      btn.title = item.signal + ' (' + item.count + ')' + mitre;
+      btn.addEventListener('click', () => {
+        if (onJumpStory) {
+          jumpToAttackStory(state.selectedTarget);
+          return;
+        }
+        if ($('alert-search')) {
+          $('alert-search').value = item.signal;
+          renderAlerts();
+          $('alert-search').focus();
+        }
+      });
+      box.appendChild(btn);
+    });
+  }
+
+  function renderAIDefensePosture() {
+    if (!$('ai-posture-panel')) return;
+    const cp = state.cockpit || {};
+    const ap = cp.ai_defense_posture || null;
+    const isVI = state.lang === 'vi';
+
+    if ($('ai-posture-badge')) {
+      const ov = (ap && ap.overall_state) || (state.quietMode ? 'quiet' : 'active');
+      if (ov === 'alert') {
+        $('ai-posture-badge').className = 'badge badge-crimson';
+        $('ai-posture-badge').textContent = t('aip_state_alert') + ' (' + fmtNum(ap.total_counter_ai_hits || 0) + ')';
+      } else if (ov === 'quiet') {
+        $('ai-posture-badge').className = 'badge badge-amber';
+        $('ai-posture-badge').textContent = t('aip_state_quiet');
+      } else if (ov === 'monitor_only') {
+        $('ai-posture-badge').className = 'badge badge-sky';
+        $('ai-posture-badge').textContent = t('aip_state_monitor');
+      } else {
+        $('ai-posture-badge').className = 'badge badge-ok';
+        const actCnt = ap ? (ap.active_shields || 4) : 4;
+        const totCnt = ap ? (ap.total_shields || 4) : 4;
+        $('ai-posture-badge').textContent = actCnt + '/' + totCnt + ' ' + (isVI ? 'Lá chắn Hoạt động' : 'Shields Active');
+      }
+    }
+
+    if ($('ai-ps-pill') && ap) {
+      $('ai-ps-pill').className = 'badge ' + (ap.prompt_shield_enabled ? 'badge-ok' : 'badge-navy') + ' mono';
+      $('ai-ps-pill').textContent = isVI
+        ? ('Prompt Shield: ' + (ap.prompt_shield_enabled ? 'BẬT' : 'SẴN SÀNG') + ' (' + fmtNum(ap.prompt_shield_rules || 0) + ' quy tắc)')
+        : ('Prompt Shield: ' + (ap.prompt_shield_enabled ? 'ON' : 'READY') + ' (' + fmtNum(ap.prompt_shield_rules || 0) + ' rules)');
+    }
+
+    if (!ap || !Array.isArray(ap.shields)) return;
+    const byId = {};
+    ap.shields.forEach((sh) => { byId[sh.id] = sh; });
+
+    const s1 = byId.transport_impersonation;
+    if (s1) {
+      const [bCls, bTxt] = shieldBadgeSpec(s1.state);
+      if ($('ais-badge-transport')) { $('ais-badge-transport').className = bCls; $('ais-badge-transport').textContent = bTxt; }
+      if ($('ais-card-transport')) $('ais-card-transport').classList.toggle('is-alert', s1.state === 'alert');
+      if ($('ais-val-transport')) $('ais-val-transport').textContent = fmtNum(s1.hits || 0) + (isVI ? ' lượt chặn mạo danh' : ' impersonation hits');
+      if ($('ais-cfg-transport')) $('ais-cfg-transport').textContent = s1.config_summary || 'JA4 · RFC8941 Sec-Fetch & CH';
+      renderShieldSignals('ais-sigs-transport', s1.signal_breakdown, false);
+    }
+
+    const s2 = byId.api_fuzzer_graphql_ssrf;
+    if (s2) {
+      const [bCls, bTxt] = shieldBadgeSpec(s2.state);
+      if ($('ais-badge-fuzzer')) { $('ais-badge-fuzzer').className = bCls; $('ais-badge-fuzzer').textContent = bTxt; }
+      if ($('ais-card-fuzzer')) $('ais-card-fuzzer').classList.toggle('is-alert', s2.state === 'alert');
+      if ($('ais-val-fuzzer')) $('ais-val-fuzzer').textContent = fmtNum(s2.hits || 0) + (isVI ? ' tín hiệu fuzzer/khai thác' : ' fuzzer/exploit hits');
+      if ($('ais-cfg-fuzzer')) $('ais-cfg-fuzzer').textContent = s2.config_summary || '400/422 Cadence · GraphQL Depth · IMDSv2/JWT';
+      renderShieldSignals('ais-sigs-fuzzer', s2.signal_breakdown, false);
+    }
+
+    const s3 = byId.deception_lineage_traps;
+    if (s3) {
+      const [bCls, bTxt] = shieldBadgeSpec(s3.state);
+      if ($('ais-badge-lineage')) { $('ais-badge-lineage').className = bCls; $('ais-badge-lineage').textContent = bTxt; }
+      if ($('ais-card-lineage')) $('ais-card-lineage').classList.toggle('is-alert', s3.state === 'alert');
+      if ($('ais-val-lineage')) {
+        $('ais-val-lineage').textContent =
+          fmtNum(s3.hits || 0) + ' lineage · ' + fmtNum(s3.pivots || 0) + ' pivot · ' + fmtNum(s3.decoys_served || 0) + ' decoy';
+      }
+      if ($('ais-cfg-lineage')) $('ais-cfg-lineage').textContent = s3.config_summary || 'A2A/MCP · RSA-2048 JWKS kid · ETag/GraphQL';
+      renderShieldSignals('ais-sigs-lineage', s3.signal_breakdown, true);
+    }
+
+    const s4 = byId.hotpath_mtd_asymmetry;
+    if (s4) {
+      if ($('ais-badge-hotpath')) {
+        $('ais-badge-hotpath').textContent = 'Epoch #' + fmtNum(s4.global_epoch || 0) +
+          ((s4.ratchet_count || 0) > 0 ? (' (×' + fmtNum(s4.ratchet_count) + ')') : '');
+      }
+      if ($('ais-val-hotpath')) {
+        if ((s4.sample_count || 0) > 0) {
+          $('ais-val-hotpath').textContent =
+            'p50 ' + fmtLatCompact(s4.p50_ms) + ' · p95 ' + fmtLatCompact(s4.p95_ms) + ' · p99 ' + fmtLatCompact(s4.p99_ms);
+        } else {
+          $('ais-val-hotpath').textContent = (isVI ? 'Hot-Path sẵn sàng · ' : 'Hot-Path idle · ') + fmtDur(s4.held_sec || 0) + ' held';
+        }
+      }
+      if ($('ais-cfg-hotpath')) {
+        const asym = Math.round(s4.time_asymmetry || 0);
+        $('ais-cfg-hotpath').textContent =
+          'Arena ' + fmtNum(s4.arena_used || 0) + '/' + fmtNum(s4.arena_capacity || 4096) +
+          ' (0-GC-ptr) · ' + fmtNum(asym) + 'x · $' + Number(s4.est_cost_usd || 0).toFixed(2);
+      }
+      const meter = $('ais-arena-meter');
+      if (meter) {
+        meter.max = Math.max(1, Number(s4.arena_capacity || 4096));
+        meter.value = Math.min(meter.max, Math.max(0, Number(s4.arena_used || 0)));
+      }
+    }
+  }
+
+  function fmtLatCompact(ms) {
+    const v = Number(ms || 0);
+    if (v > 0 && v < 1) return Math.max(1, Math.round(v * 1000)) + 'µs';
+    return v.toFixed(2) + 'ms';
+  }
+
+  function wireRovingTabIndex(items, initialIdx) {
+    if (!Array.isArray(items) || items.length === 0) return;
+    let active = Math.max(0, Math.min(items.length - 1, initialIdx != null ? initialIdx : 0));
+    items.forEach((el, idx) => {
+      el.setAttribute('tabindex', idx === active ? '0' : '-1');
+      el.addEventListener('focus', () => {
+        if (active !== idx) {
+          items[active].setAttribute('tabindex', '-1');
+          active = idx;
+          el.setAttribute('tabindex', '0');
+        }
+      });
+      el.addEventListener('keydown', (ev) => {
+        let next = -1;
+        if (ev.key === 'ArrowRight') next = Math.min(items.length - 1, idx + 1);
+        else if (ev.key === 'ArrowLeft') next = Math.max(0, idx - 1);
+        else if (ev.key === 'Home') next = 0;
+        else if (ev.key === 'End') next = items.length - 1;
+        if (next >= 0 && next !== idx) {
+          ev.preventDefault();
+          items[active].setAttribute('tabindex', '-1');
+          active = next;
+          items[next].setAttribute('tabindex', '0');
+          items[next].focus();
+        }
+      });
+    });
+  }
+
+  function compactDAGPath(method, path, maxLen) {
+    const pfx = method && method !== 'REQ' ? (method + ' ') : '';
+    let p = String(path || '/').replace(/^\/\.well-known\//, '/…/');
+    let full = pfx + p;
+    if (full.length <= maxLen) return full;
+    const budget = Math.max(6, maxLen - pfx.length);
+    if (p.length <= budget) return full.slice(0, maxLen);
+    const tailKeep = Math.max(4, Math.floor((budget - 1) * 0.62));
+    const headKeep = Math.max(1, budget - 1 - tailKeep);
+    return pfx + p.slice(0, headKeep) + '…' + p.slice(-tailKeep);
+  }
+
+  function formatDAGSubLine(rawLabel, mitreTag, maxChars) {
+    const lbl = String(rawLabel || '');
+    const tag = String(mitreTag || '');
+    if (lbl.length + tag.length <= maxChars) return lbl + tag;
+    const allow = Math.max(6, maxChars - tag.length);
+    if (lbl.length <= allow) return lbl + tag;
+    return lbl.slice(0, Math.max(4, allow - 1)) + '…' + tag;
+  }
+
+  function setOverviewInspector(dotClass, text) {
+    if ($('ov-insp-dot')) $('ov-insp-dot').className = 's-dot ' + (dotClass || 'dot-navy');
+    if ($('ov-insp-text')) $('ov-insp-text').textContent = text || t('ov_insp_idle');
   }
 
   function renderChart(force) {
@@ -1262,6 +1507,7 @@
     const slotW = plotW / maxCols;
     const barW = Math.max(5.5, slotW * 0.68);
     const gap = 1.6;
+    const barHits = [];
 
     pts.forEach((p, idx) => {
       const x = padL + idx * slotW + (slotW - barW) / 2;
@@ -1302,7 +1548,30 @@
       pushSeg(vReal, okCol);
       pushSeg(vChal, chalCol);
       pushSeg(vDec, critCol);
+
+      const totSlot = vReal + vChal + vDec;
+      const summaryLine = (p.label || ('Slot #' + (idx + 1))) + ' (5s) — ' +
+        t('leg_real') + ': ' + fmtNum(vReal) + ' · ' +
+        t('leg_chal') + ': ' + fmtNum(vChal) + ' · ' +
+        t('leg_dec') + ': ' + fmtNum(vDec) + ' (' + fmtNum(totSlot) + ' req)';
+      const hitRect = mkSVG('rect', {
+        class: 'viz-bar-hit',
+        x: x.toFixed(1), y: padT,
+        width: barW.toFixed(1), height: plotH.toFixed(1),
+        rx: 3,
+        fill: 'transparent',
+        tabindex: '-1',
+        role: 'button',
+        'aria-label': summaryLine,
+      });
+      hitRect.appendChild(mkSVG('title', {}, summaryLine));
+      const dotCls = vDec > 0 ? 'dot-crit' : (vChal > 0 ? 'dot-warn' : 'dot-ok');
+      hitRect.addEventListener('mouseenter', () => setOverviewInspector(dotCls, summaryLine));
+      hitRect.addEventListener('focus', () => setOverviewInspector(dotCls, summaryLine));
+      barHits.push(hitRect);
+      svg.appendChild(hitRect);
     });
+    wireRovingTabIndex(barHits, barHits.length - 1);
 
     const nonEmptyIdxs = [];
     pts.forEach((p, i) => { if (!p.empty && p.label) nonEmptyIdxs.push(i); });
@@ -1392,33 +1661,53 @@
     ribbon(x1 + nw, yDec + decBoxH * 0.58, decBoxH * 0.42, x2, 190, 40, critCol, 0.32);
     ribbon(x1 + nw, yClean + 6, 18, x2, 26, 42, okCol, 0.20);
 
-    const drawNode = (x, y, h, accent, title, valText) => {
-      svg.appendChild(mkSVG('rect', {
-        x, y: y.toFixed(1), width: nw, height: Math.max(36, h).toFixed(1),
+    const drawNode = (x, y, h, accent, title, valText, pctText, detailText, dotCls) => {
+      const boxH = Math.max(38, h);
+      const grp = mkSVG('g', {
+        class: 'sankey-node-group',
+        tabindex: '0',
+        role: 'button',
+        'aria-label': title + ': ' + valText + (pctText ? ' (' + pctText + ')' : ''),
+      });
+      grp.appendChild(mkSVG('title', {}, detailText));
+      grp.appendChild(mkSVG('rect', {
+        class: 'sankey-card-bg',
+        x, y: y.toFixed(1), width: nw, height: boxH.toFixed(1),
         rx: 8, fill: surf, stroke: brd, 'stroke-width': 1,
       }));
-      svg.appendChild(mkSVG('rect', {
-        x, y: y.toFixed(1), width: 5, height: Math.max(36, h).toFixed(1),
+      grp.appendChild(mkSVG('rect', {
+        x, y: y.toFixed(1), width: 5, height: boxH.toFixed(1),
         rx: 2.5, fill: accent,
       }));
-      svg.appendChild(mkSVG('text', {
-        x: x + 13, y: (y + 15).toFixed(1),
-        fill: sub, 'font-size': 10.5, 'font-weight': 600,
+      grp.appendChild(mkSVG('text', {
+        x: x + 12, y: (y + 15).toFixed(1),
+        fill: sub, 'font-size': 10.3, 'font-weight': 600,
       }, title));
-      svg.appendChild(mkSVG('text', {
-        x: x + 13, y: (y + 30).toFixed(1),
-        fill: ink, 'font-size': 12.5, 'font-weight': 700, 'font-family': 'var(--font-mono)',
+      grp.appendChild(mkSVG('text', {
+        x: x + 12, y: (y + 30.5).toFixed(1),
+        fill: ink, 'font-size': 12.2, 'font-weight': 700, 'font-family': 'var(--font-mono)',
       }, valText));
+      if (pctText) {
+        grp.appendChild(mkSVG('text', {
+          x: x + nw - 8, y: (y + 30.5).toFixed(1),
+          'text-anchor': 'end', fill: accent, 'font-size': 10, 'font-weight': 700, 'font-family': 'var(--font-mono)',
+        }, pctText));
+      }
+      grp.addEventListener('mouseenter', () => setOverviewInspector(dotCls, detailText));
+      grp.addEventListener('focus', () => setOverviewInspector(dotCls, detailText));
+      svg.appendChild(grp);
     };
 
-    drawNode(x0, inTop, Math.max(54, inH), chalCol, isVI ? 'Tổng lưu lượng vào' : 'Total Ingress', fmtNum(sk.ingress || s.requests || 0) + ' req');
-    drawNode(x1, yClean, 44, okCol, isVI ? 'Hợp lệ đi thẳng' : 'Clean Pass-Through', fmtNum(clean) + ' req');
-    drawNode(x1, yChal, 42, chalCol, isVI ? 'Thử thách PoW / JA4' : 'PoW / JA4 Challenge', fmtNum(chal) + ' req');
-    drawNode(x1, yDec, decBoxH, critCol, isVI ? 'Cô lập Thế giới ảo' : 'Deceived into Maze', fmtNum(dec) + ' req');
+    const pctStr = (v) => (total > 0 ? ((v / total) * 100).toFixed(1) + '%' : '0%');
+    const rawIn = sk.ingress || s.requests || 0;
+    drawNode(x0, inTop, Math.max(54, inH), chalCol, isVI ? 'Tổng lưu lượng vào' : 'Total Ingress', fmtNum(rawIn) + ' req', '', 'Sankey Ingress: ' + fmtNum(rawIn) + ' total HTTP/API requests evaluated at sub-ms latency.', 'dot-navy');
+    drawNode(x1, yClean, 44, okCol, isVI ? 'Hợp lệ đi thẳng' : 'Clean Pass-Through', fmtNum(clean) + ' req', rawIn > 0 ? pctStr(clean) : '100%', 'Clean Pass-Through: ' + fmtNum(clean) + ' legitimate requests forwarded untouched (' + (rawIn > 0 ? pctStr(clean) : '100%') + ').', 'dot-ok');
+    drawNode(x1, yChal, 42, chalCol, isVI ? 'Thử thách PoW / JA4' : 'PoW / JA4 Challenge', fmtNum(chal) + ' req', rawIn > 0 ? pctStr(chal) : '0%', 'PoW / JA4 Challenge: ' + fmtNum(chal) + ' suspicious clients challenged via Web-Worker PoW or 429 backoff.', 'dot-warn');
+    drawNode(x1, yDec, decBoxH, critCol, isVI ? 'Cô lập Thế giới ảo' : 'Deceived into Maze', fmtNum(dec) + ' req', rawIn > 0 ? pctStr(dec) : '0%', 'Deceived into Polymorphic Maze: ' + fmtNum(dec) + ' hostile AI/pentest requests diverted into zero-tell decoys.', 'dot-crit');
 
-    drawNode(x2, 24, 44, okCol, isVI ? 'Upstream được bảo vệ' : 'Protected Origin', '0% ' + (isVI ? 'rò rỉ' : 'impact'));
-    drawNode(x2, 130, 44, ambCol, isVI ? 'Giam giữ Tarpit' : 'Tarpit Time Sink', fmtDur(heldSec));
-    drawNode(x2, 188, 44, critCol, isVI ? 'Honeytoken & Pivot' : 'Honeytoken & Pivot', fmtNum(htHits) + ' hits');
+    drawNode(x2, 24, 44, okCol, isVI ? 'Upstream được bảo vệ' : 'Protected Origin', '0% ' + (isVI ? 'rò rỉ' : 'impact'), '', 'Protected Origin: 0 hostile decoy hops or honeytoken probes leaked to production upstream.', 'dot-ok');
+    drawNode(x2, 130, 44, ambCol, isVI ? 'Giam giữ Tarpit' : 'Tarpit Time Sink', fmtDur(heldSec), '', 'Tarpit Time Sink: ' + fmtDur(heldSec) + ' cumulative attacker wall-clock time burned in slow-drip & stateful loops.', 'dot-warn');
+    drawNode(x2, 188, 44, critCol, isVI ? 'Honeytoken & Pivot' : 'Honeytoken & Pivot', fmtNum(htHits) + ' hits', '', 'Honeytoken & Cross-IP Lineage: ' + fmtNum(htHits) + ' verified sk_live_ / JWKS kid / Cursor Lease replays caught.', 'dot-crit');
   }
 
   function renderConcentricTopologySVG(svg) {
@@ -1469,27 +1758,45 @@
         'pointer-events': 'none',
       }));
 
+      const detailRadar = (th.kind === 'actor' ? 'Actor Swarm ' : 'Session ') + th.id +
+        ' · IP ' + (th.primary_ip || '-') +
+        (th.ip_count > 1 ? (' (' + th.ip_count + ' IPs)') : '') +
+        ' · Score ' + (th.max_score || 0) + 'pt · ' + (th.total_hops || 1) + ' hops' +
+        ((th.max_ai_confidence || 0) > 0 ? (' · AI ' + th.max_ai_confidence + '%') : '');
       const g = mkSVG('g', {
         class: 'topo-threat-node',
         role: 'button',
         tabindex: '0',
-        'aria-label': tagTxt + ' (' + (th.level || 'observe') + ')',
+        'aria-label': detailRadar,
       });
+      g.appendChild(mkSVG('title', {}, detailRadar));
       g.appendChild(mkSVG('circle', {
         class: 'topo-node-hit',
         cx: nx.toFixed(1), cy: ny.toFixed(1), r: 14,
         fill: 'transparent',
       }));
       g.appendChild(mkSVG('circle', {
+        class: 'topo-node-dot',
         cx: nx.toFixed(1), cy: ny.toFixed(1), r: th.ip_count > 1 ? 8.5 : 6.5,
         fill: nCol, stroke: '#FFFFFF', 'stroke-width': 1.5,
       }));
+      const isRight = Math.cos(angle) >= 0;
+      const lblW = Math.max(46, tagTxt.length * 5.9 + 10);
+      const pillX = isRight ? nx + 9 : nx - 9 - lblW;
+      g.appendChild(mkSVG('rect', {
+        x: pillX.toFixed(1), y: (ny - 7.5).toFixed(1),
+        width: lblW.toFixed(1), height: 15, rx: 4,
+        fill: surf, 'fill-opacity': 0.88, stroke: brd, 'stroke-width': 0.8,
+      }));
       g.appendChild(mkSVG('text', {
-        x: (nx + (Math.cos(angle) >= 0 ? 11 : -11)).toFixed(1),
-        y: (ny + 3.5).toFixed(1),
-        'text-anchor': Math.cos(angle) >= 0 ? 'start' : 'end',
-        fill: ink, 'font-size': 9.5, 'font-weight': 600, 'font-family': 'var(--font-mono)',
+        x: (isRight ? nx + 14 : nx - 14).toFixed(1),
+        y: (ny + 3.2).toFixed(1),
+        'text-anchor': isRight ? 'start' : 'end',
+        fill: ink, 'font-size': 9.4, 'font-weight': 600, 'font-family': 'var(--font-mono)',
       }, tagTxt));
+      const dotCls = th.level === 'deceive' ? 'dot-crit' : 'dot-warn';
+      g.addEventListener('mouseenter', () => setOverviewInspector(dotCls, detailRadar));
+      g.addEventListener('focus', () => setOverviewInspector(dotCls, detailRadar));
       g.addEventListener('click', () => jumpToAttackStory(th.id));
       g.addEventListener('keydown', (ev) => {
         if (ev.key === 'Enter' || ev.key === ' ') {
@@ -1607,6 +1914,75 @@
     } catch (_) {}
   }
 
+  function setStoryNodeInspector(item, stageTitles) {
+    const stageEl = $('story-insp-stage');
+    const pathEl = $('story-insp-path');
+    const mitreEl = $('story-insp-mitre');
+    const metricsEl = $('story-insp-metrics');
+    const openBtn = $('btn-story-open-session');
+    if (!stageEl || !pathEl) return;
+
+    if (!item) {
+      state.inspectedNodeId = '';
+      state.inspectedSessionId = '';
+      stageEl.textContent = 'STAGE —';
+      stageEl.className = 'badge badge-navy mono';
+      pathEl.textContent = t('story_insp_idle');
+      if (mitreEl) { mitreEl.textContent = ''; mitreEl.classList.add('hidden'); }
+      if (metricsEl) metricsEl.textContent = '';
+      if (openBtn) openBtn.classList.add('hidden');
+      return;
+    }
+
+    const stIdx = Math.max(1, Math.min(6, Number(item.stage || 1)));
+    const stName = (stageTitles && stageTitles[stIdx - 1]) || ('Stage ' + stIdx);
+    state.inspectedNodeId = item.id || ('wf-' + (item.seq || 0));
+    state.inspectedSessionId = item.session_id || '';
+
+    stageEl.textContent = stName;
+    stageEl.className = 'badge ' + (stIdx >= 4 ? 'badge-crimson' : (stIdx >= 2 ? 'badge-amber' : 'badge-navy')) + ' mono';
+
+    const methodPrefix = item.method && item.method !== 'REQ' ? (item.method + ' ') : '';
+    const repSuffix = (item.repeat_count || 1) > 1 ? (' ×' + item.repeat_count) : '';
+    pathEl.textContent = methodPrefix + (item.path || '/') + repSuffix + ' — ' + (item.label || item.kind || 'step');
+
+    const mitreList = Array.isArray(item.mitre_ids) && item.mitre_ids.length
+      ? item.mitre_ids.join(', ')
+      : (item.mitre_id || '');
+    if (mitreEl) {
+      if (mitreList) {
+        mitreEl.textContent = (item.mitre_tactic ? (item.mitre_tactic + ' · ') : 'MITRE ') + mitreList;
+        mitreEl.classList.remove('hidden');
+      } else {
+        mitreEl.textContent = '';
+        mitreEl.classList.add('hidden');
+      }
+    }
+
+    if (metricsEl) {
+      const delta = Number(item.points_delta || 0);
+      const deltaStr = delta !== 0 ? ((delta > 0 ? '+' : '') + delta + ' -> ') : '';
+      const holdMs = Number(item.held_ms || 0);
+      const holdPart = holdMs > 0 ? (' · Hold ' + (holdMs >= 1000 ? (holdMs / 1000).toFixed(2) + 's' : holdMs + 'ms')) : '';
+      const epPart = item.epoch ? (' · Epoch #' + item.epoch) : '';
+      metricsEl.textContent =
+        'IP ' + (item.ip || '-') +
+        (item.session_id ? (' · SID ' + item.session_id.slice(0, 8)) : '') +
+        ' · ' + deltaStr + (item.score_after || 0) + ' pts' + holdPart + epPart;
+    }
+
+    if (openBtn) {
+      openBtn.classList.toggle('hidden', !state.inspectedSessionId);
+    }
+
+    const matchKey = (item.session_id || '') + '|' + (item.stage || '') + '|' + (item.path || '');
+    document.querySelectorAll('.dag-node-group, .wf-hop-group, .stepper-hop-card').forEach((el) => {
+      const sameId = item.id && el.dataset.nodeId === item.id;
+      const sameHop = el.dataset.hopKey === matchKey;
+      el.classList.toggle('is-inspected', Boolean(sameId || sameHop));
+    });
+  }
+
   function renderAttackStory() {
     const dagSvg = $('attack-dag-svg');
     const wfSvg = $('attack-waterfall-svg');
@@ -1621,7 +1997,7 @@
     const cs = getComputedStyle(document.documentElement);
     const ink = cs.getPropertyValue('--ink-heading').trim() || '#1D1D1F';
     const sub = cs.getPropertyValue('--ink-secondary').trim() || '#515154';
-    const muted = cs.getPropertyValue('--ink-muted').trim() || '#6E6E73';
+    const muted = cs.getPropertyValue('--ink-muted').trim() || '#5C5C62';
     const surf = cs.getPropertyValue('--bg-surface').trim() || '#FFFFFF';
     const subtle = cs.getPropertyValue('--bg-subtle').trim() || '#F5F5F7';
     const brd = cs.getPropertyValue('--border-strong').trim() || 'rgba(0,0,0,0.14)';
@@ -1639,6 +2015,7 @@
     if (!g || g.empty || !Array.isArray(g.nodes) || g.nodes.length === 0) {
       if ($('story-target-meta')) $('story-target-meta').textContent = t('story_sub_idle');
       if ($('wf-summary-pill')) $('wf-summary-pill').textContent = '—';
+      setStoryNodeInspector(null, stageTitles);
       dagSvg.appendChild(mkSVG('text', { x: 570, y: 155, 'text-anchor': 'middle', fill: muted, 'font-size': 13 }, t('roster_empty')));
       wfSvg.appendChild(mkSVG('text', { x: 570, y: 100, 'text-anchor': 'middle', fill: muted, 'font-size': 12.5 }, t('roster_empty')));
       stageTitles.forEach((stTitle) => {
@@ -1661,17 +2038,32 @@
     const tacText = g.tactical_mode ? (' · Tactical: ' + g.tactical_mode.toUpperCase()) : '';
     if ($('story-target-meta')) {
       $('story-target-meta').textContent =
-        (g.kind === 'actor' ? 'Actor Swarm ' : 'Session ') + g.target_id +
+        (g.kind === 'actor' ? (isVI ? 'Chiến dịch Swarm ' : 'Actor Swarm ') : (isVI ? 'Phiên ' : 'Session ')) + g.target_id +
         ' · ' + sessCount + (isVI ? ' phiên' : ' sessions') +
         ' · ' + g.nodes.length + (isVI ? ' nút hành vi' : ' DAG nodes') +
-        (pivotCnt > 0 ? (' · ' + pivotCnt + ' Cross-IP Pivots') : '') +
+        (pivotCnt > 0 ? (' · ' + pivotCnt + (isVI ? ' Pivot đa IP' : ' Cross-IP Pivots')) : '') +
         ' · Epoch #' + fmtNum(g.current_epoch || 0) + tacText;
     }
 
-    // 1. Render Option A: 6-Stage Behavioral Kill-Chain Swimlane SVG DAG (1140 x 310)
-    const W = 1140, H = 310;
+    // 1. Render Option A: 6-Stage Behavioral Kill-Chain Swimlane SVG DAG (1140 x 316)
+    const W = 1140, H = 316;
     const colGap = 10, padX = 10, colW = (W - padX * 2 - colGap * 5) / 6;
     const stageAccent = [chalCol, ambCol, chalCol, critCol, ambCol, critCol];
+
+    // SVG Arrowhead Markers for crisp directed transitions & Cross-IP Pivot arcs
+    const defs = mkSVG('defs', {});
+    const mkArrow = (id, col) => {
+      const m = mkSVG('marker', {
+        id, viewBox: '0 0 10 10', refX: '8.5', refY: '5',
+        markerWidth: '5.5', markerHeight: '5.5', orient: 'auto-start-reverse',
+      });
+      m.appendChild(mkSVG('path', { d: 'M 0 1.5 L 9 5 L 0 8.5 z', fill: col }));
+      return m;
+    };
+    defs.appendChild(mkArrow('dag-arrow-seq', chalCol));
+    defs.appendChild(mkArrow('dag-arrow-crit', critCol));
+    defs.appendChild(mkArrow('dag-arrow-pivot', ambCol));
+    dagSvg.appendChild(defs);
 
     const byStage = [[], [], [], [], [], []];
     g.nodes.forEach((n) => {
@@ -1679,7 +2071,7 @@
       byStage[idx].push(n);
     });
 
-    // Draw 6 swimlane columns + headers
+    // Draw 6 swimlane columns + headers + overflow count indicators
     for (let c = 0; c < 6; c++) {
       const x = padX + c * (colW + colGap);
       const sw = (g.swimlanes && g.swimlanes[c]) || {};
@@ -1693,7 +2085,7 @@
       }));
       dagSvg.appendChild(mkSVG('text', {
         x: (x + 9).toFixed(1), y: 26,
-        fill: ink, 'font-size': 10.8, 'font-weight': 700,
+        fill: ink, 'font-size': 10.6, 'font-weight': 700,
       }, stageTitles[c]));
       if ((sw.hit_count || 0) > 0) {
         dagSvg.appendChild(mkSVG('text', {
@@ -1701,93 +2093,182 @@
           'text-anchor': 'end', fill: stageAccent[c], 'font-size': 10, 'font-weight': 700, 'font-family': 'var(--font-mono)',
         }, '×' + sw.hit_count));
       }
+      if (byStage[c].length > 4) {
+        dagSvg.appendChild(mkSVG('text', {
+          x: (x + colW / 2).toFixed(1), y: H - 12,
+          'text-anchor': 'middle', fill: muted, 'font-size': 9.4, 'font-weight': 600, 'font-family': 'var(--font-mono)',
+        }, '+' + (byStage[c].length - 4) + (isVI ? ' bước khác' : ' more hops')));
+      }
     }
 
-    // Compute node coordinates (up to 4 visible cards per swimlane)
+    // Compute node coordinates (up to 4 visible cards per swimlane; y=48 leaves y=36..47 top pivot corridor)
     const nodePos = {};
+    const orderedPos = [];
     for (let c = 0; c < 6; c++) {
       const x = padX + c * (colW + colGap) + 7;
       const nw = colW - 14;
       const vis = byStage[c].slice(0, 4);
       vis.forEach((n, rIdx) => {
-        const y = 44 + rIdx * 63;
-        nodePos[n.id] = { x, y, w: nw, h: 55, cx: x + nw / 2, cy: y + 27.5, col: stageAccent[c], node: n };
+        const y = 48 + rIdx * 61;
+        const posObj = { x, y, w: nw, h: 53, cx: x + nw / 2, cy: y + 26.5, colIdx: c, rowIdx: rIdx, col: stageAccent[c], node: n };
+        nodePos[n.id] = posObj;
+        orderedPos.push(posObj);
       });
     }
 
-    // Draw directed edges & Cross-IP Pivot Arcs BEHIND node cards
+    // Sequential edges render behind cards; Cross-IP Pivot arcs render in a top/bottom corridor overlay (zero card occlusion)
+    const backEdgesLayer = mkSVG('g', { class: 'dag-edges-back' });
+    const pivotOverlayLayer = mkSVG('g', { class: 'dag-pivots-overlay', 'pointer-events': 'none' });
+    let pivotIdx = 0;
+
     (g.edges || []).forEach((e) => {
       if (e.kind === 'loop') return;
       const a = nodePos[e.from_node_id];
       const b = nodePos[e.to_node_id];
       if (!a || !b) return;
       const isPivot = e.kind === 'cross_ip_pivot' || e.cross_ip;
+      const colSpan = Math.abs(b.colIdx - a.colIdx);
       const sx = a.cx <= b.cx ? a.x + a.w : a.x;
       const tx = a.cx <= b.cx ? b.x : b.x + b.w;
       const sy = a.cy;
       const ty = b.cy;
       let d;
-      if (Math.abs(a.x - b.x) < 4) {
-        d = `M ${(a.x + a.w / 2).toFixed(1)} ${(a.y + a.h).toFixed(1)} L ${(b.x + b.w / 2).toFixed(1)} ${b.y.toFixed(1)}`;
-      } else if (isPivot) {
+      if (isPivot) {
+        const goRight = a.cx <= b.cx;
+        const laneY = 39 + (pivotIdx % 3) * 3;
+        const g1x = goRight ? (a.x + a.w + 5) : (a.x - 5);
+        const g2x = goRight ? (b.x - 5) : (b.x + b.w + 5);
+        const r = 6;
+        const sgnX = goRight ? 1 : -1;
+        const dy1 = sy > laneY + r ? -r : 0;
+        const dy2 = ty > laneY + r ? r : 0;
+        if (Math.abs(g2x - g1x) > r * 2 && dy1 !== 0 && dy2 !== 0) {
+          d = [
+            `M ${sx.toFixed(1)} ${sy.toFixed(1)}`,
+            `L ${g1x.toFixed(1)} ${sy.toFixed(1)}`,
+            `L ${g1x.toFixed(1)} ${(laneY + r).toFixed(1)}`,
+            `Q ${g1x.toFixed(1)} ${laneY.toFixed(1)} ${(g1x + sgnX * r).toFixed(1)} ${laneY.toFixed(1)}`,
+            `L ${(g2x - sgnX * r).toFixed(1)} ${laneY.toFixed(1)}`,
+            `Q ${g2x.toFixed(1)} ${laneY.toFixed(1)} ${g2x.toFixed(1)} ${(laneY + r).toFixed(1)}`,
+            `L ${g2x.toFixed(1)} ${ty.toFixed(1)}`,
+            `L ${tx.toFixed(1)} ${ty.toFixed(1)}`,
+          ].join(' ');
+        } else {
+          const midX = (sx + tx) / 2;
+          d = `M ${sx.toFixed(1)} ${sy.toFixed(1)} Q ${midX.toFixed(1)} ${laneY.toFixed(1)} ${tx.toFixed(1)} ${ty.toFixed(1)}`;
+        }
+        pivotIdx++;
+      } else if (Math.abs(a.x - b.x) < 4) {
+        if (Math.abs(b.y - a.y) <= 68 && b.y > a.y) {
+          d = `M ${a.cx.toFixed(1)} ${(a.y + a.h).toFixed(1)} L ${b.cx.toFixed(1)} ${(b.y - 2).toFixed(1)}`;
+        } else {
+          const arcX = a.x + a.w + 6;
+          d = `M ${(a.x + a.w).toFixed(1)} ${sy.toFixed(1)} Q ${arcX.toFixed(1)} ${((sy + ty) / 2).toFixed(1)} ${(b.x + b.w).toFixed(1)} ${ty.toFixed(1)}`;
+        }
+      } else if (a.cx > b.cx) {
         const midX = (sx + tx) / 2;
-        const arcY = Math.max(18, Math.min(sy, ty) - 28);
+        const arcY = Math.min(H - 16, Math.max(sy, ty) + 26);
         d = `M ${sx.toFixed(1)} ${sy.toFixed(1)} Q ${midX.toFixed(1)} ${arcY.toFixed(1)} ${tx.toFixed(1)} ${ty.toFixed(1)}`;
       } else {
         const mx = (sx + tx) / 2;
         d = `M ${sx.toFixed(1)} ${sy.toFixed(1)} C ${mx.toFixed(1)} ${sy.toFixed(1)}, ${mx.toFixed(1)} ${ty.toFixed(1)}, ${tx.toFixed(1)} ${ty.toFixed(1)}`;
       }
+      const markerId = isPivot ? 'url(#dag-arrow-pivot)' : (b.col === critCol ? 'url(#dag-arrow-crit)' : 'url(#dag-arrow-seq)');
       const attrs = {
         d, fill: 'none',
         stroke: isPivot ? ambCol : (b.col || chalCol),
-        'stroke-width': isPivot ? 2.1 : 1.5,
-        'stroke-opacity': isPivot ? 0.92 : 0.55,
+        'stroke-width': isPivot ? 2.15 : 1.5,
+        'stroke-opacity': isPivot ? 0.94 : 0.60,
+        'marker-end': markerId,
       };
       if (isPivot) attrs['stroke-dasharray'] = '5 3.5';
-      dagSvg.appendChild(mkSVG('path', attrs));
+      const edgePath = mkSVG('path', attrs);
+      if (isPivot && e.vector) {
+        edgePath.appendChild(mkSVG('title', {}, 'Cross-IP Pivot (' + e.vector + ')'));
+      }
+      if (isPivot) {
+        pivotOverlayLayer.appendChild(edgePath);
+      } else {
+        backEdgesLayer.appendChild(edgePath);
+      }
     });
+    dagSvg.appendChild(backEdgesLayer);
 
-    // Draw node cards
-    Object.values(nodePos).forEach((pos) => {
+    // Draw interactive, keyboard-navigable node cards (roving tabindex="0" on active card)
+    const dagGroups = [];
+    orderedPos.forEach((pos) => {
       const n = pos.node;
-      const grp = mkSVG('g', { class: 'dag-node-group' });
+      const hopKey = (n.session_id || '') + '|' + (n.stage || '') + '|' + (n.path || '');
+      const mitreTag = (Array.isArray(n.mitre_ids) && n.mitre_ids.length) ? (' · ' + n.mitre_ids[0]) : '';
+      const fullTooltip = ((n.method && n.method !== 'REQ' ? n.method + ' ' : '') + (n.path || '/')) +
+        ' | ' + (n.label || n.kind || '') + mitreTag +
+        ' | IP ' + (n.ip || '-') + ' | Score ' + n.score_after + 'pt';
+
+      const grp = mkSVG('g', {
+        class: 'dag-node-group',
+        tabindex: '-1',
+        role: 'button',
+        'aria-label': fullTooltip,
+      });
+      grp.dataset.nodeId = n.id;
+      grp.dataset.hopKey = hopKey;
+      grp.appendChild(mkSVG('title', {}, fullTooltip));
       grp.appendChild(mkSVG('rect', {
+        class: 'dag-card-bg',
         x: pos.x.toFixed(1), y: pos.y.toFixed(1),
         width: pos.w.toFixed(1), height: pos.h,
         rx: 7, fill: surf, stroke: pos.col, 'stroke-width': 1.35,
       }));
-      const pathDisp = ((n.method && n.method !== 'REQ' ? n.method + ' ' : '') + (n.path || '/')).slice(0, 21);
+      grp.appendChild(mkSVG('rect', {
+        x: pos.x.toFixed(1), y: pos.y.toFixed(1),
+        width: 3.5, height: pos.h,
+        rx: 2, fill: pos.col,
+      }));
+      const hasRepeat = (n.repeat_count || 1) > 1;
+      const pathDisp = compactDAGPath(n.method, n.path, hasRepeat ? 18 : 21);
       grp.appendChild(mkSVG('text', {
-        x: (pos.x + 7).toFixed(1), y: (pos.y + 16).toFixed(1),
-        fill: ink, 'font-size': 10.2, 'font-weight': 700, 'font-family': 'var(--font-mono)',
+        x: (pos.x + 8).toFixed(1), y: (pos.y + 15.5).toFixed(1),
+        fill: ink, 'font-size': 10, 'font-weight': 700, 'font-family': 'var(--font-mono)',
       }, pathDisp));
 
-      if ((n.repeat_count || 1) > 1) {
+      if (hasRepeat) {
         grp.appendChild(mkSVG('text', {
-          x: (pos.x + pos.w - 6).toFixed(1), y: (pos.y + 16).toFixed(1),
-          'text-anchor': 'end', fill: pos.col, 'font-size': 9.5, 'font-weight': 700, 'font-family': 'var(--font-mono)',
+          x: (pos.x + pos.w - 6).toFixed(1), y: (pos.y + 15.5).toFixed(1),
+          'text-anchor': 'end', fill: pos.col, 'font-size': 9.3, 'font-weight': 700, 'font-family': 'var(--font-mono)',
         }, '×' + n.repeat_count));
       }
 
-      const mitreTag = (Array.isArray(n.mitre_ids) && n.mitre_ids.length) ? (' · ' + n.mitre_ids[0]) : '';
-      const subLine1 = ((n.label || n.kind || '') + mitreTag).slice(0, 24);
+      const subLine1 = formatDAGSubLine(n.label || n.kind || '', mitreTag, 25);
       grp.appendChild(mkSVG('text', {
-        x: (pos.x + 7).toFixed(1), y: (pos.y + 32).toFixed(1),
-        fill: sub, 'font-size': 9.5, 'font-family': 'var(--font-mono)',
+        x: (pos.x + 8).toFixed(1), y: (pos.y + 30.8).toFixed(1),
+        fill: sub, 'font-size': 9.1, 'font-family': 'var(--font-mono)',
       }, subLine1));
 
       const holdTxt = (n.held_ms || 0) > 0 ? (' · ' + (n.held_ms >= 1000 ? (n.held_ms / 1000).toFixed(1) + 's' : n.held_ms + 'ms')) : '';
       const ipShort = (n.ip || '').slice(0, 15);
       grp.appendChild(mkSVG('text', {
-        x: (pos.x + 7).toFixed(1), y: (pos.y + 46).toFixed(1),
-        fill: muted, 'font-size': 8.9, 'font-family': 'var(--font-mono)',
-      }, (ipShort + ' · ' + n.score_after + 'pt' + holdTxt).slice(0, 29)));
+        x: (pos.x + 8).toFixed(1), y: (pos.y + 44.8).toFixed(1),
+        fill: muted, 'font-size': 8.8, 'font-family': 'var(--font-mono)',
+      }, (ipShort + ' · ' + n.score_after + 'pt' + holdTxt).slice(0, 28)));
 
-      if (n.session_id) {
-        grp.addEventListener('click', () => openDrawer(n.session_id));
-      }
+      grp.addEventListener('mouseenter', () => setStoryNodeInspector(n, stageTitles));
+      grp.addEventListener('focus', () => setStoryNodeInspector(n, stageTitles));
+      grp.addEventListener('click', () => {
+        setStoryNodeInspector(n, stageTitles);
+        if (n.session_id) openDrawer(n.session_id);
+      });
+      grp.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter' || ev.key === ' ') {
+          ev.preventDefault();
+          setStoryNodeInspector(n, stageTitles);
+          if (n.session_id) openDrawer(n.session_id);
+        }
+      });
+      dagGroups.push(grp);
       dagSvg.appendChild(grp);
     });
+    dagSvg.appendChild(pivotOverlayLayer);
+    wireRovingTabIndex(dagGroups, dagGroups.length - 1);
 
     // 2. Render Mobile (<768px / 320px) Vertical 6-Stage Stepper (<ol>)
     for (let c = 0; c < 6; c++) {
@@ -1802,13 +2283,17 @@
       titleSpan.textContent = stageTitles[c];
       const cntBadge = document.createElement('span');
       cntBadge.className = 'badge ' + (nodesInStage.length ? (c >= 3 ? 'badge-crimson' : 'badge-navy') : 'badge-neutral') + ' mono';
-      cntBadge.textContent = nodesInStage.length + ' nodes';
+      cntBadge.textContent = nodesInStage.length + (isVI ? ' nút' : ' nodes');
       hd.append(titleSpan, cntBadge);
       li.appendChild(hd);
 
       nodesInStage.slice(0, 4).forEach((n) => {
         const card = document.createElement('div');
         card.className = 'stepper-hop-card';
+        card.tabIndex = 0;
+        card.setAttribute('role', 'button');
+        card.dataset.nodeId = n.id;
+        card.dataset.hopKey = (n.session_id || '') + '|' + (n.stage || '') + '|' + (n.path || '');
         const pLine = document.createElement('div');
         pLine.className = 'stepper-hop-path mono';
         pLine.textContent = (n.method && n.method !== 'REQ' ? n.method + ' ' : '') + (n.path || '/') +
@@ -1818,6 +2303,18 @@
         const mitre = (Array.isArray(n.mitre_ids) && n.mitre_ids.length) ? (' · ' + n.mitre_ids[0]) : '';
         sLine.textContent = (n.ip || '-') + ' · ' + (n.label || '-') + ' · ' + n.score_after + 'pt' + mitre;
         card.append(pLine, sLine);
+        card.addEventListener('click', () => {
+          setStoryNodeInspector(n, stageTitles);
+          if (n.session_id) openDrawer(n.session_id);
+        });
+        card.addEventListener('focus', () => setStoryNodeInspector(n, stageTitles));
+        card.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Enter' || ev.key === ' ') {
+            ev.preventDefault();
+            setStoryNodeInspector(n, stageTitles);
+            if (n.session_id) openDrawer(n.session_id);
+          }
+        });
         li.appendChild(card);
       });
       stepper.appendChild(li);
@@ -1825,21 +2322,32 @@
 
     // 3. Render Option C: Synchronized Suspicion Score Step-Curve & Tarpit Hold Waterfall (1140 x 195)
     const wf = Array.isArray(g.waterfall) ? g.waterfall : [];
-    if (wf.length === 0) return;
+    if (wf.length === 0) {
+      setStoryNodeInspector(orderedPos.length ? orderedPos[orderedPos.length - 1].node : null, stageTitles);
+      return;
+    }
     const chalAt = g.challenge_at || 30;
     const decAt = g.deceive_at || 60;
     const maxScore = Math.max(decAt + 25, ...wf.map((w) => w.score_after || 0));
     const maxHeld = Math.max(100, ...wf.map((w) => w.held_ms || 0));
     const totalHeldMs = wf.reduce((acc, w) => acc + (w.held_ms || 0), 0);
     if ($('wf-summary-pill')) {
-      $('wf-summary-pill').textContent =
-        wf.length + ' hops · Max ' + Math.max(...wf.map((w) => w.score_after || 0)) + ' pts · Hold ' +
-        (totalHeldMs >= 1000 ? (totalHeldMs / 1000).toFixed(2) + 's' : totalHeldMs + 'ms');
+      const holdStr = totalHeldMs >= 1000 ? (totalHeldMs / 1000).toFixed(2) + 's' : totalHeldMs + 'ms';
+      $('wf-summary-pill').textContent = isVI
+        ? (wf.length + ' bước · Đỉnh ' + Math.max(...wf.map((w) => w.score_after || 0)) + ' điểm · Giữ ' + holdStr)
+        : (wf.length + ' hops · Max ' + Math.max(...wf.map((w) => w.score_after || 0)) + ' pts · Hold ' + holdStr);
     }
 
     const pL = 54, pR = 18, scoreTop = 14, scoreH = 92, holdTop = 122, holdH = 46;
     const plotW = 1140 - pL - pR;
     const yForScore = (sc) => scoreTop + scoreH - (Math.min(maxScore, Math.max(0, sc)) / maxScore) * scoreH;
+
+    // Subtle shaded Deceive threshold band for visual SOC clarity
+    const yDecLine = yForScore(decAt);
+    wfSvg.appendChild(mkSVG('rect', {
+      x: pL, y: scoreTop, width: plotW, height: Math.max(2, yDecLine - scoreTop).toFixed(1),
+      fill: critCol, 'fill-opacity': 0.045,
+    }));
 
     // ChallengeAt & DeceiveAt threshold lines
     [
@@ -1849,7 +2357,7 @@
       const y = yForScore(th.val);
       wfSvg.appendChild(mkSVG('line', {
         x1: pL, y1: y.toFixed(1), x2: 1140 - pR, y2: y.toFixed(1),
-        stroke: th.col, 'stroke-width': 1, 'stroke-dasharray': '4 3', 'stroke-opacity': 0.65,
+        stroke: th.col, 'stroke-width': 1, 'stroke-dasharray': '4 3', 'stroke-opacity': 0.68,
       }));
       wfSvg.appendChild(mkSVG('text', {
         x: pL - 6, y: (y + 3.5).toFixed(1),
@@ -1869,45 +2377,86 @@
     const stepW = plotW / Math.max(1, wf.length);
     const barW = Math.max(6, Math.min(28, stepW * 0.62));
     const pathCmds = [];
-
     wf.forEach((stepItem, i) => {
       const xLeft = pL + i * stepW;
-      const xMid = xLeft + stepW / 2;
       const ySc = yForScore(stepItem.score_after || 0);
       if (i === 0) {
         pathCmds.push('M', xLeft.toFixed(1), ySc.toFixed(1), 'L', (xLeft + stepW).toFixed(1), ySc.toFixed(1));
       } else {
         pathCmds.push('L', xLeft.toFixed(1), ySc.toFixed(1), 'L', (xLeft + stepW).toFixed(1), ySc.toFixed(1));
       }
+    });
+    wfSvg.appendChild(mkSVG('path', {
+      d: pathCmds.join(' '), fill: 'none', stroke: critCol, 'stroke-width': 2.2,
+    }));
 
-      // Score point marker
+    const wfGroups = [];
+    wf.forEach((stepItem, i) => {
+      const xLeft = pL + i * stepW;
+      const xMid = xLeft + stepW / 2;
+      const ySc = yForScore(stepItem.score_after || 0);
       const ptCol = (stepItem.score_after || 0) >= decAt ? critCol : ((stepItem.score_after || 0) >= chalAt ? ambCol : okCol);
-      wfSvg.appendChild(mkSVG('circle', {
-        cx: xMid.toFixed(1), cy: ySc.toFixed(1), r: 3.3,
-        fill: ptCol,
-      }));
-
-      // Tarpit / jitter hold bar downward from holdTop
       const heldVal = stepItem.held_ms || 0;
       const bh = heldVal > 0 ? Math.max(4, (heldVal / maxHeld) * holdH) : 2.5;
-      wfSvg.appendChild(mkSVG('rect', {
+      const hopTip = '#' + stepItem.seq + ' ' + ((stepItem.method && stepItem.method !== 'REQ') ? stepItem.method + ' ' : '') +
+        (stepItem.path || '/') + ' · ' + (stepItem.label || '-') +
+        ' · ' + (stepItem.score_after || 0) + 'pt' +
+        (heldVal > 0 ? (' · Hold ' + heldVal + 'ms') : '');
+
+      const hopGrp = mkSVG('g', {
+        class: 'wf-hop-group',
+        tabindex: '-1',
+        role: 'button',
+        'aria-label': hopTip,
+      });
+      hopGrp.dataset.hopKey = (stepItem.session_id || '') + '|' + (stepItem.stage || '') + '|' + (stepItem.path || '');
+      hopGrp.appendChild(mkSVG('title', {}, hopTip));
+      hopGrp.appendChild(mkSVG('rect', {
+        class: 'wf-hop-hit',
+        x: xLeft.toFixed(1), y: scoreTop,
+        width: Math.max(6, stepW).toFixed(1), height: (holdTop + holdH - scoreTop + 6).toFixed(1),
+        rx: 4,
+        fill: 'transparent',
+      }));
+      hopGrp.appendChild(mkSVG('circle', {
+        class: 'wf-hop-dot',
+        cx: xMid.toFixed(1), cy: ySc.toFixed(1), r: 3.6,
+        fill: ptCol,
+      }));
+      hopGrp.appendChild(mkSVG('rect', {
+        class: 'wf-hop-bar',
         x: (xMid - barW / 2).toFixed(1), y: (holdTop + 3).toFixed(1),
         width: barW.toFixed(1), height: bh.toFixed(1),
         rx: 2.5, fill: heldVal > 0 ? ambCol : gridCol, opacity: 0.9,
       }));
 
-      // Sparse hop labels along bottom
       if (wf.length <= 14 || i === 0 || i === wf.length - 1 || i % Math.ceil(wf.length / 10) === 0) {
         wfSvg.appendChild(mkSVG('text', {
           x: xMid.toFixed(1), y: 186,
           'text-anchor': 'middle', fill: muted, 'font-size': 9.2, 'font-family': 'var(--font-mono)',
         }, '#' + stepItem.seq + ' ' + (stepItem.path || '/').slice(0, 10)));
       }
-    });
 
-    wfSvg.appendChild(mkSVG('path', {
-      d: pathCmds.join(' '), fill: 'none', stroke: critCol, 'stroke-width': 2.2,
-    }));
+      hopGrp.addEventListener('mouseenter', () => setStoryNodeInspector(stepItem, stageTitles));
+      hopGrp.addEventListener('focus', () => setStoryNodeInspector(stepItem, stageTitles));
+      hopGrp.addEventListener('click', () => {
+        setStoryNodeInspector(stepItem, stageTitles);
+        if (stepItem.session_id) openDrawer(stepItem.session_id);
+      });
+      hopGrp.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter' || ev.key === ' ') {
+          ev.preventDefault();
+          setStoryNodeInspector(stepItem, stageTitles);
+          if (stepItem.session_id) openDrawer(stepItem.session_id);
+        }
+      });
+      wfGroups.push(hopGrp);
+      wfSvg.appendChild(hopGrp);
+    });
+    wireRovingTabIndex(wfGroups, wfGroups.length - 1);
+
+    // Default inspector readout to the highest-stage / most recent hop so the inspector is immediately informative
+    setStoryNodeInspector(orderedPos.length ? orderedPos[orderedPos.length - 1].node : wf[wf.length - 1], stageTitles);
   }
 
   async function runTacticalAction(action) {
@@ -2268,6 +2817,8 @@
         ['TLS JA4', s.fp || 'n/a'],
         [t('dr_family'), s.fp_family || 'unknown'],
         [t('dr_score_req'), s.score + ' pts · ' + fmtNum(s.requests) + ' req'],
+        [t('dr_ai_conf'), (s.ai_confidence || 0) + '% · ' + (s.tactical_mode || 'normal')],
+        [t('dr_actor_epoch'), (s.actor_id || 'standalone') + (s.trap_seed_epoch ? (' · Epoch #' + s.trap_seed_epoch) : '')],
         [t('dr_pages_assets'), (s.pages || 0) + ' · ' + (s.assets || 0)],
         [t('dr_bot_agent'), (s.bot_status || '-') + ' / ' + (s.signed_agent || '-')],
         [t('dr_cost'), '$' + ((s.est_token_usd || 0) + (s.est_time_usd || 0)).toFixed(3) + ' · ' + fmtNum(s.est_tokens) + ' tok'],
@@ -2427,6 +2978,7 @@
         td.className = 'col-right';
         const btn = document.createElement('button');
         btn.type = 'button'; btn.className = 'btn btn-sm btn-outline'; btn.textContent = '×';
+        btn.setAttribute('aria-label', t('btn_delete') + ' ' + e.cidr);
         btn.addEventListener('click', async () => {
           try {
             const siteParam = state.site ? '&site=' + encodeURIComponent(state.site) : '';
@@ -2592,6 +3144,7 @@
       lbl.textContent = p + ' (+' + sc + ')';
       const rm = document.createElement('button');
       rm.type = 'button'; rm.className = 'sp-chip-rm'; rm.textContent = '×';
+      rm.setAttribute('aria-label', t('btn_delete') + ' ' + p);
       rm.addEventListener('click', () => {
         delete state.spExtra[p];
         renderSPExtraChips();
@@ -2620,6 +3173,7 @@
       lbl.textContent = p;
       const rm = document.createElement('button');
       rm.type = 'button'; rm.className = 'sp-chip-rm'; rm.textContent = '×';
+      rm.setAttribute('aria-label', t('btn_delete') + ' ' + p);
       rm.addEventListener('click', () => {
         state.spExclude.splice(idx, 1);
         renderSPExcludeChips();
@@ -2656,6 +3210,7 @@
       actTd.className = 'col-right';
       const rm = document.createElement('button');
       rm.type = 'button'; rm.className = 'btn btn-sm btn-outline'; rm.textContent = '×';
+      rm.setAttribute('aria-label', t('btn_delete') + ' ' + (rr.prefix || 'route'));
       rm.addEventListener('click', () => {
         state.spRoutes.splice(idx, 1);
         renderSPRoutesTable();
@@ -2867,6 +3422,7 @@
         editBtn.addEventListener('click', () => fillPSForm(r));
         const delBtn = document.createElement('button');
         delBtn.type = 'button'; delBtn.className = 'btn btn-sm btn-outline'; delBtn.textContent = '×';
+        delBtn.setAttribute('aria-label', t('btn_delete') + ' ' + r.id);
         delBtn.addEventListener('click', async () => {
           try {
             setPSError('');
@@ -3235,6 +3791,8 @@
       if ($('header-brand-name')) $('header-brand-name').textContent = (meta.product || 'Mazetrix') + ' CE';
       if ($('header-brand-sub')) $('header-brand-sub').textContent = (meta.vendor || '@misecx') + ' · AGPL-3.0';
       if ($('login-brand-title')) $('login-brand-title').textContent = (meta.product || 'Mazetrix') + ' CE';
+      if ($('console-sr-h1')) $('console-sr-h1').textContent = (meta.product || 'Mazetrix') + ' CE — ASM & Cyber Deception Console';
+      if ($('login-sr-h1')) $('login-sr-h1').textContent = (meta.product || 'Mazetrix') + ' CE — ASM & Cyber Deception Console';
       if ($('nav-tab-license')) $('nav-tab-license').classList.add('hidden');
       if ($('license-banner')) $('license-banner').classList.add('hidden');
       document.querySelectorAll('button[data-view="bait"], button[data-view="ring3"], button[data-jump-view="ring3"]').forEach((el) => el.classList.add('hidden'));
@@ -3326,7 +3884,41 @@
         document.querySelectorAll('#overview-viz-tabs [data-viz]').forEach((b) => {
           b.classList.toggle('active', b === btn);
         });
+        setOverviewInspector('dot-navy', t('ov_insp_idle'));
         renderChart(true);
+      });
+    });
+    if ($('btn-aip-goto-story')) {
+      $('btn-aip-goto-story').addEventListener('click', () => jumpToAttackStory(state.selectedTarget));
+    }
+    if ($('btn-aip-goto-ps')) {
+      $('btn-aip-goto-ps').addEventListener('click', () => {
+        switchView('policies', 'governance');
+        const psEl = $('ps-panel');
+        if (psEl) psEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
+    if ($('btn-story-open-session')) {
+      $('btn-story-open-session').addEventListener('click', () => {
+        if (state.inspectedSessionId) openDrawer(state.inspectedSessionId);
+      });
+    }
+    // WAI-ARIA Left/Right/Home/End keyboard navigation on all [role="tablist"] bars
+    document.querySelectorAll('[role="tablist"]').forEach((list) => {
+      list.addEventListener('keydown', (ev) => {
+        if (ev.key !== 'ArrowRight' && ev.key !== 'ArrowLeft' && ev.key !== 'Home' && ev.key !== 'End') return;
+        const tabs = Array.from(list.querySelectorAll('[role="tab"]')).filter((el) => !el.classList.contains('hidden'));
+        if (tabs.length < 2) return;
+        const cur = tabs.indexOf(document.activeElement);
+        if (cur < 0) return;
+        ev.preventDefault();
+        let next = cur;
+        if (ev.key === 'ArrowRight') next = (cur + 1) % tabs.length;
+        else if (ev.key === 'ArrowLeft') next = (cur - 1 + tabs.length) % tabs.length;
+        else if (ev.key === 'Home') next = 0;
+        else if (ev.key === 'End') next = tabs.length - 1;
+        tabs[next].focus();
+        tabs[next].click();
       });
     });
     if ($('btn-cockpit-ratchet')) {

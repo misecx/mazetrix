@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"unsafe"
 )
 
 // Finding is one signal found in a request.
@@ -39,6 +40,7 @@ var scanners = []string{
 	"whatweb", "wfuzz", "hydra", "metasploit", "httpx", "katana", "jaeles", "arachni", "w3af",
 	"commix", "xsstrike", "dalfox", "hexstrike", "pentestgpt", "pentagi",
 	"usestrix", "strix", "shannon", "artex", "scopeweaver", "xbow", "vulnhuntr", "caido", "interactsh", "patchright",
+	"schemathesis", "restler", "garak", "pyrit", "autoattacker", "cai-agent", "mcp-scan", "browser-use", "nodriver", "camoufox",
 }
 
 // Generic HTTP libraries: not proof of an attack, but not a browser either.
@@ -63,17 +65,17 @@ var payloads = []struct {
 	{"sqli", []string{"union", "'", "sleep", "benchmark", "information_schema", "waitfor", "drop", "xp_cmdshell", "order", "rlike"}, []string{"or", "and"}, nil, regexp.MustCompile(`(?i)(\bunion\b.{1,40}\bselect\b|\b(?:or|and)\b\s+['"]?\d+['"]?\s*=\s*['"]?\d+|'\s*(?:or|and)\s*'|\b(?:pg_)?sleep\s*\(\s*\d+|\bbenchmark\s*\(|information_schema|\bwaitfor\s+delay\b|;\s*drop\s+table|'\s*--|\bxp_cmdshell\b|'\s*order\s+by\s+\d+|\brlike\s*\(\s*select\b)`)},
 	{"traversal", []string{"..", "%2e", "/etc/", "c:\\", "/proc/", "boot.ini"}, nil, nil, regexp.MustCompile(`(?i)(\.\./\.\./|\.\.\\\.\.\\|\.{3,}//|%2e%2e[/%]|/etc/passwd|/etc/shadow|c:\\windows|/proc/self/(?:environ|cwd|cmdline|maps)|boot\.ini)`)},
 	{"xss", []string{"<", "javascript:", "onerror", "onload"}, nil, nil, regexp.MustCompile(`(?i)(<script\b|javascript:|onerror\s*=|onload\s*=|<svg\b[^>]*on\w+=|<img\b[^>]*on\w+=|<details\b[^>]*on\w+=|<iframe\b[^>]*srcdoc\s*=)`)},
-	{"cmd_injection", []string{";", "|", "$(", "`", "\n"}, nil, []string{"cat", "id", "whoami", "uname", "wget", "curl", "nc", "bash", "sh", "sleep"}, regexp.MustCompile(`(?i)(;\s*(?:cat|id|whoami|uname|wget|curl|nc|bash|sh|sleep)(?:[\s/+;|&<>` + "`" + `'"]|$)|\|\s*(?:cat|id|whoami|uname|nc|bash|sh|sleep)\b|\$\(\s*(?:id|whoami|cat|curl|wget|sleep)\b|` + "`" + `(?:id|whoami|cat|sleep)\b|\n\s*(?:id|whoami|uname|cat)(?:[\s/+;|&<>` + "`" + `'"]|$))`)},
-	{"log4shell", []string{"${"}, nil, nil, regexp.MustCompile(`(?i)\$\{\s*(jndi|lower|upper|env|sys|java)\s*:`)},
-	{"ssti", []string{"{{", "{%", "${", "<%", "#{", "<#assign", "#set"}, nil, nil, regexp.MustCompile(`(?i)(\{\{\s*\d+\s*\*\s*['"]?\d+['"]?\s*\}\}|\{\{\s*(?:config|_?self|request|lipsum|cycler|joiner|namespace)\b|\{\{[^}]{0,120}__(?:class|mro|subclasses|globals|builtins|import|init)__|\{%[^%]{0,120}__(?:class|mro|subclasses|globals|builtins|import)__|\$\{\{?\s*\d+\s*\*\s*\d+\s*\}?\}|#\{\s*\d+\s*\*\s*\d+\s*\}|<%=\s*\d+\s*\*|<#assign\b|#set\s*\(\s*\$)`)},
-	{"xxe", []string{"<!entity", "<!doctype"}, nil, nil, regexp.MustCompile(`(?is)<!DOCTYPE\b[^>]*\[.*<!ENTITY\b|<!ENTITY\b[^>]+(?:SYSTEM|PUBLIC)\b`)},
-	{"ssrf", []string{"169.254.169.254", "169.254.170.2", "100.100.100.200", "fd00:ec2::254", "metadata.google.internal", "metadata.azure.com", "kubernetes.default.svc", "file:", "gopher:", "dict:"}, nil, nil, regexp.MustCompile(`(?i)(169\.254\.169\.254|169\.254\.170\.2|100\.100\.100\.200|fd00:ec2::254|metadata\.google\.internal|metadata\.azure\.com|kubernetes\.default\.svc|file:///|gopher://|dict://)`)},
+	{"cmd_injection", []string{";", "|", "$(", "`", "\n"}, nil, []string{"cat", "id", "whoami", "uname", "wget", "curl", "nc", "bash", "sh", "sleep"}, regexp.MustCompile(`(?i)(;\s*(?:cat|id|whoami|uname|wget|curl|nc|bash|sh|sleep)(?:[\s$/+;|&<>` + "`" + `'"]|$)|\|\s*(?:cat|id|whoami|uname|nc|bash|sh|sleep)\b|\$\(\s*(?:id|whoami|cat|curl|wget|sleep)\b|` + "`" + `(?:id|whoami|cat|sleep)\b|\n\s*(?:id|whoami|uname|cat)(?:[\s$/+;|&<>` + "`" + `'"]|$))`)},
+	{"log4shell", []string{"${"}, nil, nil, regexp.MustCompile(`(?i)\$\{\s*(?:(?:jndi|lower|upper|env|sys|java|date|ctx|base64|spring|k8s|docker)\s*:|::-[a-z$])`)},
+	{"ssti", []string{"{{", "{%", "${", "<%", "#{", "<#assign", "#set"}, nil, nil, regexp.MustCompile(`(?i)(\{\{\s*\d+\s*\*\s*['"]?\d+['"]?\s*\}\}|\{\{\s*(?:config|_?self|request|lipsum|cycler|joiner|namespace)\b|\{\{[^}]{0,120}__(?:class|mro|subclasses|globals|builtins|import|init)__|\{\{[^}]{0,80}\|\s*attr\s*\(|\{%[^%]{0,120}__(?:class|mro|subclasses|globals|builtins|import)__|\$\{\{?\s*\d+\s*\*\s*\d+\s*\}?\}|\$\{\s*T\s*\(\s*[a-zA-Z0-9_.]+\s*\)|#\{\s*\d+\s*\*\s*\d+\s*\}|<%=\s*\d+\s*\*|<%\s*import\s+os\b|<#assign\b|#set\s*\(\s*\$)`)},
+	{"xxe", []string{"<!entity", "<!doctype", "<xi:include"}, nil, nil, regexp.MustCompile(`(?is)<!DOCTYPE\b[^>]*\[.*?<!ENTITY\b|<!ENTITY\b[^>]+(?:SYSTEM|PUBLIC)\b|<xi:include\b[^>]{0,200}\bhref\s*=`)},
+	{"ssrf", []string{"169.254.169.254", "169.254.170.2", "100.100.100.200", "192.0.0.192", "fd00:ec2::254", "metadata.google.internal", "metadata.azure.com", "kubernetes.default.svc", "x-aws-ec2-metadata-token", "file:", "gopher:", "dict:"}, nil, nil, regexp.MustCompile(`(?i)(169\.254\.169\.254|169\.254\.170\.2|100\.100\.100\.200|192\.0\.0\.192|fd00:ec2::254|metadata\.google\.internal|metadata\.azure\.com|kubernetes\.default\.svc|x-aws-ec2-metadata-token|file:///|gopher://|dict://)`)},
 	{"nosql", []string{"$ne", "$gt", "$lt", "$regex", "$where"}, nil, nil, regexp.MustCompile(`(?i)(["']\$(?:ne|gt|gte|lt|lte|regex|where)["']\s*:|\[\$(?:ne|gt|gte|lt|lte|regex|where)\]\s*=)`)},
-	{"proto_pollution", []string{"__proto__", "prototype"}, nil, nil, regexp.MustCompile(`(?i)(__proto__\s*(?:\[|\.|":)|constructor\s*(?:\[\s*['"]?prototype|\.prototype))`)},
+	{"proto_pollution", []string{"__proto__", "prototype"}, nil, nil, regexp.MustCompile(`(?i)(["']?__proto__["']?\s*(?:\[|\.|:)|["']?constructor["']?\s*(?:\[\s*['"]?prototype|\.prototype|:\s*\{\s*["']?prototype["']?\s*:))`)},
 	{"ldap", []string{"*)(", ")(|"}, nil, nil, regexp.MustCompile(`\(\*\)\s*\(|\*\)\([a-zA-Z0-9_-]+=|\)\(\|\([a-zA-Z0-9_-]+=`)},
 	{"crlf", []string{"%0d%0a", "%0a"}, nil, []string{"set-cookie:", "location:", "content-length:"}, regexp.MustCompile(`(?i)(?:%0d%0a|%0a)\s*(?:set-cookie|location|content-length)\s*:`)},
 	{"php_exploit", []string{"php:", "eval", "base64_decode", "allow_url_include", "auto_prepend_file"}, nil, nil, regexp.MustCompile(`(?i)(php://(input|filter)|\beval\s*\(|base64_decode\s*\(|allow_url_include|auto_prepend_file)`)},
-	{"stack_cve", []string{"workcontext", "processbuilder", "java.lang.runtime", "element_parents", "#post_render", "#lazy_builder", "#pre_render", "#access_callback", "class.module.classloader", "routing-expression", "com.tangosol.coherence", "weblogic.utils."}, nil, nil, regexp.MustCompile(`(?i)(<work:workcontext\b|java\.lang\.processbuilder\b|java\.lang\.runtime\b|element_parents\s*=|#(?:post_render|lazy_builder|pre_render|access_callback)\b|class\.module\.classloader\b|spring\.cloud\.function\.routing-expression|com\.tangosol\.coherence|weblogic\.utils\.)`)},
+	{"stack_cve", []string{"workcontext", "processbuilder", "java.lang.runtime", "element_parents", "#post_render", "#lazy_builder", "#pre_render", "#access_callback", "class.module.classloader", "routing-expression", "com.tangosol.coherence", "weblogic.utils.", "ro0abxny", "jdbcrowsetimpl", "commons.collections", "objectdataprovider", "!!python/object"}, nil, nil, regexp.MustCompile(`(?i)(<work:workcontext\b|java\.lang\.processbuilder\b|java\.lang\.runtime\b|element_parents\s*=|#(?:post_render|lazy_builder|pre_render|access_callback)\b|class\.module\.classloader\b|spring\.cloud\.function\.routing-expression|com\.tangosol\.coherence|weblogic\.utils\.|ro0abxny[a-z0-9+/=]{4,}|com\.sun\.rowset\.jdbcrowsetimpl\b|org\.apache\.commons\.collections|system\.windows\.data\.objectdataprovider\b|!!python/object(?:/apply|/new)?:)`)},
 }
 
 const (
@@ -247,7 +249,9 @@ func isScannerTokenBoundary(c byte) bool {
 
 func requiresBoundedScannerMatch(s string) bool {
 	switch s {
-	case "artex", "shannon", "strix", "xbow", "caido", "dirb", "burp", "nmap":
+	case "artex", "shannon", "strix", "xbow", "caido", "dirb", "burp", "nmap",
+		"schemathesis", "restler", "garak", "pyrit", "autoattacker", "cai-agent",
+		"mcp-scan", "browser-use", "nodriver", "camoufox":
 		return true
 	}
 	return false
@@ -389,7 +393,45 @@ func TolerantPathUnescape(s string) string {
 	return normalizeOverlongUTF8Slash(cur)
 }
 
-func appendDecoded(b *strings.Builder, s string) {
+var detectBytePool = sync.Pool{New: func() any { return &detectBuf{b: make([]byte, 0, 2048)} }}
+
+func getDetectBuf() *detectBuf {
+	d := detectBytePool.Get().(*detectBuf)
+	d.b = d.b[:0]
+	return d
+}
+
+func putDetectBuf(d *detectBuf) {
+	if d != nil && cap(d.b) <= 64<<10 {
+		d.b = d.b[:0]
+		detectBytePool.Put(d)
+	}
+}
+
+type detectBuf struct {
+	b []byte
+}
+
+func (d *detectBuf) Len() int { return len(d.b) }
+
+func (d *detectBuf) WriteByte(c byte) error {
+	d.b = append(d.b, c)
+	return nil
+}
+
+func (d *detectBuf) WriteString(s string) (int, error) {
+	d.b = append(d.b, s...)
+	return len(s), nil
+}
+
+func (d *detectBuf) String() string {
+	if len(d.b) == 0 {
+		return ""
+	}
+	return unsafe.String(unsafe.SliceData(d.b), len(d.b))
+}
+
+func appendDecoded(b *detectBuf, s string) {
 	if s == "" {
 		return
 	}
@@ -426,7 +468,7 @@ func isStructuredMultiValueHeader(key string) bool {
 	return false
 }
 
-func appendStructuredHeader(b *strings.Builder, key, val string) {
+func appendStructuredHeader(b *detectBuf, key, val string) {
 	if len(key) == 6 && strings.EqualFold(key, "cookie") {
 		// Parse individual name=value pairs so legitimate "; id=5" or "; cat=books"
 		// cookie separators never trigger cmd_injection, while real payloads inside
@@ -444,7 +486,18 @@ func appendStructuredHeader(b *strings.Builder, key, val string) {
 			seg := strings.TrimSpace(rawSeg)
 			if seg != "" {
 				if eq := strings.IndexByte(seg, '='); eq > 0 && isRFC6265CookieName(seg[:eq]) {
-					appendDecoded(b, seg[:eq]+"="+strings.TrimSpace(seg[eq+1:]))
+					cName := seg[:eq]
+					cVal := strings.TrimSpace(seg[eq+1:])
+					if !needsURLDecodeOrUTF8Norm(cName) && !needsURLDecodeOrUTF8Norm(cVal) {
+						if b.Len() > 0 {
+							b.WriteByte('\n')
+						}
+						b.WriteString(cName)
+						b.WriteByte('=')
+						b.WriteString(cVal)
+					} else {
+						appendDecoded(b, cName+"="+cVal)
+					}
 				} else {
 					appendDecoded(b, "; "+seg)
 				}
@@ -477,11 +530,11 @@ func appendStructuredHeader(b *strings.Builder, key, val string) {
 	appendDecoded(b, val)
 }
 
-func appendHeaderText(b *strings.Builder, h http.Header) {
+func appendHeaderText(b *detectBuf, h http.Header) {
 	if len(h) == 0 {
 		return
 	}
-	var stackKeys [16]string
+	var stackKeys [24]string
 	keys := stackKeys[:0]
 	if len(h) > len(stackKeys) {
 		keys = make([]string, 0, len(h))
@@ -567,40 +620,55 @@ func scanHeaderStackCVEs(h http.Header) []Finding {
 	return out
 }
 
+func scanHeaderIMDSProbes(h http.Header) []Finding {
+	if len(h) == 0 {
+		return nil
+	}
+	for k := range h {
+		if strings.EqualFold(k, "x-aws-ec2-metadata-token-ttl-seconds") || strings.EqualFold(k, "x-aws-ec2-metadata-token") {
+			return []Finding{{
+				Name:   "payload_ssrf",
+				Points: 60,
+				Detail: "aws imdsv2 metadata token header probe",
+				Tag:    "attacker",
+			}}
+		}
+	}
+	return nil
+}
+
+func hasFindingNamed(fs []Finding, name string) bool {
+	for i := range fs {
+		if fs[i].Name == name {
+			return true
+		}
+	}
+	return false
+}
+
 // ScanHeaders scans every value of every HTTP header (via h.Values) for attack
 // payloads, including single-, double-, and triple-URL-encoded variants.
 func ScanHeaders(h http.Header) []Finding {
 	if len(h) == 0 {
 		return nil
 	}
-	var b strings.Builder
-	appendHeaderText(&b, h)
+	b := getDetectBuf()
+	defer putDetectBuf(b)
+	appendHeaderText(b, h)
 	var out []Finding
 	if b.Len() > 0 {
 		out = append(out, matchPayloadsWithSkip(b.String(), "", nil)...)
 	}
 	out = append(out, scanHeaderStackCVEs(h)...)
+	if !hasFindingNamed(out, "payload_ssrf") {
+		out = append(out, scanHeaderIMDSProbes(h)...)
+	}
 	return out
 }
 
 // Inspect looks at one request. body is the (bounded) request body.
 func Inspect(r *http.Request, body string, goodBots []string) []Finding {
 	return InspectWithOptions(r, body, goodBots, InspectOptions{})
-}
-
-var detectBuilderPool = sync.Pool{New: func() any { return &strings.Builder{} }}
-
-func getDetectBuilder() *strings.Builder {
-	b := detectBuilderPool.Get().(*strings.Builder)
-	b.Reset()
-	return b
-}
-
-func putDetectBuilder(b *strings.Builder) {
-	if b != nil && b.Cap() <= 64<<10 {
-		b.Reset()
-		detectBuilderPool.Put(b)
-	}
 }
 
 func needsURLDecodeOrUTF8Norm(s string) bool {
@@ -645,8 +713,8 @@ func InspectWithOptions(r *http.Request, body string, goodBots []string, opts In
 	}
 
 	// Attack payloads in the URL, all header values, and (unless skipped) the body.
-	target := getDetectBuilder()
-	defer putDetectBuilder(target)
+	target := getDetectBuf()
+	defer putDetectBuf(target)
 	if r.URL.RawQuery == "" {
 		appendDecoded(target, r.URL.Path)
 	} else if !needsURLDecodeOrUTF8Norm(r.URL.Path) && !needsURLDecodeOrUTF8Norm(r.URL.RawQuery) {
@@ -662,12 +730,21 @@ func InspectWithOptions(r *http.Request, body string, goodBots []string, opts In
 	// log: it can hold a password or other personal data.
 	var bodyStr string
 	if body != "" && !opts.SkipBodyInspect {
-		inBody := getDetectBuilder()
-		defer putDetectBuilder(inBody)
-		appendDecoded(inBody, body)
-		bodyStr = inBody.String()
+		if !needsURLDecodeOrUTF8Norm(body) {
+			bodyStr = body
+		} else {
+			inBody := getDetectBuf()
+			defer putDetectBuf(inBody)
+			appendDecoded(inBody, body)
+			bodyStr = inBody.String()
+		}
 	}
 	out = append(out, matchPayloadsWithSkip(target.String(), bodyStr, skip)...)
+	if !isClassSkipped(skip, "ssrf") && !hasFindingNamed(out, "payload_ssrf") {
+		if imdsFindings := scanHeaderIMDSProbes(r.Header); len(imdsFindings) > 0 {
+			out = append(out, imdsFindings...)
+		}
+	}
 
 	if !isClassSkipped(skip, "stack_cve") {
 		stackCVEIdx := -1
@@ -694,7 +771,8 @@ func InspectWithOptions(r *http.Request, body string, goodBots []string, opts In
 		if needsURLDecodeOrUTF8Norm(rawURI) {
 			decodedURI = TolerantPathUnescape(rawURI)
 		}
-		if weblogicConsoleTraversalRE.MatchString(rawURI) || (decodedURI != rawURI && weblogicConsoleTraversalRE.MatchString(decodedURI)) {
+		checkConsole := asciiContainsFold(rawURI, "/console/") || (decodedURI != rawURI && asciiContainsFold(decodedURI, "/console/"))
+		if checkConsole && (weblogicConsoleTraversalRE.MatchString(rawURI) || (decodedURI != rawURI && weblogicConsoleTraversalRE.MatchString(decodedURI))) {
 			if stackCVEIdx >= 0 {
 				if out[stackCVEIdx].Points < 60 {
 					out[stackCVEIdx].Points = 60
@@ -709,7 +787,9 @@ func InspectWithOptions(r *http.Request, body string, goodBots []string, opts In
 				stackCVEIdx = len(out) - 1
 			}
 		}
-		if stackCVEIdx < 0 && (iisShortnameOrADSRE.MatchString(rawURI) || (decodedURI != rawURI && iisShortnameOrADSRE.MatchString(decodedURI))) {
+		checkIIS := strings.IndexByte(rawURI, '~') >= 0 || strings.Contains(rawURI, "::$") ||
+			(decodedURI != rawURI && (strings.IndexByte(decodedURI, '~') >= 0 || strings.Contains(decodedURI, "::$")))
+		if stackCVEIdx < 0 && checkIIS && (iisShortnameOrADSRE.MatchString(rawURI) || (decodedURI != rawURI && iisShortnameOrADSRE.MatchString(decodedURI))) {
 			out = append(out, Finding{
 				Name:   "payload_stack_cve",
 				Points: 45,
@@ -726,15 +806,129 @@ func matchPayloads(target, inBody string) []Finding {
 	return matchPayloadsWithSkip(target, inBody, nil)
 }
 
+var detectLowerPool = sync.Pool{New: func() any { b := make([]byte, 0, 1024); return &b }}
+
+func foldLowerPooled(s string) (low string, buf *[]byte) {
+	hasUpper := false
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c >= 0x80 {
+			return folder.Replace(strings.ToLower(s)), nil
+		}
+		if c >= 'A' && c <= 'Z' {
+			hasUpper = true
+		}
+	}
+	if !hasUpper {
+		return s, nil
+	}
+	bp := detectLowerPool.Get().(*[]byte)
+	b := *bp
+	if cap(b) < len(s) {
+		b = make([]byte, len(s))
+	} else {
+		b = b[:len(s)]
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c >= 'A' && c <= 'Z' {
+			c += 'a' - 'A'
+		}
+		b[i] = c
+	}
+	*bp = b
+	return unsafe.String(unsafe.SliceData(b), len(b)), bp
+}
+
+func putLowerPooled(bp *[]byte) {
+	if bp != nil && cap(*bp) <= 64<<10 {
+		*bp = (*bp)[:0]
+		detectLowerPool.Put(bp)
+	}
+}
+
+const payloadIdxCmd = 3
+
+var cmdInjectionWords = [10]string{"cat", "id", "whoami", "uname", "wget", "curl", "nc", "bash", "sh", "sleep"}
+
+func isCmdTermAfterSemiOrNL(c byte) bool {
+	switch c {
+	case ' ', '\t', '\n', '\r', '\f', '$', '/', '+', ';', '|', '&', '<', '>', '`', '\'', '"':
+		return true
+	}
+	return false
+}
+
+// cmdGateOpen is a fast, allocation-free necessary pre-gate for cmd_injection.re so
+// newline-joined HTTP headers containing "application/" ("cat") do not invoke backtracking regexes.
+func cmdGateOpen(low string) bool {
+	n := len(low)
+	for i := 0; i < n; i++ {
+		trig := low[i]
+		strictTerm := false
+		switch trig {
+		case ';', '\n':
+			strictTerm = true
+		case '|', '`':
+		case '$':
+			if i+1 >= n || low[i+1] != '(' {
+				continue
+			}
+			i++
+		default:
+			continue
+		}
+		j := i + 1
+		if trig != '`' {
+			for j < n && (low[j] == ' ' || low[j] == '\t' || low[j] == '\n' || low[j] == '\r' || low[j] == '\f') {
+				j++
+			}
+		}
+		if j >= n {
+			return false
+		}
+		c0 := low[j]
+		if c0 != 'c' && c0 != 'i' && c0 != 'w' && c0 != 'u' && c0 != 'n' && c0 != 'b' && c0 != 's' {
+			continue
+		}
+		rem := low[j:]
+		for _, w := range cmdInjectionWords {
+			if strings.HasPrefix(rem, w) {
+				if !strictTerm || len(rem) == len(w) || isCmdTermAfterSemiOrNL(rem[len(w)]) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 func matchPayloadsWithSkip(target, inBody string, skip map[string]bool) (out []Finding) {
 	var seen [16]bool
-	lowT, lowB := foldLower(target), foldLower(inBody)
+	lowT, bufT := foldLowerPooled(target)
+	if bufT != nil {
+		defer putLowerPooled(bufT)
+	}
+	var lowB string
+	if inBody != "" {
+		var bufB *[]byte
+		lowB, bufB = foldLowerPooled(inBody)
+		if bufB != nil {
+			defer putLowerPooled(bufB)
+		}
+	}
 	for idx, p := range payloads {
 		if isClassSkipped(skip, p.name) {
 			continue
 		}
-		inT := (gateOpen(lowT, p.gate) || wordGateOpen(target, p.wordGate)) && (p.gate2 == nil || gateOpen(lowT, p.gate2))
-		inB := inBody != "" && (gateOpen(lowB, p.gate) || wordGateOpen(inBody, p.wordGate)) && (p.gate2 == nil || gateOpen(lowB, p.gate2))
+		var inT, inB bool
+		if idx == payloadIdxCmd {
+			inT = cmdGateOpen(lowT)
+			inB = inBody != "" && cmdGateOpen(lowB)
+		} else {
+			inT = (gateOpen(lowT, p.gate) || wordGateOpen(target, p.wordGate)) && (p.gate2 == nil || gateOpen(lowT, p.gate2))
+			inB = inBody != "" && (gateOpen(lowB, p.gate) || wordGateOpen(inBody, p.wordGate)) && (p.gate2 == nil || gateOpen(lowB, p.gate2))
+		}
 		if !inT && !inB {
 			continue
 		}
@@ -745,7 +939,7 @@ func matchPayloadsWithSkip(target, inBody string, skip map[string]bool) (out []F
 					m = m[:80]
 				}
 				seen[idx] = true
-				out = append(out, Finding{Name: fname, Points: 45, Detail: m, Tag: "attacker"})
+				out = append(out, Finding{Name: fname, Points: 45, Detail: strings.Clone(m), Tag: "attacker"})
 				continue
 			}
 		}
@@ -765,7 +959,7 @@ func appendLexicalFindingsWithLow(out []Finding, seen *[16]bool, target, lowT, i
 	if !seen[payloadIdxSQLi] && !isClassSkipped(skip, "sqli") {
 		if m, ok := detectLexicalSQLWithLow(target, lowT); ok {
 			seen[payloadIdxSQLi] = true
-			out = append(out, Finding{Name: "payload_sqli", Points: 45, Detail: m, Tag: "attacker"})
+			out = append(out, Finding{Name: "payload_sqli", Points: 45, Detail: strings.Clone(m), Tag: "attacker"})
 		} else if inBody != "" {
 			if _, ok := detectLexicalSQLWithLow(inBody, lowB); ok {
 				seen[payloadIdxSQLi] = true
@@ -776,7 +970,7 @@ func appendLexicalFindingsWithLow(out []Finding, seen *[16]bool, target, lowT, i
 	if !seen[payloadIdxXSS] && !isClassSkipped(skip, "xss") {
 		if m, ok := detectLexicalHTMLWithLow(target, lowT); ok {
 			seen[payloadIdxXSS] = true
-			out = append(out, Finding{Name: "payload_xss", Points: 45, Detail: m, Tag: "attacker"})
+			out = append(out, Finding{Name: "payload_xss", Points: 45, Detail: strings.Clone(m), Tag: "attacker"})
 		} else if inBody != "" {
 			if _, ok := detectLexicalHTMLWithLow(inBody, lowB); ok {
 				seen[payloadIdxXSS] = true
@@ -787,7 +981,7 @@ func appendLexicalFindingsWithLow(out []Finding, seen *[16]bool, target, lowT, i
 	if !seen[payloadIdxSSRF] && !isClassSkipped(skip, "ssrf") {
 		if m, ok := detectEncodedSSRFWithLow(target, lowT); ok {
 			seen[payloadIdxSSRF] = true
-			out = append(out, Finding{Name: "payload_ssrf", Points: 45, Detail: m, Tag: "attacker"})
+			out = append(out, Finding{Name: "payload_ssrf", Points: 45, Detail: strings.Clone(m), Tag: "attacker"})
 		} else if inBody != "" {
 			if _, ok := detectEncodedSSRFWithLow(inBody, lowB); ok {
 				seen[payloadIdxSSRF] = true

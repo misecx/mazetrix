@@ -117,11 +117,13 @@ func (s *Store) ObserveBehavior(*Session, string, string, string, bool, bool, bo
 func (s *Store) observeBehaviorLocked(*Session, string, string, string, bool, bool, bool, bool, int, time.Time) (bool, int) {
 	return false, 0
 }
-func (s *Store) RecordReconProbe(*Session, string) {}
-func (s *Store) SessionAIConfidence(*Session) int  { return 0 }
+func (s *Store) RecordReconProbe(*Session, string)             {}
+func (s *Store) SessionAIConfidence(*Session) int              { return 0 }
+func (s *Store) syncSignalAIConfidenceLocked(*Session, string) {}
 
-func HashBody64(string) uint64 { return 0 }
-func HashUA64(string) uint64   { return 0 }
+func HashBody64(string) uint64              { return 0 }
+func HashUA64(string) uint64                { return 0 }
+func NetKeysFromIP(string) (uint64, uint32) { return 0, 0 }
 func ExtractAuthAndNetKeysEx(*http.Request, string, string, uint64) (uint64, uint8, uint64, uint64, uint64, uint32) {
 	return 0, 0, 0, 0, 0, 0
 }

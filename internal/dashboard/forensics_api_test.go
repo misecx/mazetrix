@@ -41,12 +41,17 @@ func TestCockpitForensicGraphBundleAndTacticalActions(t *testing.T) {
 		return ep.Add(1), true
 	})
 
-	// Seed an interactive multi-hop session.
+	// Seed an interactive multi-hop session including v1.5.0 anti-AI & red-team signals.
 	s1 := st.Get("203.0.113.91", "Strix-Agent/1.4")
+	st.Signal(s1, "tls_impersonator", 40, "/api/v1/auth", "browser JA4 without Sec-Fetch")
+	st.Signal(s1, "schema_fuzz_cadence", 45, "/api/v1/orders", "422 validation burst across 4 routes")
+	st.Signal(s1, "graphql_depth_abuse", 45, "/graphql", "depth=12 directives=16")
 	st.Signal(s1, "decoy_path", 80, "/.env", "recon")
 	_ = st.Get("203.0.113.91", "Strix-Agent/1.4")
-	st.DecoyHop(s1, "GET", "/openapi.json", "/.env", "decoy_openapi", 1800, 12*time.Millisecond, time.Millisecond)
+	st.DecoyHop(s1, "GET", "/.well-known/agent.json", "/.env", "decoy_mcp", 1800, 12*time.Millisecond, time.Millisecond)
+	st.Signal(s1, "jwks_kid_pivot", 80, "/api/v1/token", "replayed RS256 jwks kid token")
 	st.Signal(s1, "honeytoken_used", 100, "/api/v1/orders", "replayed sk_live_51 token")
+	st.InspectLatency.Observe(180 * time.Microsecond)
 
 	dash := New(cfg, st, tarpit.New(cfg.Tarpit))
 	doReq := func(method, path, body string) *httptest.ResponseRecorder {
@@ -72,15 +77,25 @@ func TestCockpitForensicGraphBundleAndTacticalActions(t *testing.T) {
 		t.Fatalf("cockpit status=%d body=%s", cpRec.Code, cpRec.Body.String())
 	}
 	var cpDoc struct {
-		TimeSeries  []core.TrafficBucket `json:"time_series"`
-		Arena       map[string]any       `json:"arena"`
-		Polymorphic map[string]any       `json:"polymorphic"`
+		TimeSeries       []core.TrafficBucket `json:"time_series"`
+		Arena            map[string]any       `json:"arena"`
+		Polymorphic      map[string]any       `json:"polymorphic"`
+		AIDefensePosture AIDefensePosture     `json:"ai_defense_posture"`
 	}
 	if err := json.Unmarshal(cpRec.Body.Bytes(), &cpDoc); err != nil || len(cpDoc.TimeSeries) != 60 {
 		t.Fatalf("expected 60-bucket cockpit time_series, err=%v len=%d", err, len(cpDoc.TimeSeries))
 	}
 	if int(cpDoc.Polymorphic["global_epoch"].(float64)) != 77 {
 		t.Fatalf("expected global_epoch=77, got %+v", cpDoc.Polymorphic)
+	}
+	if cpDoc.AIDefensePosture.OverallState != "alert" || len(cpDoc.AIDefensePosture.Shields) != 4 || cpDoc.AIDefensePosture.TotalCounterAIHits < 5 {
+		t.Fatalf("unexpected ai_defense_posture: %+v", cpDoc.AIDefensePosture)
+	}
+	if cpDoc.AIDefensePosture.Shields[0].ID != "transport_impersonation" || cpDoc.AIDefensePosture.Shields[0].Hits < 1 ||
+		cpDoc.AIDefensePosture.Shields[1].ID != "api_fuzzer_graphql_ssrf" || cpDoc.AIDefensePosture.Shields[1].Hits < 2 ||
+		cpDoc.AIDefensePosture.Shields[2].ID != "deception_lineage_traps" || cpDoc.AIDefensePosture.Shields[2].Hits < 2 ||
+		cpDoc.AIDefensePosture.Shields[3].ID != "hotpath_mtd_asymmetry" || cpDoc.AIDefensePosture.Shields[3].SampleCount == 0 {
+		t.Fatalf("expected all 4 AI defense shields populated with live telemetry, got %+v", cpDoc.AIDefensePosture.Shields)
 	}
 
 	// 2. GET /api/v1/forensics/actors & /api/v1/forensics/graph return our multi-hop Attack Story + MITRE enrichment.

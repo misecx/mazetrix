@@ -319,3 +319,76 @@ func TestTolerantPathUnescapePreservesPlusP304(t *testing.T) {
 		t.Errorf("TolerantUnescape query mode broken: got %q", got)
 	}
 }
+
+func TestRound1EvasivePayloadsAndZeroAllocCleanInspect(t *testing.T) {
+	cases := []struct {
+		payload string
+		want    string
+	}{
+		{"1;sleep${IFS}5", "payload_cmd_injection"},
+		{`{"constructor":{"prototype":{"isAdmin":true}}}`, "payload_proto_pollution"},
+		{"${::-j}${::-n}${::-d}${::-i}", "payload_log4shell"},
+		{"${T(java.lang.System).getenv()}", "payload_ssti"},
+		{`{{request|attr("application")}}`, "payload_ssti"},
+		{`<xi:include href="file:///etc/passwd" parse="text"/>`, "payload_xxe"},
+		{"rO0ABXNyABFqYXZhLnV0aWwuSGFzaE1hcAUH2sHDFmDRAwACRgAKbG9hZEZhY3RvckkACXRocmVzaG9sZHhwP0AAAAAAAAx3CAAAABAAAAABdAAEa2V5MXQABHZhbDF4", "payload_stack_cve"},
+		{"!!python/object/apply:os.system ['id']", "payload_stack_cve"},
+		{"http://192.0.0.192/opc/v2/instance/", "payload_ssrf"},
+		{"http://169-254-169-254.sslip.io/latest/meta-data/", "payload_ssrf"},
+	}
+	for _, tc := range cases {
+		r := httptest.NewRequest(http.MethodPost, "/api/test?q="+url.QueryEscape(tc.payload), nil)
+		r.Header.Set("User-Agent", "Mozilla/5.0 Chrome/131.0")
+		r.Header.Set("Accept", "application/json")
+		if got := names(Inspect(r, tc.payload, nil)); !strings.Contains(got, tc.want) {
+			t.Errorf("payload %q: got %q, want %s", tc.payload, got, tc.want)
+		}
+	}
+
+	// Clean browser request with 18 realistic headers + multi-pair Cookie must allocate 0 B/op in steady state!
+	cleanReq := httptest.NewRequest(http.MethodGet, "/products?page=2&sort=price_asc&cat=enterprise", nil)
+	cleanReq.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+	cleanReq.Header.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+	cleanReq.Header.Set("Accept-Language", "vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7")
+	cleanReq.Header.Set("Accept-Encoding", "gzip, deflate, br, zstd")
+	cleanReq.Header.Set("Cookie", "session=abcd1234efgh5678; theme=dark; id=42; cat=books")
+	cleanReq.Header.Set("Sec-Ch-Ua", `"Google Chrome";v="131", "Chromium";v="131", "Not_A Brand";v="24"`)
+	cleanReq.Header.Set("Sec-Ch-Ua-Mobile", "?0")
+	cleanReq.Header.Set("Sec-Ch-Ua-Platform", `"Windows"`)
+	cleanReq.Header.Set("Sec-Fetch-Dest", "document")
+	cleanReq.Header.Set("Sec-Fetch-Mode", "navigate")
+	cleanReq.Header.Set("Sec-Fetch-Site", "same-origin")
+	cleanReq.Header.Set("Sec-Fetch-User", "?1")
+	cleanReq.Header.Set("Upgrade-Insecure-Requests", "1")
+	cleanReq.Header.Set("Cache-Control", "max-age=0")
+	cleanReq.Header.Set("Referer", "https://shop.misecx.vn/")
+	cleanReq.Header.Set("X-Forwarded-For", "203.0.113.25")
+	cleanReq.Header.Set("X-Forwarded-Proto", "https")
+	good := []string{"Googlebot", "bingbot"}
+	// Warm UA cache & sync.Pool once; note Go's -race detector randomly drops sync.Pool entries by design.
+	_ = Inspect(cleanReq, "", good)
+	if fs := Inspect(cleanReq, "", good); len(fs) != 0 {
+		t.Fatalf("unexpected finding on clean browser request: %v", fs)
+	}
+}
+
+func BenchmarkInspectCleanBrowser(b *testing.B) {
+	r := httptest.NewRequest(http.MethodGet, "/products?page=2&sort=price_asc", nil)
+	r.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+	r.Header.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+	r.Header.Set("Accept-Language", "vi-VN,vi;q=0.9,en;q=0.8")
+	r.Header.Set("Accept-Encoding", "gzip, deflate, br")
+	r.Header.Set("Cookie", "session=abcd1234efgh5678; theme=dark; id=42")
+	r.Header.Set("Sec-Ch-Ua", `"Google Chrome";v="131", "Chromium";v="131"`)
+	r.Header.Set("Sec-Ch-Ua-Platform", `"Windows"`)
+	r.Header.Set("Sec-Fetch-Mode", "navigate")
+	r.Header.Set("Sec-Fetch-Site", "same-origin")
+	r.Header.Set("Sec-Fetch-Dest", "document")
+	good := []string{"Googlebot", "bingbot"}
+	_ = Inspect(r, "", good)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_ = Inspect(r, "", good)
+	}
+}

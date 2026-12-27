@@ -144,6 +144,7 @@ type Session struct {
 	nfTotal         int
 	ActorID         string
 	AIConfidence    int
+	aiCounted       bool
 	aiTimes         []time.Time
 	aiReturnHome    int
 	aiReverseProbes int
@@ -736,7 +737,8 @@ func IsHardSignal(name string) bool {
 	case "honeytoken_used", "bait_opened", "fake_login", "canary_header", "protocol_canary",
 		"decoy_path", "trap_link", "sensitive_path_family", "honey_vuln_probe",
 		"dns_canary", "admin_deceive", "decoy_account", "actor_linked_hard",
-		"oast_ssrf_probe", "jwt_tamper", "sanctioned_token_untrusted_ip":
+		"oast_ssrf_probe", "jwt_tamper", "sanctioned_token_untrusted_ip",
+		"cursor_lease_pivot", "jwks_kid_pivot", "ai_canary":
 		return true
 	}
 	return false
@@ -1441,6 +1443,7 @@ func (s *Store) signalLockedForensic(sess *Session, name string, points int, pat
 	}
 	sess.SignalPoints[name] += points
 	s.bumpSignalLocked(name)
+	s.syncSignalAIConfidenceLocked(sess, name)
 	if IsHardSignal(name) {
 		sess.HasHardSignal = true
 	}
@@ -1570,7 +1573,10 @@ func (s *Store) tagLocked(sess *Session, tag string) bool {
 	sess.Tags[tag] = true
 	switch tag {
 	case "ai_agent":
-		s.atomicAIAgents.Add(1)
+		if !sess.aiCounted {
+			sess.aiCounted = true
+			s.atomicAIAgents.Add(1)
+		}
 	}
 	return true
 }

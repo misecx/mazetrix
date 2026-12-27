@@ -357,15 +357,56 @@ func detectLexicalHTMLWithLow(text, low string) (string, bool) {
 var awsIMDSv6Addr = netip.MustParseAddr("fd00:ec2::254")
 
 // detectEncodedSSRF catches hexadecimal (0xA9FEA9FE), decimal (2852039166), octal,
-// protocol-relative (//2852039166/), and IPv6-mapped / non-canonical cloud-metadata or loopback URLs.
+// protocol-relative (//2852039166/), DNS-rebinding metadata hosts (.nip.io/.sslip.io/.xip.io),
+// and IPv6-mapped / non-canonical cloud-metadata or loopback URLs.
 func detectEncodedSSRF(text string) (string, bool) {
-	if !strings.Contains(text, "//") {
-		return "", false
-	}
 	return detectEncodedSSRFWithLow(text, strings.ToLower(text))
 }
 
+func detectRebindSSRFWithLow(low string) (string, bool) {
+	if !strings.Contains(low, ".io") {
+		return "", false
+	}
+	for _, suf := range [3]string{".nip.io", ".sslip.io", ".xip.io"} {
+		search := low
+		offset := 0
+		for {
+			pos := strings.Index(search, suf)
+			if pos < 0 {
+				break
+			}
+			absPos := offset + pos
+			end := absPos + len(suf)
+			endOK := end >= len(low) || !isDomainLabelChar(low[end])
+			if !endOK && low[end] == '.' {
+				endOK = end+1 >= len(low) || !isDomainLabelChar(low[end+1])
+			}
+			if endOK && absPos > 0 {
+				st := absPos
+				for st > 0 && (isDomainLabelChar(low[st-1]) || low[st-1] == '.') {
+					st--
+				}
+				for st < absPos && low[st] == '.' {
+					st++
+				}
+				if absPos > st && hasPrivateOrIMDSPrefixBytes([]byte(low[st:absPos])) {
+					return low[st:end], true
+				}
+			}
+			if pos+len(suf) >= len(search) {
+				break
+			}
+			search = search[pos+len(suf):]
+			offset += pos + len(suf)
+		}
+	}
+	return "", false
+}
+
 func detectEncodedSSRFWithLow(text, low string) (string, bool) {
+	if m, ok := detectRebindSSRFWithLow(low); ok {
+		return m, true
+	}
 	if !strings.Contains(low, "//") {
 		return "", false
 	}
@@ -464,16 +505,19 @@ func extractEmbeddedIPv4(addr netip.Addr) ([4]byte, bool) {
 }
 
 func isSensitiveInternalIPv4(b [4]byte) bool {
-	// Cloud metadata 169.254.0.0/16, Alibaba IMDS 100.100.100.200, or loopback 127.0.0.0/8 or 0.0.0.0
+	// Cloud metadata 169.254.0.0/16, Alibaba IMDS 100.100.100.200, Oracle IMDS 192.0.0.192, or loopback 127.0.0.0/8 or 0.0.0.0
 	if (b[0] == 169 && b[1] == 254) || b[0] == 127 || (b[0] == 0 && b[1] == 0 && b[2] == 0 && b[3] == 0) ||
-		(b[0] == 100 && b[1] == 100 && b[2] == 100 && b[3] == 200) {
+		(b[0] == 100 && b[1] == 100 && b[2] == 100 && b[3] == 200) ||
+		(b[0] == 192 && b[1] == 0 && b[2] == 0 && b[3] == 192) {
 		return true
 	}
 	return false
 }
 
 func isIMDSIPv4(b [4]byte) bool {
-	return (b[0] == 169 && b[1] == 254) || (b[0] == 100 && b[1] == 100 && b[2] == 100 && b[3] == 200)
+	return (b[0] == 169 && b[1] == 254) ||
+		(b[0] == 100 && b[1] == 100 && b[2] == 100 && b[3] == 200) ||
+		(b[0] == 192 && b[1] == 0 && b[2] == 0 && b[3] == 192)
 }
 
 func parsePartUint(p string) (uint64, bool) {
