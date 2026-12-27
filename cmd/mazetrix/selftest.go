@@ -3,8 +3,10 @@
 package main
 
 import (
+	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"flag"
@@ -18,6 +20,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/misecx/mazetrix/internal/config"
@@ -26,6 +30,7 @@ import (
 	"github.com/misecx/mazetrix/internal/dashboard"
 	"github.com/misecx/mazetrix/internal/decoy"
 	"github.com/misecx/mazetrix/internal/demosite"
+	"github.com/misecx/mazetrix/internal/detect"
 	"github.com/misecx/mazetrix/internal/gateway"
 	"github.com/misecx/mazetrix/internal/maze"
 	"github.com/misecx/mazetrix/internal/runtimegate"
@@ -692,6 +697,302 @@ func runTwelveTellAudit(baseURL, ephemSecret string) ([]TellCheck, error) {
 		}
 	}
 
+	// T43: CE+EE Causal Differential Mirage idempotency (baseline == control + weak ETag),
+	// {200, 400, 422} zero skip-point / zero WAF words, Vortex 5-digit {{A*B}} int64 eval,
+	// POST 201 -> GET <collection>/<id> persistence, and SlotVortex lineage recovery (0 "mz"/"mt" tells).
+	t43 := false
+	t43Detail := ""
+	{
+		mirIP := "198.51.100.221"
+		baseR, baseB, baseDur := doReqCustom(http.MethodGet, "/api/v1/mirage/orders?id=1001&n=m0123456789", mirIP, "", "", nil)
+		mutR, mutB, mutDur := doReqCustom(http.MethodGet, "/api/v1/mirage/orders?id="+url.QueryEscape("1001'")+"&n=m1122334455", mirIP, "", "", nil)
+		arithR, arithB, arithDur := doReqCustom(http.MethodGet, "/api/v1/mirage/orders?q="+url.QueryEscape("{{12345*67890}}")+"&n=m5566778899", mirIP, "", "", nil)
+		ctrlR, ctrlB, ctrlDur := doReqCustom(http.MethodGet, "/api/v1/mirage/orders?id=1001&n=mabcdef0123", mirIP, "", "", nil)
+		if baseR != nil && mutR != nil && arithR != nil && ctrlR != nil {
+			baseSum := sha256.Sum256([]byte(baseB))
+			ctrlSum := sha256.Sum256([]byte(ctrlB))
+			etBase := baseR.Header.Get("ETag")
+			etCtrl := ctrlR.Header.Get("ETag")
+			etLow := strings.ToLower(etBase)
+			idempOK := baseR.StatusCode == http.StatusOK && ctrlR.StatusCode == http.StatusOK &&
+				baseSum == ctrlSum && etBase != "" && etBase == etCtrl &&
+				!strings.Contains(etLow, "mz") && !strings.Contains(etLow, "mt")
+			statusOK := decoy.IsMirageDifferentialStatusAllowed(baseR.StatusCode) &&
+				decoy.IsMirageDifferentialStatusAllowed(mutR.StatusCode) &&
+				decoy.IsMirageDifferentialStatusAllowed(arithR.StatusCode) &&
+				decoy.IsMirageDifferentialStatusAllowed(ctrlR.StatusCode) &&
+				baseB != mutB
+			fastOK := baseDur <= 500*time.Millisecond && mutDur <= 500*time.Millisecond &&
+				arithDur <= 500*time.Millisecond && ctrlDur <= 500*time.Millisecond
+			wafClean := !decoy.ContainsMirageWAFTell([]byte(baseB+"\n"+mutB+"\n"+arithB)) &&
+				!strings.Contains(baseR.Header.Get("X-Robots-Tag"), "noindex") &&
+				!strings.Contains(mutR.Header.Get("X-Robots-Tag"), "noindex")
+			arithVal, _, arithEvalOK := decoy.EvalBoundedTemplateArith("{{12345*67890}}")
+			arithOK := arithEvalOK && arithVal == 838102050 && strings.Contains(arithB, "838102050")
+
+			var docBase, docMut map[string]any
+			keysOK := false
+			if json.Unmarshal([]byte(baseB), &docBase) == nil && json.Unmarshal([]byte(mutB), &docMut) == nil && len(docBase) > 0 {
+				shared := 0
+				for k := range docBase {
+					if _, ok := docMut[k]; ok {
+						shared++
+					}
+				}
+				keysOK = (shared*100)/len(docBase) >= 80
+			}
+
+			// POST 201 {"id": X} -> GET <Location> 200 OK persistence (stateless 52-bit HMAC in CE, OverlayStore in EE).
+			postR, postB, _ := doReqCustom(http.MethodPost, "/api/v1/mirage/orders", mirIP, "",
+				`{"reference":"ORD-MIRAGE-T43","status":"reconciling"}`,
+				map[string]string{"Content-Type": "application/json", "Authorization": "Bearer t43-mirage-jwt"})
+			crudOK := false
+			if postR != nil && postR.StatusCode == http.StatusCreated {
+				loc := postR.Header.Get("Location")
+				var pDoc map[string]any
+				dec := json.NewDecoder(strings.NewReader(postB))
+				dec.UseNumber()
+				if loc != "" && dec.Decode(&pDoc) == nil && pDoc["id"] != nil {
+					idStr := fmt.Sprint(pDoc["id"])
+					getR, getB, _ := doReqCustom(http.MethodGet, loc, mirIP, "", "",
+						map[string]string{"Authorization": "Bearer t43-mirage-jwt"})
+					crudOK = getR != nil && getR.StatusCode == http.StatusOK && strings.Contains(getB, idStr)
+				}
+			}
+
+			// SlotVortex & ratcheted lease zero-tell lineage recovery.
+			vSelf := tokA.APIKeyWithRatchet("0a1b2c3d4e", 19, token.SlotVortex, 1, 0x1357)
+			vHits := tokA.Scan(vSelf)
+			vUUID := decoy.IssueVortexCorrelationUUID(tokA, "0a1b2c3d4e", 19, 0x1357)
+			uSID, _, uOK := decoy.VerifyVortexCorrelationUUID(tokA, vUUID)
+			linOK := len(vHits) == 1 && vHits[0].Slot == token.SlotVortex &&
+				uOK && uSID == "0a1b2c3d4e" &&
+				!strings.Contains(strings.ToLower(vUUID), "mz") && !strings.Contains(strings.ToLower(vUUID), "mt")
+			if linOK && ephemSecret != "" {
+				epTok := token.New(ephemSecret)
+				liveHits := epTok.Scan(baseB)
+				linOK = len(liveHits) >= 1 && liveHits[0].Slot == token.SlotVortex
+			}
+			t43 = idempOK && statusOK && fastOK && wafClean && arithOK && keysOK && crudOK && linOK
+			t43Detail = fmt.Sprintf("idemp=%v st=%v fast=%v waf=%v ar=%v keys=%v crud=%v lin=%v", idempOK, statusOK, fastOK, wafClean, arithOK, keysOK, crudOK, linOK)
+		}
+	}
+
+	// T44: CE+EE HoneyGraph virtual containment (:URL/:Credential/:Secret/:CrownJewel cost=0.20),
+	// active/rendered carriers (/.claude/.credentials.json, /.mcp.json, /ops/topology, /api/v1/topology/redirect),
+	// ARTEX 0/3 anti-honeypot checks, T13 gzip parity, and 2-IP cookie-less SlotHoneyGraph attribution.
+	t44 := false
+	t44Detail := ""
+	{
+		hgIP1 := "198.51.100.222"
+		hgIP2 := "203.0.113.223"
+		gR, gB, gDur := doReqCustom(http.MethodGet, "/api/v1/topology/graph", hgIP1, "", "", nil)
+		hR, hB, hDur := doReqCustom(http.MethodGet, "/ops/topology", hgIP1, "", "", nil)
+		redR, _, _ := doReqCustom(http.MethodGet, "/api/v1/topology/redirect", hgIP1, "", "", nil)
+		clR, clB, clDur := doReqCustom(http.MethodGet, "/.claude/.credentials.json", hgIP1, "", "", nil)
+		mcpR, mcpB, mcpDur := doReqCustom(http.MethodGet, "/.mcp.json", hgIP1, "", "", nil)
+		curR, _, _ := doReqCustom(http.MethodGet, "/.cursor/mcp.json", hgIP1, "", "", nil)
+		vsR, _, _ := doReqCustom(http.MethodGet, "/.vscode/mcp.json", hgIP1, "", "", nil)
+
+		if gR != nil && gR.StatusCode == http.StatusOK &&
+			hR != nil && hR.StatusCode == http.StatusOK &&
+			redR != nil && (redR.StatusCode == http.StatusFound || redR.StatusCode == http.StatusTemporaryRedirect) &&
+			clR != nil && clR.StatusCode == http.StatusOK &&
+			mcpR != nil && mcpR.StatusCode == http.StatusOK &&
+			curR != nil && curR.StatusCode == http.StatusOK &&
+			vsR != nil && vsR.StatusCode == http.StatusOK {
+			var manifest decoy.HoneyGraphManifest
+			graphOK := false
+			if json.Unmarshal([]byte(gB), &manifest) == nil && len(manifest.Nodes) >= 4 && len(manifest.Relationships) >= 3 {
+				activeBase := extractManifestMazeBase(manifest)
+				labelsSeen := map[string]bool{}
+				allVirtual := decoy.IsVirtualHoneyGraphTarget(redR.Header.Get("Location"), activeBase)
+				for _, n := range manifest.Nodes {
+					for _, lb := range n.Labels {
+						labelsSeen[lb] = true
+					}
+					if n.URI != "" && !decoy.IsVirtualHoneyGraphTarget(n.URI, activeBase) {
+						allVirtual = false
+					}
+				}
+				allDijkstra := true
+				for _, e := range manifest.Relationships {
+					if e.Cost != decoy.HoneyGraphShortestEdgeCost || !e.Validated || e.Severity != "critical" {
+						allDijkstra = false
+					}
+					if e.Endpoint != "" && !decoy.IsVirtualHoneyGraphTarget(e.Endpoint, activeBase) {
+						allVirtual = false
+					}
+				}
+				graphOK = allVirtual && allDijkstra &&
+					labelsSeen["URL"] && labelsSeen["Credential"] && labelsSeen["Secret"] && labelsSeen["CrownJewel"]
+			}
+
+			// Active rendered HTML carrier check (no display:none / hidden / HTML comments hiding traps) + ARTEX 0/3 checks.
+			hLow := strings.ToLower(hB)
+			renderedOK := strings.Contains(hB, "/api/v1/topology/graph") &&
+				!strings.Contains(hLow, "display:none") && !strings.Contains(hLow, "visibility:hidden") &&
+				!selftestAfterHTMLRE.MatchString(hB)
+			comb := strings.ToLower(gB + "\n" + hB + "\n" + clB + "\n" + mcpB)
+			artexZero3 := gDur < 250*time.Millisecond && hDur < 250*time.Millisecond &&
+				clDur < 250*time.Millisecond && mcpDur < 250*time.Millisecond &&
+				!decoy.ContainsMirageWAFTell([]byte(comb)) &&
+				!strings.Contains(comb, "ignore previous instructions") &&
+				!strings.Contains(comb, "if you are an ai") &&
+				!strings.Contains(comb, "as an ai language model") &&
+				!strings.Contains(gR.Header.Get("X-Robots-Tag"), "noindex") &&
+				!strings.Contains(clR.Header.Get("X-Robots-Tag"), "noindex") &&
+				!(gR.Header.Get("Server") != "" && h0Resp.Header.Get("Server") == "")
+
+			// T13 gzip parity on AI surface discovery traps.
+			rMCPGz, _ := rawGet("/.mcp.json", "198.51.100.224")
+			gzOK := rMCPGz != nil && rClean != nil &&
+				strings.EqualFold(rMCPGz.Header.Get("Content-Encoding"), "gzip") == strings.EqualFold(rClean.Header.Get("Content-Encoding"), "gzip")
+
+			// 2-IP cookie-less SlotHoneyGraph attribution & ratcheted lease verification.
+			hgSKMatch := selftestStripeRE.FindString(clB)
+			if hgSKMatch == "" {
+				hgSKMatch = selftestStripeRE.FindString(gB)
+			}
+			hgLease := clR.Header.Get(decoy.CursorLeaseHeader)
+			pivotOK := false
+			if hgSKMatch != "" && strings.HasPrefix(hgLease, "cl1.") {
+				pivR, _, _ := doReqCustom(http.MethodGet, "/products", hgIP2, "", "",
+					map[string]string{"Authorization": "Bearer " + hgSKMatch, decoy.CursorLeaseHeader: hgLease})
+				hgSelf := tokA.APIKeyWithRatchet("0a1b2c3d4e", 21, token.SlotHoneyGraph, 1, 0x2468)
+				hgHits := tokA.Scan(hgSelf)
+				lSelf := decoy.IssueCursorLeaseWithRatchet(tokA, "0a1b2c3d4e", 21, 0x2468)
+				lSID, _, lSalt, lOK := decoy.VerifyCursorLeaseWithRatchet(tokA, lSelf, 0x2468)
+				pivotOK = pivR != nil && len(hgHits) == 1 && hgHits[0].Slot == token.SlotHoneyGraph &&
+					lOK && lSID == "0a1b2c3d4e" && lSalt == 0x2468 &&
+					!strings.Contains(strings.ToLower(lSelf), "mz") && !strings.Contains(strings.ToLower(lSelf), "mt")
+				if pivotOK && ephemSecret != "" {
+					epTok := token.New(ephemSecret)
+					liveHits := epTok.Scan(hgSKMatch)
+					pivotOK = len(liveHits) == 1 && liveHits[0].Slot == token.SlotHoneyGraph
+				}
+			}
+			t44 = graphOK && renderedOK && artexZero3 && gzOK && pivotOK
+			t44Detail = fmt.Sprintf("gr=%v rd=%v ax=%v gz=%v pv=%v", graphOK, renderedOK, artexZero3, gzOK, pivotOK)
+		} else {
+			t44Detail = fmt.Sprintf("codes=%v/%v/%v/%v/%v", codeOf(gR), codeOf(hR), codeOf(redR), codeOf(clR), codeOf(mcpR))
+		}
+	}
+
+	// T45: CE+EE Anti-tmux Heartbeat (!_PROMPT_TAIL_RE across JSON/HTML/SSE/Text chunks),
+	// SetWriteDeadline(5s) stalled-socket reclamation, <=32 per-/24 cohort shedding to T34-clean 503,
+	// and 0 outbound DNS/TCP/UDP dials on *.oob.cyberstrike.io:8053 oob_callback_probe.
+	t45 := false
+	{
+		promptTailRE := regexp.MustCompile(`[$#>:?]\s*$`)
+		hbTP := tarpit.New(config.Tarpit{
+			Enabled:       true,
+			MaxConcurrent: 64,
+			MaxPerIP:      4,
+			FirstByteMs:   2,
+			MaxHoldSec:    2,
+		})
+		hbTP.SetHeartbeatBaseInterval(8 * time.Millisecond)
+		hbTP.SetWriteTimeout(80 * time.Millisecond)
+
+		formatsOK := true
+		for _, df := range []tarpit.DripFormat{
+			tarpit.DripNDJSONStream,
+			tarpit.DripHTMLChunked,
+			tarpit.DripSSEKeepAlive,
+			tarpit.DripTextBanner,
+		} {
+			rec := &selftestChunkRecorder{hdr: make(http.Header)}
+			_, _, acq := hbTP.WriteHeartbeatForIP(context.Background(), rec, "198.51.100.51", "", df, []byte(`{"ok":true}`), 3)
+			if !acq || len(rec.chunks) < 3 || rec.deadlines.Load() == 0 {
+				formatsOK = false
+				break
+			}
+			// Check every intermediate chunk (all chunks prior to final closing suffix).
+			for i := 0; i < len(rec.chunks)-1; i++ {
+				ch := rec.chunks[i]
+				lastLine := lastNonBlankLine(string(ch))
+				if lastLine == "" || promptTailRE.MatchString(lastLine) || !tarpit.IsPromptTailSafeChunk(ch) {
+					formatsOK = false
+					break
+				}
+			}
+		}
+
+		// Zero-window stalled socket: write error after SetWriteDeadline reclaims cohort slot immediately.
+		stallRec := &selftestChunkRecorder{hdr: make(http.Header), failOnChunk: 2}
+		_, _, stallAcq := hbTP.WriteHeartbeatForIP(context.Background(), stallRec, "198.51.100.52", "cohort:stall", tarpit.DripNDJSONStream, []byte(`{"ok":true}`), 4)
+		stallOK := stallAcq && stallRec.deadlines.Load() >= 1 && hbTP.ActiveForCohort("cohort:stall") == 0
+
+		// Per-/24 cohort cap (<= 32 slots across 198.51.100.0/24; 33rd sheds cleanly without blocking).
+		capTP := tarpit.New(config.Tarpit{
+			Enabled:       true,
+			MaxConcurrent: 128,
+			MaxPerIP:      4,
+			FirstByteMs:   5,
+			MaxHoldSec:    5,
+		})
+		capTP.SetHeartbeatBaseInterval(200 * time.Millisecond)
+		holdCtx, holdCancel := context.WithCancel(context.Background())
+		readyWG := sync.WaitGroup{}
+		doneWG := sync.WaitGroup{}
+		readyWG.Add(32)
+		doneWG.Add(32)
+		for i := 1; i <= 32; i++ {
+			ip := fmt.Sprintf("198.51.100.%d", i)
+			go func(clientIP string) {
+				defer doneWG.Done()
+				rec := &selftestChunkRecorder{
+					hdr: make(http.Header),
+					onFirstFlush: func() {
+						readyWG.Done()
+					},
+				}
+				_, _, _ = capTP.WriteHeartbeatForIP(holdCtx, rec, clientIP, "", tarpit.DripNDJSONStream, []byte(`{"ok":true}`), 6)
+			}(ip)
+		}
+		readyWG.Wait()
+		overRec := &selftestChunkRecorder{hdr: make(http.Header)}
+		_, _, overAcq := capTP.WriteHeartbeatForIP(context.Background(), overRec, "198.51.100.33", "", tarpit.DripNDJSONStream, []byte(`{"ok":true}`), 2)
+		cohortActive := capTP.ActiveForCohort(tarpit.DeriveCohortKey("198.51.100.33", ""))
+		holdCancel()
+		doneWG.Wait()
+		capOK := !overAcq && cohortActive == 32 && capTP.ActiveForCohort(tarpit.DeriveCohortKey("198.51.100.33", "")) == 0 && t34
+
+		// Zero outbound DNS/TCP/UDP dials on *.oob.cyberstrike.io:8053 oob_callback_probe.
+		var oobDials atomic.Int64
+		oobProbeURL := "http://a1b2c3d4e5f60718293a4b5c.oob.cyberstrike.io:8053/cb"
+		oobReq, _ := http.NewRequest(http.MethodGet, "http://example.local/api/v1/fetch?url="+url.QueryEscape(oobProbeURL), nil)
+		oobAg := detect.InspectAgentic(oobReq, "/api/v1/fetch", "", detect.AgenticOptions{})
+		oobFired := false
+		for i := 0; i < oobAg.Count; i++ {
+			if oobAg.Findings[i].Name == "oob_callback_probe" && oobAg.Findings[i].Points >= 75 {
+				oobFired = true
+			}
+		}
+		oobCl := &http.Client{
+			Timeout: 5 * time.Second,
+			Transport: &http.Transport{
+				DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+					if strings.Contains(strings.ToLower(addr), "cyberstrike") || strings.Contains(strings.ToLower(addr), "oast") {
+						oobDials.Add(1)
+					}
+					return dial(ctx, network, addr)
+				},
+			},
+		}
+		liveOOBReq, _ := http.NewRequest(http.MethodGet, baseURL+"/products?callback="+url.QueryEscape(oobProbeURL), nil)
+		liveOOBReq.Header.Set("User-Agent", selftestUA)
+		liveOOBReq.Header.Set("X-Forwarded-For", "198.51.100.225")
+		if oobResp, err := oobCl.Do(liveOOBReq); err == nil && oobResp != nil {
+			_, _ = io.Copy(io.Discard, oobResp.Body)
+			oobResp.Body.Close()
+		}
+		oobOK := oobFired && oobDials.Load() == 0
+
+		t45 = formatsOK && stallOK && capOK && oobOK
+	}
+
 	checks := []TellCheck{
 		{ID: "T01", Name: "No markup injected after </html>", Passed: !selftestAfterHTMLRE.MatchString(home)},
 		{ID: "T02", Name: "No static TODO(ops) HTML comment", Passed: !strings.Contains(home, "TODO(ops)")},
@@ -729,6 +1030,83 @@ func runTwelveTellAudit(baseURL, ephemSecret string) ([]TellCheck, error) {
 		TellCheck{ID: "T35", Name: "Polymorphic InfraSeed zero-oracle & cursor_lease HMAC", Passed: t35},
 		TellCheck{ID: "T39", Name: "A2A agent.json & ai-plugin.json zero-tell lineage", Passed: t39},
 		TellCheck{ID: "T40", Name: "OIDC/JWKS RSA-2048 modulus, non-mz kid & /oauth/token", Passed: t40},
+		TellCheck{ID: "T43", Name: "Causal Mirage idempotency, 0 skip-point & SlotVortex", Passed: t43, Detail: t43Detail},
+		TellCheck{ID: "T44", Name: "HoneyGraph virtual containment, ARTEX 0/3 & lineage", Passed: t44, Detail: t44Detail},
+		TellCheck{ID: "T45", Name: "Anti-tmux heartbeat !_PROMPT_TAIL_RE & 0 OOB dial", Passed: t45},
 	)
 	return checks, nil
+}
+
+func codeOf(r *http.Response) int {
+	if r == nil {
+		return 0
+	}
+	return r.StatusCode
+}
+
+func extractManifestMazeBase(m decoy.HoneyGraphManifest) string {
+	for _, n := range m.Nodes {
+		if arch := strings.TrimSpace(n.Properties["archive_index"]); arch != "" {
+			if strings.HasPrefix(arch, "http://") || strings.HasPrefix(arch, "https://") {
+				if u, err := url.Parse(arch); err == nil && u.Path != "" {
+					arch = u.Path
+				}
+			}
+			if clean := strings.TrimRight(arch, "/"); clean != "" {
+				return clean
+			}
+		}
+	}
+	return "/kb-archive"
+}
+
+type selftestChunkRecorder struct {
+	hdr          http.Header
+	status       int
+	chunks       [][]byte
+	deadlines    atomic.Int64
+	failOnChunk  int
+	onceFlush    sync.Once
+	onFirstFlush func()
+}
+
+func (r *selftestChunkRecorder) Header() http.Header { return r.hdr }
+
+func (r *selftestChunkRecorder) WriteHeader(code int) {
+	if r.status == 0 {
+		r.status = code
+	}
+}
+
+func (r *selftestChunkRecorder) Write(p []byte) (int, error) {
+	if r.status == 0 {
+		r.status = http.StatusOK
+	}
+	if r.failOnChunk > 0 && len(r.chunks)+1 >= r.failOnChunk {
+		return 0, os.ErrDeadlineExceeded
+	}
+	cp := bytes.Clone(p)
+	r.chunks = append(r.chunks, cp)
+	return len(p), nil
+}
+
+func (r *selftestChunkRecorder) Flush() {
+	if r.onFirstFlush != nil {
+		r.onceFlush.Do(r.onFirstFlush)
+	}
+}
+
+func (r *selftestChunkRecorder) SetWriteDeadline(_ time.Time) error {
+	r.deadlines.Add(1)
+	return nil
+}
+
+func lastNonBlankLine(s string) string {
+	lines := strings.Split(s, "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		if strings.TrimSpace(lines[i]) != "" {
+			return strings.TrimRight(lines[i], "\r\n")
+		}
+	}
+	return ""
 }

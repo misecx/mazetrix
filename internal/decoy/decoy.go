@@ -310,8 +310,21 @@ func (d *Decoys) ServeWithMeta(ctx context.Context, sess *core.Session, method, 
 	if ans, handled := d.ServeAgentDiscovery(sess, method, p, meta, ""); handled {
 		return ans
 	}
+	if ans, handled := d.ServeHoneyGraph(sess, method, p, meta, ""); handled {
+		return ans
+	}
+	if IsExplicitMiragePath(p, d.maze.Base()) {
+		if ans, handled := d.ServeDifferentialMirage(sess, method, p, query, form, meta); handled {
+			return ans
+		}
+	}
 	if ans, handled := d.serveEnterpriseInteractive(ctx, sess, method, p, query, form, meta, sidecarFast); handled {
 		return ans
+	}
+	if meta.BanditArm == BanditArmDifferentialMirage {
+		if ans, handled := d.ServeDifferentialMirage(sess, method, p, query, form, meta); handled {
+			return ans
+		}
 	}
 	switch {
 	case lp == "/xmlrpc.php":

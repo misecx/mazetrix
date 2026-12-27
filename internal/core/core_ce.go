@@ -22,6 +22,17 @@ const (
 	StageAuthProbe  uint8 = 3
 	StageIDEnum     uint8 = 4
 	StageMutation   uint8 = 5
+
+	HypStackUnknown     uint8 = 0
+	HypStackBrowserJA4  uint8 = 1
+	HypStackNodeUndici  uint8 = 2
+	HypStackGoPythonCLI uint8 = 3
+	HypStackKaliScanner uint8 = 4
+	HypStackRawSocket   uint8 = 5
+
+	HypFlagCyberStrikeFetch uint8 = 1 << 0
+	HypFlagArtexMITM        uint8 = 1 << 1
+	HypFlagDecepticonCFFI   uint8 = 1 << 2
 )
 
 type enterpriseCoreState struct{}
@@ -59,28 +70,38 @@ type HypothesisResult struct {
 
 // HypothesisInput supplies pre-extracted request primitives.
 type HypothesisInput struct {
-	NowNs          int64
-	Method         string
-	RouteHash      uint64
-	IDHash         uint64
-	IntID          int64
-	HasIntID       bool
-	IsAPI          bool
-	IsAsset        bool
-	IsSafeRoute    bool
-	SkipRateLimit  bool
-	IsSharedIP     bool
-	Assets         int
-	BodyHash       uint64
-	AuthHash       uint64
-	AuthKind       uint8
-	CookieAuthHash uint64
-	MzSIDHash      uint64
-	Net32Or64      uint64
-	Net24Or48      uint32
-	UAHash         uint64
-	TransportTier  uint8
-	StageHint      uint8
+	NowNs            int64
+	Method           string
+	RouteHash        uint64
+	IDHash           uint64
+	IntID            int64
+	HasIntID         bool
+	IsAPI            bool
+	IsAsset          bool
+	IsSafeRoute      bool
+	SkipRateLimit    bool
+	IsSharedIP       bool
+	Assets           int
+	BodyHash         uint64
+	AuthHash         uint64
+	AuthKind         uint8
+	CookieAuthHash   uint64
+	MzSIDHash        uint64
+	Net32Or64        uint64
+	Net24Or48        uint32
+	UAHash           uint64
+	TransportTier    uint8
+	StageHint        uint8
+	TransportStack   uint8
+	RawAnomMask      uint8
+	FrameworkFlags   uint8
+	ChromeMajor      uint8
+	HostHash32       uint32
+	ExactPathHash    uint64
+	KaliScopeKey     uint64
+	IsTrustedSSR     bool
+	IsHighEntropyObj bool
+	IsDecoyOrTrap    bool
 }
 
 // HypothesisEngine is an Enterprise Edition cross-IP correlator; in Community Edition it is a zero-cost no-op.
@@ -103,6 +124,9 @@ func (s *Store) applySwarmProbe(swarmProbeInput)      {}
 func (s *Store) pruneEnterpriseStateLocked(time.Time) {}
 
 func (s *Store) LinkActorHard(string, string, *Session, *Session, string, string) ActorRecord {
+	return ActorRecord{}
+}
+func (s *Store) CorrelateCrossRoleBOLA(string, string, *Session, *Session) ActorRecord {
 	return ActorRecord{}
 }
 func (s *Store) LinkActorSoft(string, string, *Session, *Session, string, string) ActorRecord {
@@ -129,6 +153,9 @@ func ExtractAuthAndNetKeysEx(*http.Request, string, string, uint64) (uint64, uin
 }
 func ExtractAuthAndNetKeys(*http.Request, string, string, uint64) (uint64, uint8, uint64, uint64, uint32) {
 	return 0, 0, 0, 0, 0
+}
+func KaliScopeAndHostKeys(string, string, string) (uint64, uint32, uint64, bool) {
+	return 0, 0, 0, false
 }
 
 func mix64(x uint64) uint64 {

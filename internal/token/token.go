@@ -49,17 +49,19 @@ var (
 
 // Lineage slot identifiers embedded in Tier-128 honeytokens.
 const (
-	SlotDefault uint8 = 0
-	SlotEnv     uint8 = 1
-	SlotSQLi    uint8 = 2
-	SlotGraphQL uint8 = 3
-	SlotMCP     uint8 = 4
-	SlotExport  uint8 = 5
-	SlotMazeAPI uint8 = 6
-	SlotTCP     uint8 = 7
-	SlotVault   uint8 = 8
-	SlotA2A     uint8 = 9
-	SlotJWKS    uint8 = 10
+	SlotDefault    uint8 = 0
+	SlotEnv        uint8 = 1
+	SlotSQLi       uint8 = 2
+	SlotGraphQL    uint8 = 3
+	SlotMCP        uint8 = 4
+	SlotExport     uint8 = 5
+	SlotMazeAPI    uint8 = 6
+	SlotTCP        uint8 = 7
+	SlotVault      uint8 = 8
+	SlotA2A        uint8 = 9
+	SlotJWKS       uint8 = 10
+	SlotVortex     uint8 = 11
+	SlotHoneyGraph uint8 = 12
 )
 
 const jwtHS256HeaderPrefix = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9."
@@ -368,56 +370,141 @@ func (m *Maker) verifyAPIV3(env30, tail67, full string) (Hit, bool) {
 	}, true
 }
 
+// EffectiveRatchetedEpoch mixes a per-actor Arm 5 MicroEpochRatchet salt (ratchetSalt16)
+// into the 12-bit lineage epoch field without changing structural decoy templates (T17-safe).
+func EffectiveRatchetedEpoch(epoch uint16, ratchetSalt16 uint16) uint16 {
+	if ratchetSalt16 == 0 {
+		return epoch & 0x0fff
+	}
+	mix := ((ratchetSalt16 * 0x9e37) ^ (ratchetSalt16 >> 4)) & 0x0fff
+	if mix == 0 {
+		mix = 1
+	}
+	return (epoch ^ mix) & 0x0fff
+}
+
+// APIKeyWithRatchet mints a 107-char Tier-128 sk_live_51... honeytoken rotating its lineage nonce
+// via ratchetSalt16 while remaining 100% statelessly recoverable to sessionID and slot via Scan().
+func (m *Maker) APIKeyWithRatchet(sessionID string, epoch uint16, slot, hopDepth uint8, ratchetSalt16 uint16) string {
+	return m.APIKeyWithLineage(sessionID, EffectiveRatchetedEpoch(epoch, ratchetSalt16), slot, hopDepth)
+}
+
 const cursorLeasePrefix = "cl1."
 
-// IssueCursorLease mints a stateless HMAC-verified schema continuation lease ("cl1.<epoch36>.<16base32>")
+// IssueCursorLease mints a stateless HMAC-verified schema continuation lease ("cl1.<epochHex>.<16base32>")
 // bound to sessionID and epoch so Dual-LLM Reader/Planner pipelines must carry verifiable provenance forward.
 func (m *Maker) IssueCursorLease(sessionID string, epoch uint32) string {
+	return m.IssueCursorLeaseWithRatchet(sessionID, epoch, 0)
+}
+
+// IssueCursorLeaseWithRatchet mints a stateless HMAC-verified cursor_lease ("cl1.<epochHex>.<20base32>")
+// incorporating any arbitrary uint16 Arm 5 ratchetSalt16 nonce rotation in O(1) with 0 "mz" or "mt" tells.
+func (m *Maker) IssueCursorLeaseWithRatchet(sessionID string, epoch uint32, ratchetSalt16 uint16) string {
 	if m == nil {
 		return ""
 	}
 	sidBytes := rawSessionID(sessionID)
 	sidHex := hex.EncodeToString(sidBytes[:])
-	epStr := strconv.FormatUint(uint64(epoch), 36)
-	mac := m.Derive("cursor-lease-v1", epStr, sidHex)
-	var raw [10]byte
-	copy(raw[:5], sidBytes[:])
-	copy(raw[5:], mac[:5])
-	return cursorLeasePrefix + epStr + "." + strings.ToLower(b32.EncodeToString(raw[:]))
+	epStr := strconv.FormatUint(uint64(epoch), 16)
+	rStr := strconv.Itoa(int(ratchetSalt16))
+	var rBytes [2]byte
+	binary.BigEndian.PutUint16(rBytes[:], ratchetSalt16)
+	var fallback string
+	for salt := 0; salt < 32; salt++ {
+		saltStr := strconv.Itoa(salt)
+		mac := m.Derive("cursor-lease-v3", epStr, sidHex, rStr, saltStr)[:5]
+		pad := m.Derive("cursor-lease-siv-v3", epStr, saltStr, hex.EncodeToString(mac))[:7]
+		var raw [12]byte
+		for i := 0; i < 5; i++ {
+			raw[i] = sidBytes[i] ^ pad[i]
+		}
+		raw[5] = rBytes[0] ^ pad[5]
+		raw[6] = rBytes[1] ^ pad[6]
+		copy(raw[7:12], mac)
+		enc := strings.ToLower(b32.EncodeToString(raw[:]))
+		cand := cursorLeasePrefix + epStr + "." + enc
+		if fallback == "" {
+			fallback = cand
+		}
+		if !strings.Contains(enc, "mz") && !strings.Contains(enc, "mt") {
+			return cand
+		}
+	}
+	return fallback
 }
 
-// VerifyCursorLease validates a Data-Plane cursor_lease token and recovers (origSessionID, epoch, ok).
+// VerifyCursorLease validates a Data-Plane cursor_lease token (v1 or ratcheted SIV v3) and recovers (origSessionID, epoch, ok).
 func (m *Maker) VerifyCursorLease(val string) (string, uint32, bool) {
+	id, ep, _, ok := m.VerifyCursorLeaseWithRatchet(val, 0)
+	return id, ep, ok
+}
+
+// VerifyCursorLeaseWithRatchet validates a cursor_lease in O(1) for any uint16 ratchetSalt16
+// (optionally bounding ratchetSalt16 <= maxRatchetGen when maxRatchetGen > 0) and recovers (origSessionID, epoch, ratchetSalt16, ok).
+func (m *Maker) VerifyCursorLeaseWithRatchet(val string, maxRatchetGen uint16) (string, uint32, uint16, bool) {
 	if m == nil {
-		return "", 0, false
+		return "", 0, 0, false
 	}
 	val = strings.TrimSpace(val)
 	if !strings.HasPrefix(val, cursorLeasePrefix) {
-		return "", 0, false
+		return "", 0, 0, false
 	}
 	rest := strings.TrimPrefix(val, cursorLeasePrefix)
 	dot := strings.IndexByte(rest, '.')
 	if dot <= 0 || dot > 12 {
-		return "", 0, false
+		return "", 0, 0, false
 	}
-	epStr, enc := rest[:dot], rest[dot+1:]
+	epStr, enc := strings.ToLower(rest[:dot]), rest[dot+1:]
+	if len(enc) == 20 {
+		ep64, hexErr := strconv.ParseUint(epStr, 16, 32)
+		if hexErr != nil {
+			return "", 0, 0, false
+		}
+		raw, err := b32.DecodeString(strings.ToUpper(enc))
+		if err != nil || len(raw) != 12 {
+			return "", 0, 0, false
+		}
+		macHex := hex.EncodeToString(raw[7:12])
+		for salt := 0; salt < 32; salt++ {
+			saltStr := strconv.Itoa(salt)
+			pad := m.Derive("cursor-lease-siv-v3", epStr, saltStr, macHex)[:7]
+			var sidBytes [5]byte
+			for i := 0; i < 5; i++ {
+				sidBytes[i] = raw[i] ^ pad[i]
+			}
+			var rBytes [2]byte
+			rBytes[0] = raw[5] ^ pad[5]
+			rBytes[1] = raw[6] ^ pad[6]
+			rSalt := binary.BigEndian.Uint16(rBytes[:])
+			if maxRatchetGen > 0 && rSalt > maxRatchetGen {
+				continue
+			}
+			sidHex := hex.EncodeToString(sidBytes[:])
+			want := m.Derive("cursor-lease-v3", epStr, sidHex, strconv.Itoa(int(rSalt)), saltStr)[:5]
+			if hmac.Equal(raw[7:12], want) {
+				return sidHex, uint32(ep64), rSalt, true
+			}
+		}
+		return "", 0, 0, false
+	}
 	if len(enc) != 16 {
-		return "", 0, false
-	}
-	ep64, err := strconv.ParseUint(epStr, 36, 32)
-	if err != nil {
-		return "", 0, false
+		return "", 0, 0, false
 	}
 	raw, err := b32.DecodeString(strings.ToUpper(enc))
 	if err != nil || len(raw) != 10 {
-		return "", 0, false
+		return "", 0, 0, false
+	}
+	// Backward-compatible v1 base-36 cursor_lease verification.
+	ep64, err := strconv.ParseUint(epStr, 36, 32)
+	if err != nil {
+		return "", 0, 0, false
 	}
 	sidHex := hex.EncodeToString(raw[:5])
 	want := m.Derive("cursor-lease-v1", epStr, sidHex)[:5]
 	if !hmac.Equal(raw[5:10], want) {
-		return "", 0, false
+		return "", 0, 0, false
 	}
-	return sidHex, uint32(ep64), true
+	return sidHex, uint32(ep64), 0, true
 }
 
 // Password returns the primary admin fake password bound to the session.

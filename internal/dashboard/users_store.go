@@ -29,6 +29,8 @@ type ManagedAPIKey struct {
 	Prefix      string    `json:"prefix"`
 	TokenSHA256 string    `json:"token_sha256"`
 	Role        string    `json:"role"`
+	TenantID    string    `json:"tenant_id,omitempty"`
+	Scopes      []string  `json:"scopes,omitempty"`
 	CreatedAt   time.Time `json:"created_at"`
 	CreatedBy   string    `json:"created_by,omitempty"`
 }
@@ -48,6 +50,8 @@ type PublicAPIKey struct {
 	Name      string    `json:"name"`
 	Prefix    string    `json:"prefix"`
 	Role      string    `json:"role"`
+	TenantID  string    `json:"tenant_id,omitempty"`
+	Scopes    []string  `json:"scopes,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
 	CreatedBy string    `json:"created_by,omitempty"`
 }
@@ -314,11 +318,31 @@ func (a *AuthManager) ListUsers() ([]PublicAdminUser, []PublicAPIKey) {
 			Name:      k.Name,
 			Prefix:    k.Prefix,
 			Role:      k.Role,
+			TenantID:  k.TenantID,
+			Scopes:    cloneStringSlice(k.Scopes),
 			CreatedAt: k.CreatedAt,
 			CreatedBy: k.CreatedBy,
 		})
 	}
 	return users, keys
+}
+
+// LookupAdminRole returns the effective RBAC role for a configured or managed username.
+func (a *AuthManager) LookupAdminRole(username string) (string, bool) {
+	username = strings.TrimSpace(username)
+	if username == "" {
+		return "", false
+	}
+	a.userMu.Lock()
+	defer a.userMu.Unlock()
+	u := a.findUserLocked(username)
+	if u == nil {
+		return "", false
+	}
+	if u.Role == "" {
+		return RoleAuditor, true
+	}
+	return u.Role, true
 }
 
 // UpsertUser creates or updates an RBAC user account and persists to <data_dir>/admin_users.json.
@@ -471,6 +495,11 @@ func (a *AuthManager) ChangeOwnCredentials(username, currentPass, newPass, totpM
 
 // CreateAPIKey mints a cryptographic mzk_... Bearer API key and returns the raw secret once.
 func (a *AuthManager) CreateAPIKey(actor, name, role string) (PublicAPIKey, string, error) {
+	return a.CreateScopedAPIKey(actor, name, role, "", nil)
+}
+
+// CreateScopedAPIKey mints a scoped mzk_... (or mzk_soc_*_...) Bearer API key hashed with SHA-256.
+func (a *AuthManager) CreateScopedAPIKey(actor, name, role, tenantID string, scopes []string) (PublicAPIKey, string, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		name = "automation"
@@ -479,14 +508,39 @@ func (a *AuthManager) CreateAPIKey(actor, name, role string) (PublicAPIKey, stri
 	if err != nil {
 		return PublicAPIKey{}, "", err
 	}
-	rawSecret := "mzk_" + randHexBytes(20)
+	var normScopes []string
+	tokenPrefix := "mzk_"
+	if len(scopes) > 0 {
+		normScopes, err = config.NormalizeSOCScopes(scopes)
+		if err != nil {
+			return PublicAPIKey{}, "", err
+		}
+		topScope := config.SOCScopeRead
+		for _, s := range normScopes {
+			if s == config.SOCScopeRespond {
+				topScope = config.SOCScopeRespond
+				break
+			}
+			if s == config.SOCScopeTriage {
+				topScope = config.SOCScopeTriage
+			}
+		}
+		tokenPrefix = topScope + "_"
+	}
+	rawSecret := tokenPrefix + randHexBytes(20)
 	sum := sha256.Sum256([]byte(rawSecret))
+	dispPrefix := rawSecret
+	if len(dispPrefix) > 18 {
+		dispPrefix = dispPrefix[:18]
+	}
 	rec := ManagedAPIKey{
 		ID:          "key_" + randHexBytes(6),
 		Name:        name,
-		Prefix:      rawSecret[:12],
+		Prefix:      dispPrefix,
 		TokenSHA256: hex.EncodeToString(sum[:]),
 		Role:        normRole,
+		TenantID:    strings.TrimSpace(tenantID),
+		Scopes:      normScopes,
 		CreatedAt:   time.Now().UTC(),
 		CreatedBy:   actor,
 	}
@@ -503,6 +557,8 @@ func (a *AuthManager) CreateAPIKey(actor, name, role string) (PublicAPIKey, stri
 		Name:      rec.Name,
 		Prefix:    rec.Prefix,
 		Role:      rec.Role,
+		TenantID:  rec.TenantID,
+		Scopes:    cloneStringSlice(rec.Scopes),
 		CreatedAt: rec.CreatedAt,
 		CreatedBy: rec.CreatedBy,
 	}, rawSecret, nil
@@ -548,6 +604,9 @@ func (a *AuthManager) VerifyAPIKey(tok string) (Principal, bool) {
 			return Principal{
 				Username:  "key:" + k.Name,
 				Role:      role,
+				TenantID:  k.TenantID,
+				APIKeyID:  k.ID,
+				Scopes:    cloneStringSlice(k.Scopes),
 				ExpiresAt: time.Now().Add(time.Hour),
 			}, true
 		}

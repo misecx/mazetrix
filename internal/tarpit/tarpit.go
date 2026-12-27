@@ -9,6 +9,8 @@ import (
 	"context"
 	"math/rand/v2"
 	"net/http"
+	"net/netip"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -29,8 +31,12 @@ type Tarpit struct {
 	active             atomic.Int64
 	jitterPct          atomic.Int32
 
-	ipMu  sync.Mutex
-	perIP map[string]int64
+	ipMu      sync.Mutex
+	perIP     map[string]int64
+	perCohort map[string]int64
+
+	writeTimeoutNs atomic.Int64
+	hbBaseInterval atomic.Int64
 
 	shutMu      sync.RWMutex
 	shutdownCtx context.Context
@@ -39,10 +45,13 @@ type Tarpit struct {
 // New builds a Tarpit with the given configuration.
 func New(cfg config.Tarpit) *Tarpit {
 	t := &Tarpit{
-		cfg:   cfg,
-		perIP: map[string]int64{},
+		cfg:       cfg,
+		perIP:     map[string]int64{},
+		perCohort: map[string]int64{},
 	}
 	t.jitterPct.Store(35) // default ±35% natural timing jitter (E6 anti-timing-fingerprint)
+	t.writeTimeoutNs.Store(int64(5 * time.Second))
+	t.hbBaseInterval.Store(int64(8500 * time.Millisecond))
 	return t
 }
 
@@ -199,6 +208,72 @@ func (t *Tarpit) ActiveForIP(ip string) int64 {
 	return n
 }
 
+// ActiveForCohort returns the number of connections currently held for cohortKey (e.g. HardActorID or /24 prefix).
+func (t *Tarpit) ActiveForCohort(cohortKey string) int64 {
+	if cohortKey == "" {
+		return 0
+	}
+	t.ipMu.Lock()
+	n := t.perCohort[cohortKey]
+	t.ipMu.Unlock()
+	return n
+}
+
+// DeriveCohortKey returns explicitCohort when non-empty (e.g. HardActorID "act-..."),
+// otherwise derives the IPv4 /24 or IPv6 /48 subnet key from ip so multi-container swarms
+// cannot bypass per-IP tarpit caps.
+func DeriveCohortKey(ip, explicitCohort string) string {
+	if c := strings.TrimSpace(explicitCohort); c != "" {
+		return "actor:" + c
+	}
+	s := strings.TrimSpace(ip)
+	if s == "" {
+		return ""
+	}
+	if addr, err := netip.ParseAddr(s); err == nil {
+		u := addr.Unmap()
+		if u.Is4() {
+			if p, err := u.Prefix(24); err == nil {
+				return "net:" + p.Masked().String()
+			}
+		} else if u.Is6() {
+			if p, err := u.Prefix(48); err == nil {
+				return "net:" + p.Masked().String()
+			}
+		}
+	}
+	return "ip:" + s
+}
+
+// SetWriteTimeout overrides the per-chunk socket write deadline (defaults to 5s; F4-B zero-window stall guard).
+func (t *Tarpit) SetWriteTimeout(d time.Duration) {
+	if t == nil {
+		return
+	}
+	if d <= 0 {
+		d = 5 * time.Second
+	}
+	t.writeTimeoutNs.Store(int64(d))
+}
+
+func (t *Tarpit) writeTimeout() time.Duration {
+	if t == nil {
+		return 5 * time.Second
+	}
+	if ns := t.writeTimeoutNs.Load(); ns > 0 {
+		return time.Duration(ns)
+	}
+	return 5 * time.Second
+}
+
+func (t *Tarpit) applyChunkWriteDeadline(w http.ResponseWriter) {
+	if w == nil {
+		return
+	}
+	rc := http.NewResponseController(w)
+	_ = rc.SetWriteDeadline(time.Now().Add(t.writeTimeout()))
+}
+
 func (t *Tarpit) maxPerIP() int64 {
 	cfg, _ := t.curConfig()
 	if m := cfg.MaxPerIP; m > 0 {
@@ -224,28 +299,59 @@ func (t *Tarpit) tryAcquireGlobal(maxConc int) bool {
 }
 
 func (t *Tarpit) tryAcquire(ip string, cfg config.Tarpit) bool {
-	if ip != "" {
-		limit := int64(cfg.MaxPerIP)
-		if limit <= 0 {
-			limit = DefaultMaxPerIP
-		}
+	return t.tryAcquireCohort(ip, DeriveCohortKey(ip, ""), cfg)
+}
+
+func (t *Tarpit) tryAcquireCohort(ip, cohortKey string, cfg config.Tarpit) bool {
+	limit := int64(cfg.MaxPerIP)
+	if limit <= 0 {
+		limit = DefaultMaxPerIP
+	}
+	cohortCap := int64(DefaultMaxPerIP)
+	if limit > cohortCap {
+		cohortCap = limit
+	}
+	if strings.HasPrefix(cohortKey, "actor:") && limit > 0 && limit < cohortCap {
+		cohortCap = limit
+	}
+	if ip != "" || cohortKey != "" {
 		t.ipMu.Lock()
 		if t.perIP == nil {
 			t.perIP = map[string]int64{}
 		}
-		if t.perIP[ip] >= limit {
+		if t.perCohort == nil {
+			t.perCohort = map[string]int64{}
+		}
+		if ip != "" && t.perIP[ip] >= limit {
 			t.ipMu.Unlock()
 			return false
 		}
-		t.perIP[ip]++
+		if cohortKey != "" && t.perCohort[cohortKey] >= cohortCap {
+			t.ipMu.Unlock()
+			return false
+		}
+		if ip != "" {
+			t.perIP[ip]++
+		}
+		if cohortKey != "" {
+			t.perCohort[cohortKey]++
+		}
 		t.ipMu.Unlock()
 	}
 	if !t.tryAcquireGlobal(cfg.MaxConcurrent) {
-		if ip != "" {
+		if ip != "" || cohortKey != "" {
 			t.ipMu.Lock()
-			t.perIP[ip]--
-			if t.perIP[ip] <= 0 {
-				delete(t.perIP, ip)
+			if ip != "" {
+				t.perIP[ip]--
+				if t.perIP[ip] <= 0 {
+					delete(t.perIP, ip)
+				}
+			}
+			if cohortKey != "" {
+				t.perCohort[cohortKey]--
+				if t.perCohort[cohortKey] <= 0 {
+					delete(t.perCohort, cohortKey)
+				}
 			}
 			t.ipMu.Unlock()
 		}
@@ -255,12 +361,24 @@ func (t *Tarpit) tryAcquire(ip string, cfg config.Tarpit) bool {
 }
 
 func (t *Tarpit) release(ip string) {
+	t.releaseCohort(ip, DeriveCohortKey(ip, ""))
+}
+
+func (t *Tarpit) releaseCohort(ip, cohortKey string) {
 	t.active.Add(-1)
-	if ip != "" {
+	if ip != "" || cohortKey != "" {
 		t.ipMu.Lock()
-		t.perIP[ip]--
-		if t.perIP[ip] <= 0 {
-			delete(t.perIP, ip)
+		if ip != "" {
+			t.perIP[ip]--
+			if t.perIP[ip] <= 0 {
+				delete(t.perIP, ip)
+			}
+		}
+		if cohortKey != "" {
+			t.perCohort[cohortKey]--
+			if t.perCohort[cohortKey] <= 0 {
+				delete(t.perCohort, cohortKey)
+			}
 		}
 		t.ipMu.Unlock()
 	}
@@ -378,20 +496,24 @@ func (t *Tarpit) WriteForIP(ctx context.Context, w http.ResponseWriter, ip strin
 		if end > len(body) {
 			end = len(body)
 		}
+		t.applyChunkWriteDeadline(w)
 		n, err := w.Write(body[off:end])
 		sent += int64(n)
 		if err != nil {
 			break
 		}
 		if fl != nil {
+			t.applyChunkWriteDeadline(w)
 			fl.Flush()
 		}
 		if end < len(body) {
 			if maxHold > 0 && time.Since(start) >= maxHold {
 				// Flush remaining body immediately rather than exceeding upstream timeout ceiling.
+				t.applyChunkWriteDeadline(w)
 				rem, _ := w.Write(body[end:])
 				sent += int64(rem)
 				if fl != nil {
+					t.applyChunkWriteDeadline(w)
 					fl.Flush()
 				}
 				break
@@ -446,12 +568,14 @@ func (t *Tarpit) StreamForIP(ctx context.Context, w http.ResponseWriter, ip stri
 		if canceled(ctx, shut) {
 			break
 		}
+		t.applyChunkWriteDeadline(w)
 		n, err := w.Write(gen(chunk))
 		sent += int64(n)
 		if err != nil {
 			break
 		}
 		if fl != nil {
+			t.applyChunkWriteDeadline(w)
 			fl.Flush()
 		}
 		if !sleep(ctx, shut, every) {

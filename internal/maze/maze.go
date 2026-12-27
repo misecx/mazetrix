@@ -33,6 +33,13 @@ import (
 	"github.com/misecx/mazetrix/internal/token"
 )
 
+// SynthJobProse is an optional zero-attacker-byte prose provider implemented by
+// internal/llmgen.Gen so Maze resolves epoch-bound SynthJob keys (0 raw title/path bytes)
+// and supports non-blocking async cache fills when Content.LLM.Enabled is active.
+type SynthJobProse interface {
+	Paragraphs(path, title, locale string) (paras []string, ok bool)
+}
+
 // Prose supplies paragraphs for a page. The default is algorithmic; an LLM
 // backed source can replace it. ok=false falls back to the default.
 type Prose interface {
@@ -67,6 +74,13 @@ func New(cfg *config.Config, tok *token.Maker, prose Prose) *Maze {
 	}
 	m.lex.Store(lexFor(cfg.Content.Locale, cfg.Deception.VerticalPack))
 	return m
+}
+
+// SetProse attaches or swaps the optional Prose / EpochProse generator at runtime.
+func (m *Maze) SetProse(p Prose) {
+	m.cfgMu.Lock()
+	m.prose = p
+	m.cfgMu.Unlock()
 }
 
 // SetConfigProvider attaches a dynamic config reader (e.g. store.Config) so runtime
@@ -680,9 +694,18 @@ func (m *Maze) doc(path string, index bool, sessionID string) string {
 		Link{Href: fmt.Sprintf("%s/files/%s", m.base, pick(r, fileNames)), Text: pick(r, fileNames)})
 	r.Shuffle(len(links), func(i, j int) { links[i], links[j] = links[j], links[i] })
 
+	m.cfgMu.RLock()
+	pr := m.prose
+	m.cfgMu.RUnlock()
 	var paras []string
-	if m.prose != nil && !index && verifiedTitle {
-		if p, ok := m.prose.Paragraphs(path, title, m.EffectiveLocale()); ok {
+	if pr != nil && !index && verifiedTitle {
+		// Pass empty title ("") when Content.LLM.Enabled is active so zero raw title bytes
+		// ever cross the Prose interface boundary (F1-A / T46).
+		passedTitle := title
+		if m.curConfig().Content.LLM.Enabled {
+			passedTitle = ""
+		}
+		if p, ok := pr.Paragraphs(path, passedTitle, m.EffectiveLocale()); ok {
 			paras = p
 		}
 	}

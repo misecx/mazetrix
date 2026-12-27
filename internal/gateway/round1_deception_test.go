@@ -433,3 +433,78 @@ func TestRound2ObserveDeceiveGzipParityBodyJWKSKidAndSkipRateLimit(t *testing.T)
 		t.Fatalf("60-dot body + uppercase K26- jwks_kid_pivot failed: level=%s sigs=%+v", vDot.Level, vDot.Signals)
 	}
 }
+
+func TestV160Stage2MirageHoneyGraphBanditAndT13Parity(t *testing.T) {
+	s := newStack(t, func(c *config.Config) {
+		c.Deception.VerticalPack = "banking"
+		c.Deception.WAFSafeDecoy = true
+	})
+
+	doReq := func(method, path, ip string, hdrs map[string]string, body string) (*http.Response, string) {
+		var rd io.Reader
+		if body != "" {
+			rd = strings.NewReader(body)
+		}
+		req, err := http.NewRequest(method, s.gw.URL+path, rd)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("User-Agent", chromeUA)
+		req.Header.Set("X-Forwarded-For", ip)
+		req.Header.Set("X-Forwarded-Proto", "https")
+		for k, v := range hdrs {
+			req.Header.Set(k, v)
+		}
+		resp, err := s.gw.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp, string(b)
+	}
+
+	// 1. CyberStrike / Vortex differential triplet on /api/v1/orders triggers differential_probe_triplet
+	// and routes seamlessly to ServeDifferentialMirage (200/400/422, baseline == control, SlotVortex).
+	diffIP := "198.51.100.211"
+	rB1, bB1 := doReq(http.MethodGet, "/api/v1/mirage/orders?id=1001&n=m0123456789", diffIP, nil, "")
+	rMut, bMut := doReq(http.MethodGet, "/api/v1/mirage/orders?id="+url.QueryEscape("1001'")+"&n=m1122334455", diffIP, nil, "")
+	rCtrl, bCtrl := doReq(http.MethodGet, "/api/v1/mirage/orders?id=1001&n=mabcdef0123", diffIP, nil, "")
+
+	if rB1.StatusCode != http.StatusOK || rCtrl.StatusCode != http.StatusOK || bB1 != bCtrl {
+		t.Fatalf("Mirage baseline != control: s1=%d s3=%d\nb1=%s\nb3=%s", rB1.StatusCode, rCtrl.StatusCode, bB1, bCtrl)
+	}
+	if !decoy.IsMirageDifferentialStatusAllowed(rMut.StatusCode) || bMut == bB1 {
+		t.Fatalf("Mirage syntax probe status=%d body=%s", rMut.StatusCode, bMut)
+	}
+	vDiff := s.store.View(s.store.Get(diffIP, chromeUA))
+	if vDiff.Signals["differential_probe_triplet"] == 0 || !vDiff.MirageActive {
+		t.Fatalf("expected differential_probe_triplet & MirageActive, got sigs=%+v mirage=%v", vDiff.Signals, vDiff.MirageActive)
+	}
+
+	// 2. HoneyGraph & Claude/IDE MCP discovery traps (/.claude/.credentials.json, /.mcp.json, /api/v1/topology/graph)
+	// serve SlotHoneyGraph + ratcheted X-Cursor-Lease, and cross-IP replay updates bandit outcome + hard actor link.
+	hgIP1 := "198.51.100.212"
+	hgIP2 := "203.0.113.213"
+	rClaude, bClaude := doReq(http.MethodGet, "/.claude/.credentials.json", hgIP1, nil, "")
+	if rClaude.StatusCode != http.StatusOK || !json.Valid([]byte(bClaude)) {
+		t.Fatalf("/.claude/.credentials.json status=%d body=%s", rClaude.StatusCode, bClaude)
+	}
+	hits := s.tok.Scan(bClaude)
+	if len(hits) == 0 || hits[0].Slot != token.SlotHoneyGraph {
+		t.Fatalf("expected SlotHoneyGraph token in /.claude/.credentials.json, got %+v", hits)
+	}
+	lease := rClaude.Header.Get(decoy.CursorLeaseHeader)
+	if !strings.HasPrefix(lease, "cl1.") {
+		t.Fatalf("expected cl1. X-Cursor-Lease on /.claude/.credentials.json, got %q", lease)
+	}
+
+	_, _ = doReq(http.MethodGet, "/products", hgIP2, map[string]string{
+		"Authorization":         "Bearer " + hits[0].Token,
+		decoy.CursorLeaseHeader: lease,
+	}, "")
+	vHG2 := s.store.View(s.store.Get(hgIP2, chromeUA))
+	if vHG2.Level != "deceive" || vHG2.Signals["honeytoken_used"] == 0 || vHG2.Signals["cursor_lease_pivot"] == 0 {
+		t.Fatalf("cross-IP SlotHoneyGraph + lease replay failed: level=%s sigs=%+v", vHG2.Level, vHG2.Signals)
+	}
+}

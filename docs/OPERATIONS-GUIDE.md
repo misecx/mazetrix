@@ -17,28 +17,28 @@ Install the distro-optimized package (or static binary) from [GitHub Releases](h
 
 ```bash
 # Debian / Ubuntu (.deb — amd64 or arm64; includes systemd, UFW profile, and sysctl tuning)
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.5.0/mazetrix_1.5.0_linux_amd64.deb
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.5.0/SHA256SUMS
-sha256sum -c SHA256SUMS --ignore-missing && sudo dpkg -i mazetrix_1.5.0_linux_amd64.deb
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.6.0/mazetrix_1.6.0_linux_amd64.deb
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.6.0/SHA256SUMS
+sha256sum -c SHA256SUMS --ignore-missing && sudo dpkg -i mazetrix_1.6.0_linux_amd64.deb
 
 # RHEL 9 / Rocky 9 / AlmaLinux 9 / Oracle Linux 9 / CentOS Stream 9 (.el9.rpm, x86_64 GOAMD64=v2 or aarch64)
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.5.0/mazetrix-1.5.0-1.el9.x86_64.rpm
-sudo rpm -Uvh mazetrix-1.5.0-1.el9.x86_64.rpm
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.6.0/mazetrix-1.6.0-1.el9.x86_64.rpm
+sudo rpm -Uvh mazetrix-1.6.0-1.el9.x86_64.rpm
 
 # RHEL 8 / Rocky 8 / AlmaLinux 8 / Oracle Linux 8 / CentOS 7-8 (.el8.rpm)
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.5.0/mazetrix-1.5.0-1.el8.x86_64.rpm
-sudo rpm -Uvh mazetrix-1.5.0-1.el8.x86_64.rpm
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.6.0/mazetrix-1.6.0-1.el8.x86_64.rpm
+sudo rpm -Uvh mazetrix-1.6.0-1.el8.x86_64.rpm
 
 # Alpine Linux (.apk — includes OpenRC /etc/init.d/mazetrix)
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.5.0/mazetrix_1.5.0_linux_x86_64.apk
-sudo apk add --allow-untrusted mazetrix_1.5.0_linux_x86_64.apk
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.6.0/mazetrix_1.6.0_linux_x86_64.apk
+sudo apk add --allow-untrusted mazetrix_1.6.0_linux_x86_64.apk
 
 # Standalone static binary (use mazetrix-linux-arm64 or mazetrix-darwin-arm64 on ARM/Apple Silicon)
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.5.0/mazetrix-linux-amd64
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.5.0/SHA256SUMS
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.6.0/mazetrix-linux-amd64
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.6.0/SHA256SUMS
 sha256sum -c SHA256SUMS --ignore-missing
 sudo install -m 0755 mazetrix-linux-amd64 /usr/local/bin/mazetrix
-mazetrix selftest -tells   # verifies all 33/33 zero-tell stealth invariants
+mazetrix selftest -tells   # verifies all 36/36 zero-tell stealth invariants
 ```
 
 Or compile directly from Go 1.27+ source (`0` third-party packages):
@@ -225,7 +225,7 @@ curl -b cookies.txt -X POST http://127.0.0.1:9090/api/v1/policy/dry-run \
 
 ## 4. Safe Upgrades and Zero-Downtime Reload (`SIGHUP`)
 
-Never overwrite a running config blindly. Always verify schema compatibility and `33/33` deception stealth checks before reloading production nodes.
+Never overwrite a running config blindly. Always verify schema compatibility and `36/36` deception stealth checks before reloading production nodes.
 
 ### 4.1 Hot-Reload Policy & Config Without Dropping Connections
 
@@ -252,21 +252,21 @@ All distro package maintainer scripts preserve your existing `/etc/mazetrix/maze
 
 ```bash
 # Debian / Ubuntu (.deb — amd64 or arm64)
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.5.0/mazetrix_1.5.0_linux_amd64.deb
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.5.0/SHA256SUMS
-sha256sum -c --ignore-missing SHA256SUMS && sudo dpkg -i mazetrix_1.5.0_linux_amd64.deb
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.6.0/mazetrix_1.6.0_linux_amd64.deb
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.6.0/SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS && sudo dpkg -i mazetrix_1.6.0_linux_amd64.deb
 
 # RHEL 9 / Rocky 9 / AlmaLinux 9 / Oracle Linux 9 / CentOS Stream 9 (.el9.rpm)
-sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/download/v1.5.0/mazetrix-1.5.0-1.el9.x86_64.rpm
+sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/download/v1.6.0/mazetrix-1.6.0-1.el9.x86_64.rpm
 
 # RHEL 8 / Rocky 8 / AlmaLinux 8 / Oracle Linux 8 / CentOS 7-8 (.el8.rpm)
-sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/download/v1.5.0/mazetrix-1.5.0-1.el8.x86_64.rpm
+sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/download/v1.6.0/mazetrix-1.6.0-1.el8.x86_64.rpm
 
 # Alpine Linux (.apk — x86_64 or aarch64)
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.5.0/mazetrix_1.5.0_linux_x86_64.apk
-sudo apk add --allow-untrusted mazetrix_1.5.0_linux_x86_64.apk
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.6.0/mazetrix_1.6.0_linux_x86_64.apk
+sudo apk add --allow-untrusted mazetrix_1.6.0_linux_x86_64.apk
 
-# Verify upgraded version, 33/33 zero-tell checks, and live health
+# Verify upgraded version, 36/36 zero-tell checks, and live health
 mazetrix version
 mazetrix selftest -tells
 curl -sf http://127.0.0.1:9090/healthz/live
@@ -277,8 +277,8 @@ curl -sf http://127.0.0.1:9090/healthz/live
 Download the new static binary (or build from source via `git pull --ff-only && make build`), validate it before swapping, and replace atomically:
 
 ```bash
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.5.0/mazetrix-linux-amd64
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.5.0/SHA256SUMS
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.6.0/mazetrix-linux-amd64
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.6.0/SHA256SUMS
 sha256sum -c --ignore-missing SHA256SUMS
 chmod +x ./mazetrix-linux-amd64
 ./mazetrix-linux-amd64 version

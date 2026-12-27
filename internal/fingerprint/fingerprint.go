@@ -587,6 +587,14 @@ func ImpersonatorIssues(r *http.Request, h Hello, isHTTPS bool, ignore []string)
 			}
 		}
 	}
+	// 2.5. Decepticon curl_cffi & ARTEX go-mitmproxy impersonation mismatches over HTTPS.
+	if bad, reason := isDecepticonCurlCFFIMismatch(r, ua, ExtractChromeMajor(ua)); bad {
+		out = append(out, reason)
+	}
+	if len(h.JA4) == 36 && h.JA4[23] == '_' && asciiEqualFoldStr(h.JA4[24:36], "ab7e3b40a677") && Claimed(ua) != "" {
+		out = append(out, "ARTEX go-mitmproxy collapsed JA4_c ab7e3b40a677 with browser User-Agent")
+	}
+
 	return out
 }
 
@@ -924,7 +932,7 @@ func ClassifyJA4(ja4 string) string {
 	}
 
 	// 1. Exact known fingerprint tables take precedence.
-	if knownAutomationJA4[s] {
+	if knownAutomationJA4[s] || chash == "ab7e3b40a677" {
 		return FamAutomation
 	}
 	if knownLibraryJA4[s] {

@@ -24,6 +24,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/misecx/mazetrix/internal/aidirector"
 	"github.com/misecx/mazetrix/internal/config"
 )
 
@@ -178,6 +179,24 @@ type Session struct {
 	firstHopSig       uint8
 	firstHopPathLen   uint8
 	firstHopPath      [maxFirstHopPathBytes]byte
+
+	// Zero-pointer v1.6.0 causal mirage, micro-epoch ratchet, and contextual bandit fields.
+	ratchetSalt16     uint16
+	mirageActive      bool
+	banditSelected    bool
+	lastProbeCls      uint8
+	banditCtx         uint8
+	banditArm         uint8
+	awareMaskInline   uint8
+	frameworkHint     uint8
+	firstChromeMajor  uint8
+	hasBaselineInt    bool
+	lastBaselineInt   int64
+	lastProbeSec      int64
+	firstProbeSec     int64
+	firstProbeObs     probeObsSlot
+	lastCalibPathHash uint32
+	lastCalibReqMs    int64
 }
 
 type ipAgg struct {
@@ -315,6 +334,7 @@ type Store struct {
 	InspectLatency *LatencyHistogram
 	SidecarLatency *LatencyHistogram
 	series         *TrafficSeries
+	director       *aidirector.Director
 
 	epochMu            sync.RWMutex
 	epochStatusFn      func() (uint32, uint32, int64)
@@ -394,6 +414,7 @@ func NewStore(cfg *config.Config) (*Store, error) {
 		InspectLatency: NewLatencyHistogram(),
 		SidecarLatency: NewLatencyHistogram(),
 		series:         NewTrafficSeries(),
+		director:       aidirector.NewDirector(),
 		now:            time.Now,
 	}
 	for i := range s.shards {
@@ -737,7 +758,8 @@ func IsHardSignal(name string) bool {
 	case "honeytoken_used", "bait_opened", "fake_login", "canary_header", "protocol_canary",
 		"decoy_path", "trap_link", "sensitive_path_family", "honey_vuln_probe",
 		"dns_canary", "admin_deceive", "decoy_account", "actor_linked_hard",
-		"oast_ssrf_probe", "jwt_tamper", "sanctioned_token_untrusted_ip",
+		"oast_ssrf_probe", "differential_probe_triplet", "kali_mcp_chain_cadence",
+		"jwt_tamper", "sanctioned_token_untrusted_ip",
 		"cursor_lease_pivot", "jwks_kid_pivot", "ai_canary":
 		return true
 	}
@@ -1444,7 +1466,7 @@ func (s *Store) signalLockedForensic(sess *Session, name string, points int, pat
 	sess.SignalPoints[name] += points
 	s.bumpSignalLocked(name)
 	s.syncSignalAIConfidenceLocked(sess, name)
-	if IsHardSignal(name) {
+	if IsHardSignal(name) || (name == "oob_callback_probe" && points >= 60) {
 		sess.HasHardSignal = true
 	}
 	ttlMin := 60
@@ -1755,7 +1777,8 @@ func (s *Store) CollectBatch(sess *Session, p CollectBatchParams) CollectBatchRe
 	if !p.SkipDetect {
 		for i := 0; i < p.SignalCount; i++ {
 			sig := p.Signals[i]
-			if sig.MonitorOnly && !IsHardSignal(sig.Name) {
+			sigHard := IsHardSignal(sig.Name) || (sig.Name == "oob_callback_probe" && sig.Points >= 60)
+			if sig.MonitorOnly && !sigHard {
 				if !sig.Once || sess.Signals[sig.Name] == 0 {
 					sess.Signals[sig.Name]++
 					s.bumpSignalLocked(sig.Name)
@@ -1769,10 +1792,10 @@ func (s *Store) CollectBatch(sess *Session, p CollectBatchParams) CollectBatchRe
 				}
 				continue
 			}
-			if sig.MonitorOnly && IsHardSignal(sig.Name) {
+			if sig.MonitorOnly && sigHard {
 				// Hard exploit payloads (e.g. SQLi/RCE/OAST/JWT tamper not in SkipPayloadClasses) record in Signals
-				// with 0 score bleed onto CMS editor sessions unless oast_ssrf_probe.
-				if sig.Name != "oast_ssrf_probe" {
+				// with 0 score bleed onto CMS editor sessions unless oast_ssrf_probe or hard 75-pt oob_callback_probe.
+				if sig.Name != "oast_ssrf_probe" && !(sig.Name == "oob_callback_probe" && sig.Points >= 60) {
 					if !sig.Once || sess.Signals[sig.Name] == 0 {
 						sess.Signals[sig.Name]++
 						s.bumpSignalLocked(sig.Name)
@@ -2615,44 +2638,50 @@ func (s *Store) write(ev Event) {
 
 // SessionView is the full forensic view of a session exposed to the Command Console.
 type SessionView struct {
-	ID            string         `json:"id"`
-	IP            string         `json:"ip"`
-	UA            string         `json:"ua"`
-	FirstSeen     time.Time      `json:"first_seen"`
-	LastSeen      time.Time      `json:"last_seen"`
-	Score         int            `json:"score"`
-	Level         string         `json:"level"`
-	Tags          []string       `json:"tags"`
-	Signals       map[string]int `json:"signals"`
-	SignalPoints  map[string]int `json:"signal_points,omitempty"`
-	Requests      int64          `json:"requests"`
-	DecoyRequests int64          `json:"decoy_requests"`
-	DecoyBytes    int64          `json:"decoy_bytes"`
-	HeldSec       float64        `json:"held_sec"`
-	EstTokens     int64          `json:"est_tokens"`
-	EstTokenUSD   float64        `json:"est_token_usd"`
-	EstTimeUSD    float64        `json:"est_time_usd"`
-	LoginTries    int            `json:"login_tries"`
-	LoggedIn      bool           `json:"fake_admin"`
-	Escaped       bool           `json:"escaped"`
-	Site          string         `json:"site,omitempty"`
-	FP            string         `json:"fp,omitempty"`
-	FPFamily      string         `json:"fp_family,omitempty"`
-	Pages         int            `json:"pages"`
-	Assets        int            `json:"assets"`
-	BotStatus     string         `json:"bot_status,omitempty"`
-	Agent         string         `json:"signed_agent,omitempty"`
-	ActorID       string         `json:"actor_id,omitempty"`
-	AIConfidence  int            `json:"ai_confidence"`
-	ThinkPauses   int            `json:"think_pauses,omitempty"`
-	TrapSeedEpoch uint32         `json:"trap_seed_epoch,omitempty"`
-	TacticalMode  string         `json:"tactical_mode,omitempty"`
-	PoWSolved     int            `json:"pow_solved,omitempty"`
-	ChallengeSeen int            `json:"challenge_seen,omitempty"`
-	HasHardSignal bool           `json:"has_hard_signal,omitempty"`
-	FromHubRing23 bool           `json:"from_hub_ring23,omitempty"`
-	JourneyHops   int            `json:"journey_hops,omitempty"`
-	StageMask     uint8          `json:"stage_mask,omitempty"`
+	ID              string         `json:"id"`
+	IP              string         `json:"ip"`
+	UA              string         `json:"ua"`
+	FirstSeen       time.Time      `json:"first_seen"`
+	LastSeen        time.Time      `json:"last_seen"`
+	Score           int            `json:"score"`
+	Level           string         `json:"level"`
+	Tags            []string       `json:"tags"`
+	Signals         map[string]int `json:"signals"`
+	SignalPoints    map[string]int `json:"signal_points,omitempty"`
+	Requests        int64          `json:"requests"`
+	DecoyRequests   int64          `json:"decoy_requests"`
+	DecoyBytes      int64          `json:"decoy_bytes"`
+	HeldSec         float64        `json:"held_sec"`
+	EstTokens       int64          `json:"est_tokens"`
+	EstTokenUSD     float64        `json:"est_token_usd"`
+	EstTimeUSD      float64        `json:"est_time_usd"`
+	LoginTries      int            `json:"login_tries"`
+	LoggedIn        bool           `json:"fake_admin"`
+	Escaped         bool           `json:"escaped"`
+	Site            string         `json:"site,omitempty"`
+	FP              string         `json:"fp,omitempty"`
+	FPFamily        string         `json:"fp_family,omitempty"`
+	Pages           int            `json:"pages"`
+	Assets          int            `json:"assets"`
+	BotStatus       string         `json:"bot_status,omitempty"`
+	Agent           string         `json:"signed_agent,omitempty"`
+	ActorID         string         `json:"actor_id,omitempty"`
+	AIConfidence    int            `json:"ai_confidence"`
+	ThinkPauses     int            `json:"think_pauses,omitempty"`
+	TrapSeedEpoch   uint32         `json:"trap_seed_epoch,omitempty"`
+	TacticalMode    string         `json:"tactical_mode,omitempty"`
+	PoWSolved       int            `json:"pow_solved,omitempty"`
+	ChallengeSeen   int            `json:"challenge_seen,omitempty"`
+	HasHardSignal   bool           `json:"has_hard_signal,omitempty"`
+	FromHubRing23   bool           `json:"from_hub_ring23,omitempty"`
+	JourneyHops     int            `json:"journey_hops,omitempty"`
+	StageMask       uint8          `json:"stage_mask,omitempty"`
+	FrameworkFamily string         `json:"framework_family,omitempty"`
+	BanditArm       string         `json:"bandit_arm,omitempty"`
+	BanditContextID uint8          `json:"bandit_context_id,omitempty"`
+	RatchetSalt16   uint16         `json:"ratchet_salt16,omitempty"`
+	MirageActive    bool           `json:"mirage_active,omitempty"`
+	AwareMask       uint8          `json:"aware_mask,omitempty"`
 }
 
 func (s *Store) viewLocked(sess *Session, cfg *config.Config) SessionView {
@@ -2677,6 +2706,16 @@ func (s *Store) viewLocked(sess *Session, cfg *config.Config) SessionView {
 		PoWSolved: sess.PoWSolved, ChallengeSeen: sess.ChallengeSeen,
 		HasHardSignal: sess.HasHardSignal, FromHubRing23: sess.FromHubRing23,
 		JourneyHops: sess.journeyHopsInline, StageMask: sess.stageMaskInline,
+		FrameworkFamily: inferFrameworkFamilyLocked(sess),
+		BanditContextID: sess.banditCtx,
+		RatchetSalt16:   sess.ratchetSalt16,
+		MirageActive:    sess.mirageActive,
+		AwareMask:       sess.awareMaskInline,
+	}
+	if sess.banditSelected {
+		v.BanditArm = aidirector.ArmName(aidirector.ArmID(sess.banditArm))
+	} else if sess.mirageActive {
+		v.BanditArm = aidirector.ArmName(aidirector.ArmCausalMirage)
 	}
 	for k, n := range sess.Signals {
 		v.Signals[k] = n
@@ -2782,30 +2821,32 @@ func (s *Store) Events(limit int) []Event {
 // Summary is the top-level overview exposed to the console and Prometheus exporter.
 type Summary struct {
 	Totals
-	UptimeSec       float64         `json:"uptime_sec"`
-	Levels          map[string]int  `json:"levels"`
-	EstTokens       int64           `json:"est_tokens"`
-	EstTokenUSD     float64         `json:"est_token_usd"`
-	EstTimeUSD      float64         `json:"est_time_usd"`
-	DefenderCPUSec  float64         `json:"defender_cpu_sec"`
-	DecoyGenCPUSec  float64         `json:"decoy_gen_cpu_sec"`
-	ProcessCPUSec   float64         `json:"process_cpu_sec"`
-	Goroutines      int             `json:"goroutines"`
-	HeapAllocBytes  uint64          `json:"heap_alloc_bytes"`
-	InspectLatency  LatencyStats    `json:"inspect_latency"`
-	SidecarLatency  LatencyStats    `json:"sidecar_latency"`
-	TimeSeries      []TrafficBucket `json:"time_series"`
-	DefenderUSD     float64         `json:"defender_usd"`
-	TimeAsymmetry   float64         `json:"time_asymmetry"`
-	HeldSec         float64         `json:"held_sec"`
-	TCPHeldSec      float64         `json:"tcp_held_sec"`
-	ActiveSessions  int             `json:"active_sessions"`
-	DroppedEvents   int64           `json:"dropped_events"`
-	Site            string          `json:"site,omitempty"`
-	Profile         string          `json:"profile,omitempty"`
-	Mode            string          `json:"mode,omitempty"`
-	Enforce         string          `json:"enforce,omitempty"`
-	AssumptionsNote string          `json:"assumptions"`
+	UptimeSec       float64                    `json:"uptime_sec"`
+	Levels          map[string]int             `json:"levels"`
+	EstTokens       int64                      `json:"est_tokens"`
+	EstTokenUSD     float64                    `json:"est_token_usd"`
+	EstTimeUSD      float64                    `json:"est_time_usd"`
+	DefenderCPUSec  float64                    `json:"defender_cpu_sec"`
+	DecoyGenCPUSec  float64                    `json:"decoy_gen_cpu_sec"`
+	ProcessCPUSec   float64                    `json:"process_cpu_sec"`
+	Goroutines      int                        `json:"goroutines"`
+	HeapAllocBytes  uint64                     `json:"heap_alloc_bytes"`
+	InspectLatency  LatencyStats               `json:"inspect_latency"`
+	SidecarLatency  LatencyStats               `json:"sidecar_latency"`
+	TimeSeries      []TrafficBucket            `json:"time_series"`
+	DefenderUSD     float64                    `json:"defender_usd"`
+	TimeAsymmetry   float64                    `json:"time_asymmetry"`
+	HeldSec         float64                    `json:"held_sec"`
+	TCPHeldSec      float64                    `json:"tcp_held_sec"`
+	ActiveSessions  int                        `json:"active_sessions"`
+	DroppedEvents   int64                      `json:"dropped_events"`
+	Site            string                     `json:"site,omitempty"`
+	Profile         string                     `json:"profile,omitempty"`
+	Mode            string                     `json:"mode,omitempty"`
+	Enforce         string                     `json:"enforce,omitempty"`
+	BanditPosture   aidirector.PostureSnapshot `json:"bandit_posture"`
+	FrameworkCounts map[string]int             `json:"framework_counts,omitempty"`
+	AssumptionsNote string                     `json:"assumptions"`
 }
 
 // Summary computes the console headline metrics using lock-free atomic counters + per-shard scans.
@@ -2846,7 +2887,11 @@ func (s *Store) Summary() Summary {
 	proxiedSum = s.atomicProxied.Load()
 	challengedSum = s.atomicChallenged.Load()
 	decoySum = s.atomicDecoyRequests.Load()
-	sum := Summary{Levels: map[string]int{"observe": 0, "challenge": 0, "deceive": 0}}
+	sum := Summary{
+		Levels:          map[string]int{"observe": 0, "challenge": 0, "deceive": 0},
+		BanditPosture:   s.BanditPosture(),
+		FrameworkCounts: map[string]int{},
+	}
 	sum.UptimeSec = now.Sub(started).Seconds()
 	for i := 0; i < storeShardCount; i++ {
 		sh := &s.shards[i]
@@ -2859,6 +2904,9 @@ func (s *Store) Summary() Summary {
 			sum.Levels[s.levelLockedAt(sess, now).String()]++
 			if now.Sub(sess.LastSeen) < 5*time.Minute {
 				sum.ActiveSessions++
+			}
+			if fam := inferFrameworkFamilyLocked(sess); fam != "" {
+				sum.FrameworkCounts[fam]++
 			}
 		}
 		sh.mu.Unlock()

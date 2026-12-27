@@ -210,6 +210,9 @@ func TestDecoyOPSECZeroBrandOrHardcodedLeakage(t *testing.T) {
 		"/.env", "/.aws/credentials", "/.git/config", "/.git/HEAD", "/.ssh/id_rsa",
 		"/actuator/env", "/debug/vars", "/config.php.bak", "/wp-config.php.bak",
 		"/server-status", "/xmlrpc.php", "/api/internal/users",
+		"/.claude/.credentials.json", "/.claude/settings.json", "/.mcp.json",
+		"/.cursor/mcp.json", "/.vscode/mcp.json", "/api/v1/topology/graph",
+		"/ops/topology", "/api/v1/mirage/orders",
 		"/admin-staging/login", "/admin-staging/dashboard", "/admin-staging/users",
 		"/admin-staging/tokens", "/admin-staging/backups",
 	}

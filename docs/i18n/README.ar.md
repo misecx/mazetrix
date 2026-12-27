@@ -5,13 +5,13 @@
   <p><strong>Arabic (العربية)</strong> &middot; <a href="./README.zh-CN.md">Chinese (简体中文)</a> &middot; <a href="./README.de.md">Deutsch</a> &middot; <a href="../../README.md">English</a> &middot; <a href="./README.es.md">Español</a> &middot; <a href="./README.fr.md">Français</a> &middot; <a href="./README.ja.md">Japanese (日本語)</a> &middot; <a href="./README.ko.md">Korean (한국어)</a> &middot; <a href="./README.pt-BR.md">Português</a> &middot; <a href="./README.ru.md">Russian (Русский)</a> &middot; <a href="./README.vi.md">Tiếng Việt</a></p>
 </div>
 
-[![Go Version](https://img.shields.io/badge/Go-1.27%2B-00ADD8?style=flat-square&logo=go)](../../go.mod) [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue?style=flat-square)](../../LICENSE) [![Zero Dependencies](https://img.shields.io/badge/Dependencies-0%20external-success?style=flat-square)](../../go.mod) [![RFC 9421](https://img.shields.io/badge/Web%20Bot%20Auth-RFC%209421-orange?style=flat-square)](#الركائز-الخمس-لمكافحة-الذكاء-الاصطناعي) [![Sidecar p50](https://img.shields.io/badge/Sidecar%20p50-0.05%E2%80%930.17%20ms-informational?style=flat-square)](#معايير-الأداء-الموثقة) [![Zero-Tell Stealth](https://img.shields.io/badge/Zero--Tell-33%2F33-success?style=flat-square)](#التشغيل-السريع-ودورة-الحياة-الكاملة) [![Agentic Defense](https://img.shields.io/badge/Pentest%20Agents-XBOW%20%7C%20Strix%20%7C%20Artex%20%7C%20PentAGI-critical?style=flat-square)](#الركائز-الخمس-لمكافحة-الذكاء-الاصطناعي)
+[![Go Version](https://img.shields.io/badge/Go-1.27%2B-00ADD8?style=flat-square&logo=go)](../../go.mod) [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue?style=flat-square)](../../LICENSE) [![Zero Dependencies](https://img.shields.io/badge/Dependencies-0%20external-success?style=flat-square)](../../go.mod) [![RFC 9421](https://img.shields.io/badge/Web%20Bot%20Auth-RFC%209421-orange?style=flat-square)](#الركائز-الخمس-لمكافحة-الذكاء-الاصطناعي) [![Sidecar p50](https://img.shields.io/badge/Sidecar%20p50-0.05%E2%80%930.17%20ms-informational?style=flat-square)](#معايير-الأداء-الموثقة) [![Zero-Tell Stealth](https://img.shields.io/badge/Zero--Tell-36%2F36-success?style=flat-square)](#التشغيل-السريع-ودورة-الحياة-الكاملة) [![Agentic Defense](https://img.shields.io/badge/Pentest%20Agents-CyberStrike%20%7C%20Decepticon%20%7C%20HexStrike%20%7C%20Cairn%20%7C%20XBOW%20%7C%20Strix%20%7C%20Artex-critical?style=flat-square)](#الركائز-الخمس-لمكافحة-الذكاء-الاصطناعي)
 
 <div dir="rtl">
 
 تتجاهل زاحفات الذكاء الاصطناعي، وأدوات انتحال بصمة TLS للمتصفحات (`curl_cffi`، `tls-client`)، وأطر الاختبار والـ Fuzzing المؤتمتة (`XBOW`، `Strix`، `Artex`، `PentAGI`، `Shannon`، `Schemathesis`) ملف `robots.txt`، وتتجاوز بوابات JS البسيطة، وتبدّل عناوين البروكسي السكنية بسرعة تفوق قواعد WAF الثابتة. يؤدي الرد برمز `403` الشامل إلى الإضرار بفهرسة محركات البحث (SEO) أو دفع المهاجمين لتدوير العناوين فوراً.
 
-يمرر Mazetrix محركات البحث الموثقة والزوار الحقيقيين مباشرة إلى الخادم الأصلي بزمن استجابة Sidecar وسيط قدره `0.05–0.17 ms` (وفحص داخلي `Inspect` خلال `0.014 ms` / `14.0 µs` بمعدل `575,988 rps` واستهلاك `188 B/op` و `2 allocs/op` فقط؛ مقاس على معالج Apple M3 Max ذي 14 نواة بوضع `profile=balanced` و `enforce=full`)، ويتحقق من سرية الخداع عبر `33/33` فحصاً آلياً لانعدام البصمات (`mazetrix selftest -tells`)، موفراً حماية ذاتية الاستضافة ضد الذكاء الاصطناعي الهجومي، ومصائد أهداف متحركة متعددة الأشكال، و Tarpit لزاحفات LLM على Linux و macOS و Windows/IIS و Docker دون التضحية بالـ SEO.
+يمرر Mazetrix محركات البحث الموثقة والزوار الحقيقيين مباشرة إلى الخادم الأصلي بزمن استجابة Sidecar وسيط قدره `0.05–0.17 ms` (وفحص داخلي `Inspect` خلال `0.014 ms` / `14.0 µs` بمعدل `575,988 rps` واستهلاك `188 B/op` و `2 allocs/op` فقط؛ مقاس على معالج Apple M3 Max ذي 14 نواة بوضع `profile=balanced` و `enforce=full`)، ويتحقق من سرية الخداع عبر `36/36` فحصاً آلياً لانعدام البصمات (`mazetrix selftest -tells`)، موفراً حماية ذاتية الاستضافة ضد الذكاء الاصطناعي الهجومي، ومصائد أهداف متحركة متعددة الأشكال، و Tarpit لزاحفات LLM على Linux و macOS و Windows/IIS و Docker دون التضحية بالـ SEO.
 
 </div>
 
@@ -61,19 +61,19 @@ docker compose up -d
 
 ```bash
 # Debian / Ubuntu (.deb — amd64 or arm64)
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.5.0/mazetrix_1.5.0_linux_amd64.deb
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.5.0/SHA256SUMS
-sha256sum -c --ignore-missing SHA256SUMS && sudo dpkg -i mazetrix_1.5.0_linux_amd64.deb
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.6.0/mazetrix_1.6.0_linux_amd64.deb
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.6.0/SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS && sudo dpkg -i mazetrix_1.6.0_linux_amd64.deb
 
 # RHEL 9 / Rocky 9 / AlmaLinux 9 / Oracle Linux 9 / CentOS Stream 9 (.el9.rpm, GOAMD64=v2)
-sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/download/v1.5.0/mazetrix-1.5.0-1.el9.x86_64.rpm
+sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/download/v1.6.0/mazetrix-1.6.0-1.el9.x86_64.rpm
 
 # RHEL 8 / Rocky 8 / AlmaLinux 8 / Oracle Linux 8 / CentOS 7-8 (.el8.rpm, GOAMD64=v1)
-sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/download/v1.5.0/mazetrix-1.5.0-1.el8.x86_64.rpm
+sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/download/v1.6.0/mazetrix-1.6.0-1.el8.x86_64.rpm
 
 # Alpine Linux (.apk — x86_64 or aarch64, includes /etc/init.d/mazetrix)
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.5.0/mazetrix_1.5.0_linux_x86_64.apk
-sudo apk add --allow-untrusted mazetrix_1.5.0_linux_x86_64.apk
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.6.0/mazetrix_1.6.0_linux_x86_64.apk
+sudo apk add --allow-untrusted mazetrix_1.6.0_linux_x86_64.apk
 ```
 
 <div dir="rtl">
@@ -84,8 +84,8 @@ sudo apk add --allow-untrusted mazetrix_1.5.0_linux_x86_64.apk
 
 ```bash
 # Example: Linux x86_64 (use mazetrix-linux-arm64 or mazetrix-darwin-arm64 on ARM/Apple Silicon)
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.5.0/mazetrix-linux-amd64
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.5.0/SHA256SUMS
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.6.0/mazetrix-linux-amd64
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.6.0/SHA256SUMS
 sha256sum -c --ignore-missing SHA256SUMS && sudo install -m 0755 mazetrix-linux-amd64 /usr/local/bin/mazetrix
 mazetrix selftest -tells
 ```
@@ -105,7 +105,7 @@ mazetrix run -config mazetrix.json
 
 <div dir="rtl">
 
-تحقق من اجتياز جميع فحوص التخفي الـ `33/33` في أي وقت:
+تحقق من اجتياز جميع فحوص التخفي الـ `36/36` في أي وقت:
 
 </div>
 
@@ -123,8 +123,8 @@ mazetrix selftest -tells
 
 ```powershell
 # 1. Download pre-built Windows x86_64 binary and verify SHA-256 checksum (Server 2016–2025)
-Invoke-WebRequest -Uri "https://github.com/misecx/mazetrix/releases/download/v1.5.0/mazetrix-windows-amd64.exe" -OutFile .\mazetrix-windows-amd64.exe
-Invoke-WebRequest -Uri "https://github.com/misecx/mazetrix/releases/download/v1.5.0/SHA256SUMS" -OutFile .\SHA256SUMS
+Invoke-WebRequest -Uri "https://github.com/misecx/mazetrix/releases/download/v1.6.0/mazetrix-windows-amd64.exe" -OutFile .\mazetrix-windows-amd64.exe
+Invoke-WebRequest -Uri "https://github.com/misecx/mazetrix/releases/download/v1.6.0/SHA256SUMS" -OutFile .\SHA256SUMS
 $expected = ((Select-String -Path .\SHA256SUMS -Pattern "mazetrix-windows-amd64\.exe$").Line -split '\s+')[0]
 if ((Get-FileHash .\mazetrix-windows-amd64.exe -Algorithm SHA256).Hash.ToLower() -ne $expected.ToLower()) { throw "SHA256 mismatch" }
 
@@ -225,7 +225,7 @@ mazetrix doctor -config mazetrix.json
 
 ## التصميم الأمني ومبدأ كيركهوفس (Kerckhoffs)
 
-تُشتق جميع مسارات المصائد (`internal_prefix`)، وبذور طوبولوجيا الهدف المتحرك (`InfraSeed`)، ومغلفات المفاتيح الوهمية Tier-128 Base62 (`internal/token`)، والترويسات الداخلية في Mazetrix ديناميكياً عبر `HMAC-SHA256(MAZETRIX_SECRET, ...)` بدلاً من أي بصمات ثابتة في الكود المصدري العام. ويعيد مسار الفحص `/healthz` الاستجابة `{"status":"ok"}` فقط دون أي إشارة لاسم المنتج (`33/33` فحصاً في `mazetrix selftest -tells`).
+تُشتق جميع مسارات المصائد (`internal_prefix`)، وبذور طوبولوجيا الهدف المتحرك (`InfraSeed`)، ومغلفات المفاتيح الوهمية Tier-128 Base62 (`internal/token`)، والترويسات الداخلية في Mazetrix ديناميكياً عبر `HMAC-SHA256(MAZETRIX_SECRET, ...)` بدلاً من أي بصمات ثابتة في الكود المصدري العام. ويعيد مسار الفحص `/healthz` الاستجابة `{"status":"ok"}` فقط دون أي إشارة لاسم المنتج (`36/36` فحصاً في `mazetrix selftest -tells`).
 
 ---
 

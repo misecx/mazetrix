@@ -44,13 +44,53 @@ const (
 	dummyPasswordHash = "pbkdf2-sha512$210000$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 )
 
-// Principal represents an authenticated console operator.
+// Principal represents an authenticated console operator or scoped programmatic API key.
 type Principal struct {
 	Username  string    `json:"username"`
 	Role      string    `json:"role"`
 	TenantID  string    `json:"tenant_id,omitempty"`
+	APIKeyID  string    `json:"api_key_id,omitempty"`
+	Scopes    []string  `json:"scopes,omitempty"`
 	CSRFToken string    `json:"csrf_token,omitempty"`
 	ExpiresAt time.Time `json:"expires_at"`
+}
+
+// HasSOCScope checks whether p holds the requested Governed SOC MCP scope
+// (mzk_soc_respond => mzk_soc_triage => mzk_soc_read).
+func (p Principal) HasSOCScope(want string) bool {
+	if len(p.Scopes) > 0 {
+		hasRead, hasTriage, hasRespond := false, false, false
+		for _, s := range p.Scopes {
+			switch s {
+			case config.SOCScopeRespond:
+				hasRespond, hasTriage, hasRead = true, true, true
+			case config.SOCScopeTriage:
+				hasTriage, hasRead = true, true
+			case config.SOCScopeRead:
+				hasRead = true
+			}
+		}
+		switch want {
+		case config.SOCScopeRead:
+			return hasRead
+		case config.SOCScopeTriage:
+			return hasTriage
+		case config.SOCScopeRespond:
+			return hasRespond
+		default:
+			return false
+		}
+	}
+	switch want {
+	case config.SOCScopeRead:
+		return p.Role == RoleAuditor || p.CanWrite()
+	case config.SOCScopeTriage:
+		return p.CanWrite()
+	case config.SOCScopeRespond:
+		return p.CanAdmin()
+	default:
+		return false
+	}
 }
 
 // CanWrite returns true for roles allowed to perform active response actions (Release, Allowlist, Deceive, Triage).

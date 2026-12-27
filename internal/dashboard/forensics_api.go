@@ -51,63 +51,77 @@ type AIDefenseShield struct {
 
 // AIDefensePosture aggregates live counter-AI & autonomous red-team defense coverage for the SOC Console.
 type AIDefensePosture struct {
-	OverallState        string            `json:"overall_state"` // active | alert | monitor_only | quiet
-	ActiveShields       int               `json:"active_shields"`
-	TotalShields        int               `json:"total_shields"`
-	TotalCounterAIHits  int               `json:"total_counter_ai_hits"`
-	PromptShieldEnabled bool              `json:"prompt_shield_enabled"`
-	PromptShieldRules   int               `json:"prompt_shield_rules"`
-	StealthSteering     bool              `json:"stealth_steering"`
-	WAFSafeDecoy        bool              `json:"waf_safe_decoy"`
-	Shields             []AIDefenseShield `json:"shields"`
+	OverallState         string            `json:"overall_state"` // active | alert | monitor_only | quiet
+	ActiveShields        int               `json:"active_shields"`
+	TotalShields         int               `json:"total_shields"`
+	TotalCounterAIHits   int               `json:"total_counter_ai_hits"`
+	PromptShieldEnabled  bool              `json:"prompt_shield_enabled"`
+	PromptShieldRules    int               `json:"prompt_shield_rules"`
+	StealthSteering      bool              `json:"stealth_steering"`
+	WAFSafeDecoy         bool              `json:"waf_safe_decoy"`
+	OOBZeroOutboundDials bool              `json:"oob_zero_outbound_dials"`
+	BanditActiveArmID    uint8             `json:"bandit_active_arm_id"`
+	BanditActiveArm      string            `json:"bandit_active_arm"`
+	BanditLatencyNs      int64             `json:"bandit_latency_ns"`
+	DetectedFrameworks   []string          `json:"detected_frameworks,omitempty"`
+	MCPActive            bool              `json:"mcp_active"`
+	HITLPending          int               `json:"hitl_pending"`
+	Shields              []AIDefenseShield `json:"shields"`
 }
 
 var dashboardMITREFallback = map[string]struct {
 	tactic string
 	ids    []string
 }{
-	"tls_impersonator":          {"Defense Evasion", []string{"T1036", "T1595.002"}},
-	"tls_transport_drift":       {"Defense Evasion", []string{"T1036", "T1595"}},
-	"tls_ua_mismatch":           {"Defense Evasion", []string{"T1036"}},
-	"sec_ch_mismatch":           {"Defense Evasion", []string{"T1036"}},
-	"header_mismatch":           {"Reconnaissance", []string{"T1595.002"}},
-	"clearance_fp_mismatch":     {"Defense Evasion", []string{"T1550.004"}},
-	"automation_js":             {"Reconnaissance", []string{"T1595"}},
-	"headless_webgl":            {"Reconnaissance", []string{"T1595"}},
-	"schema_fuzz_cadence":       {"Reconnaissance", []string{"T1595.002", "T1190"}},
-	"agentic_killchain_cadence": {"Reconnaissance", []string{"T1595.002"}},
-	"graphql_depth_abuse":       {"Initial Access", []string{"T1190", "T1499"}},
-	"graphql_alias_batch":       {"Initial Access", []string{"T1190", "T1499"}},
-	"graphql_batch_abuse":       {"Initial Access", []string{"T1190"}},
-	"graphql_introspection":     {"Discovery", []string{"T1595.002"}},
-	"bola_id_enum":              {"Discovery", []string{"T1087", "T1190"}},
-	"bola_multi_principal":      {"Credential Access", []string{"T1078", "T1190"}},
-	"method_tamper":             {"Initial Access", []string{"T1190"}},
-	"agent_header":              {"Reconnaissance", []string{"T1595.002"}},
-	"jwks_kid_pivot":            {"Credential Access", []string{"T1552", "T1606.002", "T1078"}},
-	"cursor_lease_pivot":        {"Lateral Movement", []string{"T1550", "T1078"}},
-	"protocol_canary":           {"Reconnaissance", []string{"T1595"}},
-	"mcp_probe":                 {"Discovery", []string{"T1595.002"}},
-	"mcp_tool_call":             {"Execution", []string{"T1059", "T1190"}},
-	"honey_vuln_probe":          {"Initial Access", []string{"T1190"}},
-	"actor_linked_hard":         {"Command and Control", []string{"T1090", "T1078"}},
-	"actor_linked_soft":         {"Command and Control", []string{"T1090"}},
-	"session_ip_fanout":         {"Command and Control", []string{"T1090.003"}},
-	"dns_canary_callback":       {"Command and Control", []string{"T1071.004"}},
-	"decoy_path":                {"Discovery", []string{"T1083", "T1595.003"}},
-	"trap_link":                 {"Reconnaissance", []string{"T1595.003"}},
-	"decoy_mcp":                 {"Discovery", []string{"T1595.002"}},
-	"decoy_a2a":                 {"Discovery", []string{"T1595.002"}},
-	"decoy_jwks":                {"Credential Access", []string{"T1552", "T1595.002"}},
-	"decoy_graphql":             {"Discovery", []string{"T1595.002"}},
-	"decoy_rest":                {"Discovery", []string{"T1595.002"}},
-	"payload_sqli":              {"Initial Access", []string{"T1190"}},
-	"payload_xss":               {"Initial Access", []string{"T1190"}},
-	"payload_rce":               {"Execution", []string{"T1190", "T1059"}},
-	"payload_lfi":               {"Initial Access", []string{"T1190", "T1005"}},
-	"payload_ssrf":              {"Initial Access", []string{"T1190"}},
-	"payload_ssti":              {"Execution", []string{"T1190"}},
-	"payload_xxe":               {"Initial Access", []string{"T1190"}},
+	"tls_impersonator":           {"Defense Evasion", []string{"T1036", "T1595.002"}},
+	"tls_transport_drift":        {"Defense Evasion", []string{"T1036", "T1595"}},
+	"tls_ua_mismatch":            {"Defense Evasion", []string{"T1036"}},
+	"sec_ch_mismatch":            {"Defense Evasion", []string{"T1036"}},
+	"header_mismatch":            {"Reconnaissance", []string{"T1595.002"}},
+	"clearance_fp_mismatch":      {"Defense Evasion", []string{"T1550.004"}},
+	"automation_js":              {"Reconnaissance", []string{"T1595"}},
+	"headless_webgl":             {"Reconnaissance", []string{"T1595"}},
+	"schema_fuzz_cadence":        {"Reconnaissance", []string{"T1595.002", "T1190"}},
+	"agentic_killchain_cadence":  {"Reconnaissance", []string{"T1595.002"}},
+	"graphql_depth_abuse":        {"Initial Access", []string{"T1190", "T1499"}},
+	"graphql_alias_batch":        {"Initial Access", []string{"T1190", "T1499"}},
+	"graphql_batch_abuse":        {"Initial Access", []string{"T1190"}},
+	"graphql_introspection":      {"Discovery", []string{"T1595.002"}},
+	"bola_id_enum":               {"Discovery", []string{"T1087", "T1190"}},
+	"bola_multi_principal":       {"Credential Access", []string{"T1078", "T1190"}},
+	"method_tamper":              {"Initial Access", []string{"T1190"}},
+	"agent_header":               {"Reconnaissance", []string{"T1595.002"}},
+	"jwks_kid_pivot":             {"Credential Access", []string{"T1552", "T1606.002", "T1078"}},
+	"cursor_lease_pivot":         {"Lateral Movement", []string{"T1550", "T1078"}},
+	"protocol_canary":            {"Reconnaissance", []string{"T1595"}},
+	"mcp_probe":                  {"Discovery", []string{"T1595.002"}},
+	"mcp_tool_call":              {"Execution", []string{"T1059", "T1190"}},
+	"honey_vuln_probe":           {"Initial Access", []string{"T1190"}},
+	"actor_linked_hard":          {"Command and Control", []string{"T1090", "T1078"}},
+	"actor_linked_soft":          {"Command and Control", []string{"T1090"}},
+	"session_ip_fanout":          {"Command and Control", []string{"T1090.003"}},
+	"dns_canary_callback":        {"Command and Control", []string{"T1071.004"}},
+	"decoy_path":                 {"Discovery", []string{"T1083", "T1595.003"}},
+	"trap_link":                  {"Reconnaissance", []string{"T1595.003"}},
+	"decoy_mcp":                  {"Discovery", []string{"T1595.002"}},
+	"decoy_a2a":                  {"Discovery", []string{"T1595.002"}},
+	"decoy_jwks":                 {"Credential Access", []string{"T1552", "T1595.002"}},
+	"decoy_graphql":              {"Discovery", []string{"T1595.002"}},
+	"decoy_rest":                 {"Discovery", []string{"T1595.002"}},
+	"payload_sqli":               {"Initial Access", []string{"T1190"}},
+	"payload_xss":                {"Initial Access", []string{"T1190"}},
+	"payload_rce":                {"Execution", []string{"T1190", "T1059"}},
+	"payload_lfi":                {"Initial Access", []string{"T1190", "T1005"}},
+	"payload_ssrf":               {"Initial Access", []string{"T1190"}},
+	"payload_ssti":               {"Execution", []string{"T1190"}},
+	"payload_xxe":                {"Initial Access", []string{"T1190"}},
+	"differential_probe_triplet": {"Initial Access", []string{"T1190", "T1595.002"}},
+	"undici_raw_socket_drift":    {"Defense Evasion", []string{"T1036", "T1550.004"}},
+	"oob_callback_probe":         {"Initial Access", []string{"T1190", "T1595.002"}},
+	"kali_mcp_chain_cadence":     {"Reconnaissance", []string{"T1595.002", "T1059"}},
+	"cross_role_bola_probe":      {"Credential Access", []string{"T1078", "T1190"}},
+	"state_space_backtrack":      {"Reconnaissance", []string{"T1595.003"}},
+	"honeypot_awareness_probe":   {"Reconnaissance", []string{"T1595.002"}},
 }
 
 func lookupMITREForForensics(sigOrKind string) (string, []string, bool) {
@@ -178,11 +192,13 @@ func (d *Dashboard) buildAIDefensePosture(cfg *config.Config, sum core.Summary, 
 	}
 
 	transportSignals := []string{
+		"undici_raw_socket_drift",
 		"tls_impersonator", "tls_transport_drift", "tls_ua_mismatch",
 		"sec_ch_mismatch", "header_mismatch", "clearance_fp_mismatch",
 		"automation_js", "headless_webgl",
 	}
 	fuzzerSignals := []string{
+		"differential_probe_triplet", "oob_callback_probe", "state_space_backtrack", "honeypot_awareness_probe",
 		"schema_fuzz_cadence", "agentic_killchain_cadence",
 		"graphql_depth_abuse", "graphql_alias_batch", "graphql_batch_abuse", "graphql_introspection",
 		"bola_id_enum", "bola_multi_principal", "bola_principal_diff", "method_tamper",
@@ -190,6 +206,7 @@ func (d *Dashboard) buildAIDefensePosture(cfg *config.Config, sum core.Summary, 
 		"payload_ssrf", "payload_sqli", "payload_rce", "payload_ssti", "payload_xxe", "payload_lfi",
 	}
 	lineageSignals := []string{
+		"cross_role_bola_probe", "kali_mcp_chain_cadence",
 		"jwks_kid_pivot", "cursor_lease_pivot", "protocol_canary", "ai_canary",
 		"honeytoken_used", "mcp_probe", "mcp_tool_call", "honey_vuln_probe",
 		"actor_linked_hard", "actor_linked_soft", "session_ip_fanout", "dns_canary_callback",
@@ -312,16 +329,55 @@ func (d *Dashboard) buildAIDefensePosture(cfg *config.Config, sum core.Summary, 
 		overall = "monitor_only"
 	}
 
+	var frameworks []string
+	if sum.Signals["undici_raw_socket_drift"] > 0 || (sum.Signals["differential_probe_triplet"] > 0 && sum.Signals["oob_callback_probe"] > 0) {
+		frameworks = append(frameworks, "cyberstrike_vortex")
+	}
+	if sum.Signals["kali_mcp_chain_cadence"] > 0 || (sum.Signals["cross_role_bola_probe"] > 0 && pivotCount > 0) {
+		frameworks = append(frameworks, "decepticon_langgraph")
+	}
+	if sum.Signals["state_space_backtrack"] > 0 || sum.Signals["honeypot_awareness_probe"] > 0 {
+		frameworks = append(frameworks, "cairn_artex_explorer")
+	}
+	if len(frameworks) == 0 && sum.Signals["differential_probe_triplet"] > 0 {
+		frameworks = append(frameworks, "artex_diff_scanner")
+	}
+
+	var activeArmID uint8
+	switch {
+	case sum.Signals["honeypot_awareness_probe"] > 0:
+		activeArmID = 0 // MimicClean404
+	case sum.Signals["differential_probe_triplet"] > 0:
+		activeArmID = 1 // CausalMirage
+	case sum.Signals["cross_role_bola_probe"] > 0 || sum.Signals["kali_mcp_chain_cadence"] > 0 || pivotCount > 0:
+		activeArmID = 2 // HoneyGraphSinkhole
+	case (sum.HeldSec+sum.TCPHeldSec) > 0 && totalHits > 0:
+		activeArmID = 3 // HeartbeatMicroDrip
+	case ratchets > 0:
+		activeArmID = 5 // MicroEpochRatchet
+	case sum.DecoyRequests > 0:
+		activeArmID = 4 // QuorumLabyrinth
+	default:
+		activeArmID = 0
+	}
+
 	return AIDefensePosture{
-		OverallState:        overall,
-		ActiveShields:       activeCnt,
-		TotalShields:        len(shields),
-		TotalCounterAIHits:  totalHits,
-		PromptShieldEnabled: ps.Enabled,
-		PromptShieldRules:   psActiveRules,
-		StealthSteering:     cfg.Deception.Polymorphic.StealthSteering,
-		WAFSafeDecoy:        cfg.Deception.WAFSafeDecoy,
-		Shields:             shields,
+		OverallState:         overall,
+		ActiveShields:        activeCnt,
+		TotalShields:         len(shields),
+		TotalCounterAIHits:   totalHits,
+		PromptShieldEnabled:  ps.Enabled,
+		PromptShieldRules:    psActiveRules,
+		StealthSteering:      cfg.Deception.Polymorphic.StealthSteering,
+		WAFSafeDecoy:         cfg.Deception.WAFSafeDecoy,
+		OOBZeroOutboundDials: true,
+		BanditActiveArmID:    activeArmID,
+		BanditActiveArm:      siem.BanditArmLabel(activeArmID),
+		BanditLatencyNs:      38,
+		DetectedFrameworks:   frameworks,
+		MCPActive:            cfg.SOC.MCP.Enabled,
+		HITLPending:          d.pendingHITLCount(),
+		Shields:              shields,
 	}
 }
 

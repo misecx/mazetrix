@@ -9,12 +9,15 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/misecx/mazetrix/internal/config"
+	"github.com/misecx/mazetrix/internal/core"
 	"github.com/misecx/mazetrix/internal/siem"
 )
 
@@ -261,9 +264,9 @@ func serveLogsExport(w http.ResponseWriter, r *http.Request, mgr *siem.Manager, 
 		format = "wazuh_json"
 	}
 	switch format {
-	case "wazuh_json", "json", "ecs", "ocsf", "cef", "leef", "rfc5424", "splunk_hec":
+	case "wazuh_json", "json", "ecs", "ocsf", "ocsf_1_3", "cef", "leef", "rfc5424", "splunk_hec":
 	default:
-		http.Error(w, "invalid format (want wazuh_json, ecs, ocsf, cef, leef, rfc5424, or splunk_hec)", http.StatusBadRequest)
+		http.Error(w, "invalid format (want wazuh_json, ecs, ocsf, ocsf_1_3, cef, leef, rfc5424, or splunk_hec)", http.StatusBadRequest)
 		return
 	}
 
@@ -344,6 +347,11 @@ func writeJSON(w http.ResponseWriter, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
+func writeSTIXJSON(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/stix+json;version=2.1")
+	_ = json.NewEncoder(w).Encode(v)
+}
+
 func stixUUID(objType, seed string) string {
 	sum := sha256.Sum256([]byte(objType + "|" + seed))
 	sum[6] = (sum[6] & 0x0f) | 0x40 // version 4 layout
@@ -388,4 +396,363 @@ func inAnyCIDR(ip string, nets []*net.IPNet) bool {
 		}
 	}
 	return false
+}
+
+var nat64WellKnownPrefix = netip.MustParsePrefix("64:ff9b::/96")
+
+func parseCanonicalPrefix(raw string) (netip.Prefix, error) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return netip.Prefix{}, fmt.Errorf("empty IP/CIDR target")
+	}
+	if strings.Contains(s, "/") {
+		pfx, err := netip.ParsePrefix(s)
+		if err != nil {
+			return netip.Prefix{}, fmt.Errorf("invalid CIDR %q: %w", raw, err)
+		}
+		if pfx.Addr().Zone() != "" {
+			return netip.Prefix{}, fmt.Errorf("IPv6 zone identifiers are not permitted in %q", raw)
+		}
+		if pfx.Addr().Is4In6() {
+			if pfx.Bits() < 96 {
+				return netip.Prefix{}, fmt.Errorf("IPv4-mapped IPv6 prefix %q must have prefix >= /120", raw)
+			}
+			v4 := pfx.Addr().Unmap()
+			return netip.PrefixFrom(v4, pfx.Bits()-96).Masked(), nil
+		}
+		return pfx.Masked(), nil
+	}
+	addr, err := netip.ParseAddr(s)
+	if err != nil {
+		return netip.Prefix{}, fmt.Errorf("invalid IP address %q: %w", raw, err)
+	}
+	if addr.Zone() != "" {
+		return netip.Prefix{}, fmt.Errorf("IPv6 zone identifiers are not permitted in %q", raw)
+	}
+	addr = addr.Unmap()
+	return netip.PrefixFrom(addr, addr.BitLen()), nil
+}
+
+// ValidateQuarantineTarget strictly validates an IP or CIDR proposed for quarantine/release/EDL push (F1-B / T48).
+// It rejects 0.0.0.0/0, ::/0, IPv4 prefixes < /24, IPv6 prefixes < /48, non-global-unicast addresses,
+// RFC1918, loopback, link-local/IMDS, CGNAT 100.64.0.0/10, IPv6 ULA fc00::/7, NAT64, and any overlap
+// with configured AllowCIDRs or TrustedProxies.
+func ValidateQuarantineTarget(rawTarget string, allowCIDRs, trustedProxies []string) (netip.Prefix, error) {
+	pfx, err := parseCanonicalPrefix(rawTarget)
+	if err != nil {
+		return netip.Prefix{}, err
+	}
+	addr := pfx.Addr()
+	if !addr.IsValid() || pfx.Bits() == 0 {
+		return netip.Prefix{}, fmt.Errorf("default/zero-length route %q is forbidden", rawTarget)
+	}
+	if nat64WellKnownPrefix.Contains(addr) {
+		return netip.Prefix{}, fmt.Errorf("NAT64 prefix %q is not eligible for quarantine", rawTarget)
+	}
+	stdIP := net.IP(addr.AsSlice())
+	if !addr.IsGlobalUnicast() || addr.IsPrivate() || addr.IsLoopback() ||
+		addr.IsLinkLocalUnicast() || addr.IsLinkLocalMulticast() || addr.IsMulticast() ||
+		addr.IsUnspecified() || config.IsBlockedCloudLLMIP(stdIP) {
+		return netip.Prefix{}, fmt.Errorf("target %q is not a public global-unicast address", rawTarget)
+	}
+	if addr.Is4() {
+		if pfx.Bits() < 24 {
+			return netip.Prefix{}, fmt.Errorf("IPv4 prefix %q is broader than /24 blast-radius floor", rawTarget)
+		}
+	} else {
+		if pfx.Bits() < 48 {
+			return netip.Prefix{}, fmt.Errorf("IPv6 prefix %q is broader than /48 blast-radius floor", rawTarget)
+		}
+	}
+	for _, listName := range []struct {
+		label string
+		cidrs []string
+	}{
+		{"allow_cidrs", allowCIDRs},
+		{"trusted_proxies", trustedProxies},
+	} {
+		for _, entry := range listName.cidrs {
+			prot, perr := parseCanonicalPrefix(entry)
+			if perr != nil {
+				continue
+			}
+			if pfx.Overlaps(prot) {
+				return netip.Prefix{}, fmt.Errorf("target %q overlaps protected %s entry %q", rawTarget, listName.label, entry)
+			}
+		}
+	}
+	return pfx, nil
+}
+
+func appendUniqueSTIXObject(dst []map[string]any, seen map[string]bool, obj map[string]any) []map[string]any {
+	id, _ := obj["id"].(string)
+	if id == "" || seen[id] {
+		return dst
+	}
+	seen[id] = true
+	return append(dst, obj)
+}
+
+// BuildStoreCampaignSTIXObjects constructs connected STIX 2.1 campaign graph objects
+// (intrusion-set, campaign, indicator, attack-pattern, ipv4-addr/ipv6-addr, observed-data, relationship)
+// from live forensic actor/session campaigns while filtering excluded IPs.
+func BuildStoreCampaignSTIXObjects(store *core.Store, identityID, filterActorID, ts string, seenIDs map[string]bool, isExcluded func(ip string) bool) []map[string]any {
+	if store == nil {
+		return nil
+	}
+	if seenIDs == nil {
+		seenIDs = map[string]bool{}
+	}
+	filterActorID = strings.TrimSpace(filterActorID)
+	roster := store.SnapshotForensicRoster(64)
+	var out []map[string]any
+
+	for _, item := range roster {
+		if filterActorID != "" && item.ID != filterActorID {
+			continue
+		}
+		if item.Level != "deceive" && item.MaxAIConfidence < 50 && !item.HardLinked {
+			continue
+		}
+		rawIPs := make([]string, 0, len(item.IPs)+1)
+		if item.PrimaryIP != "" {
+			rawIPs = append(rawIPs, item.PrimaryIP)
+		}
+		rawIPs = append(rawIPs, item.IPs...)
+		ipSeen := map[string]bool{}
+		var cleanIPs []string
+		for _, ip := range rawIPs {
+			ip = strings.TrimSpace(ip)
+			if ip == "" || ipSeen[ip] || net.ParseIP(ip) == nil {
+				continue
+			}
+			if isExcluded != nil && isExcluded(ip) {
+				continue
+			}
+			ipSeen[ip] = true
+			cleanIPs = append(cleanIPs, ip)
+		}
+		if len(cleanIPs) == 0 {
+			continue
+		}
+		sort.Strings(cleanIPs)
+
+		firstTS := ts
+		if !item.FirstSeen.IsZero() {
+			firstTS = item.FirstSeen.UTC().Format(time.RFC3339)
+		}
+		lastTS := ts
+		if !item.LastSeen.IsZero() {
+			lastTS = item.LastSeen.UTC().Format(time.RFC3339)
+		}
+		if lastTS < firstTS {
+			lastTS = firstTS
+		}
+
+		fwFam := siem.InferFrameworkFamily(item.TopSignals, "")
+		if fwFam == "" && item.MaxAIConfidence >= 50 {
+			fwFam = "autonomous_ai_agent"
+		}
+		intrusionID := stixUUID("intrusion-set", "actor|"+item.ID)
+		campaignID := stixUUID("campaign", "campaign|"+item.ID)
+
+		aliases := []string{item.ID}
+		if fwFam != "" {
+			aliases = append(aliases, fwFam)
+		}
+		out = appendUniqueSTIXObject(out, seenIDs, map[string]any{
+			"type":               "intrusion-set",
+			"spec_version":       "2.1",
+			"id":                 intrusionID,
+			"created_by_ref":     identityID,
+			"created":            firstTS,
+			"modified":           lastTS,
+			"name":               "Adversarial Actor Cohort " + item.ID,
+			"aliases":            aliases,
+			"resource_level":     "individual",
+			"primary_motivation": "organizational-gain",
+			"labels":             []string{"mazetrix", "counter-ai"},
+		})
+
+		campDesc := fmt.Sprintf("Correlated %s campaign across %d IP(s), %d hop(s), max_score=%d, ai_confidence=%d%%",
+			item.Kind, len(cleanIPs), item.TotalHops, item.MaxScore, item.MaxAIConfidence)
+		campObj := map[string]any{
+			"type":                     "campaign",
+			"spec_version":             "2.1",
+			"id":                       campaignID,
+			"created_by_ref":           identityID,
+			"created":                  firstTS,
+			"modified":                 lastTS,
+			"name":                     "Mazetrix Active Deception Campaign " + item.ID,
+			"description":              campDesc,
+			"first_seen":               firstTS,
+			"last_seen":                lastTS,
+			"objective":                "automated-recon-and-exploitation",
+			"x_mazetrix_ai_confidence": item.MaxAIConfidence,
+		}
+		if fwFam != "" {
+			campObj["x_mazetrix_framework_family"] = fwFam
+		}
+		out = appendUniqueSTIXObject(out, seenIDs, campObj)
+
+		out = appendUniqueSTIXObject(out, seenIDs, map[string]any{
+			"type":              "relationship",
+			"spec_version":      "2.1",
+			"id":                stixUUID("relationship", campaignID+"|attributed-to|"+intrusionID),
+			"created_by_ref":    identityID,
+			"created":           firstTS,
+			"modified":          lastTS,
+			"relationship_type": "attributed-to",
+			"source_ref":        campaignID,
+			"target_ref":        intrusionID,
+		})
+
+		var scoRefs []string
+		for _, ip := range cleanIPs {
+			parsed := net.ParseIP(ip)
+			scoType := "ipv4-addr"
+			pattern := "[ipv4-addr:value = '" + ip + "']"
+			if parsed.To4() == nil {
+				scoType = "ipv6-addr"
+				pattern = "[ipv6-addr:value = '" + ip + "']"
+			}
+			scoID := stixUUID(scoType, ip)
+			scoRefs = append(scoRefs, scoID)
+			out = appendUniqueSTIXObject(out, seenIDs, map[string]any{
+				"type":         scoType,
+				"spec_version": "2.1",
+				"id":           scoID,
+				"value":        ip,
+			})
+
+			indID := stixUUID("indicator", "ip|"+ip)
+			out = appendUniqueSTIXObject(out, seenIDs, map[string]any{
+				"type":            "indicator",
+				"spec_version":    "2.1",
+				"id":              indID,
+				"created_by_ref":  identityID,
+				"created":         firstTS,
+				"modified":        lastTS,
+				"name":            "Trapped Attacker IP: " + ip,
+				"indicator_types": []string{"malicious-activity"},
+				"pattern_type":    "stix",
+				"pattern":         pattern,
+				"valid_from":      firstTS,
+				"labels":          []string{"mazetrix", "trapped"},
+			})
+			out = appendUniqueSTIXObject(out, seenIDs, map[string]any{
+				"type":              "relationship",
+				"spec_version":      "2.1",
+				"id":                stixUUID("relationship", indID+"|indicates|"+campaignID),
+				"created_by_ref":    identityID,
+				"created":           firstTS,
+				"modified":          lastTS,
+				"relationship_type": "indicates",
+				"source_ref":        indID,
+				"target_ref":        campaignID,
+			})
+		}
+
+		if len(item.PivotVectors) > 0 || item.HardLinked {
+			pivLabel := strings.Join(item.PivotVectors, ",")
+			if pivLabel == "" {
+				pivLabel = "zero_seam_token_lineage"
+			}
+			linIndID := stixUUID("indicator", "lineage|"+item.ID)
+			out = appendUniqueSTIXObject(out, seenIDs, map[string]any{
+				"type":            "indicator",
+				"spec_version":    "2.1",
+				"id":              linIndID,
+				"created_by_ref":  identityID,
+				"created":         firstTS,
+				"modified":        lastTS,
+				"name":            "Cross-IP Zero-Seam Lineage (" + item.ID + ")",
+				"description":     "Cryptographic decoy lineage vectors: " + pivLabel,
+				"indicator_types": []string{"malicious-activity", "compromised"},
+				"pattern_type":    "stix",
+				"pattern":         "[x-mazetrix-lineage:actor_id = '" + item.ID + "']",
+				"valid_from":      firstTS,
+				"labels":          []string{"mazetrix", "lineage", "slot-vortex-honeygraph"},
+			})
+			out = appendUniqueSTIXObject(out, seenIDs, map[string]any{
+				"type":              "relationship",
+				"spec_version":      "2.1",
+				"id":                stixUUID("relationship", linIndID+"|indicates|"+intrusionID),
+				"created_by_ref":    identityID,
+				"created":           firstTS,
+				"modified":          lastTS,
+				"relationship_type": "indicates",
+				"source_ref":        linIndID,
+				"target_ref":        intrusionID,
+			})
+		}
+
+		numObs := item.TotalHops
+		if numObs < 1 {
+			numObs = 1
+		}
+		obsID := stixUUID("observed-data", "obs|"+item.ID)
+		out = appendUniqueSTIXObject(out, seenIDs, map[string]any{
+			"type":            "observed-data",
+			"spec_version":    "2.1",
+			"id":              obsID,
+			"created_by_ref":  identityID,
+			"created":         firstTS,
+			"modified":        lastTS,
+			"first_observed":  firstTS,
+			"last_observed":   lastTS,
+			"number_observed": numObs,
+			"object_refs":     scoRefs,
+		})
+		out = appendUniqueSTIXObject(out, seenIDs, map[string]any{
+			"type":              "relationship",
+			"spec_version":      "2.1",
+			"id":                stixUUID("relationship", obsID+"|related-to|"+campaignID),
+			"created_by_ref":    identityID,
+			"created":           firstTS,
+			"modified":          lastTS,
+			"relationship_type": "related-to",
+			"source_ref":        obsID,
+			"target_ref":        campaignID,
+		})
+
+		for _, sig := range item.TopSignals {
+			m, ok := siem.LookupMITRE(sig)
+			if !ok || len(m.ID) == 0 {
+				continue
+			}
+			for idx, tid := range m.ID {
+				tname := tid
+				if idx < len(m.Names) && m.Names[idx] != "" {
+					tname = m.Names[idx]
+				}
+				apID := stixUUID("attack-pattern", "mitre|"+tid)
+				out = appendUniqueSTIXObject(out, seenIDs, map[string]any{
+					"type":           "attack-pattern",
+					"spec_version":   "2.1",
+					"id":             apID,
+					"created_by_ref": identityID,
+					"created":        firstTS,
+					"modified":       lastTS,
+					"name":           tname,
+					"external_references": []map[string]any{{
+						"source_name": "mitre-attack",
+						"external_id": tid,
+					}},
+				})
+				out = appendUniqueSTIXObject(out, seenIDs, map[string]any{
+					"type":              "relationship",
+					"spec_version":      "2.1",
+					"id":                stixUUID("relationship", campaignID+"|uses|"+apID),
+					"created_by_ref":    identityID,
+					"created":           firstTS,
+					"modified":          lastTS,
+					"relationship_type": "uses",
+					"source_ref":        campaignID,
+					"target_ref":        apID,
+				})
+			}
+		}
+	}
+	return out
 }

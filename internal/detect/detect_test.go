@@ -392,3 +392,22 @@ func BenchmarkInspectCleanBrowser(b *testing.B) {
 		_ = Inspect(r, "", good)
 	}
 }
+
+func TestV160OffensiveFrameworkScannerUAs(t *testing.T) {
+	resetClassCache()
+	for _, ua := range []string{
+		"CyberStrikeAI/2.1 (+https://cyberstrike.io)",
+		"Decepticon-Agent/1.0",
+		"Cairn/0.9.2",
+		"Fuzz Faster U Fool v2.1.0-dev",
+		"HexStrike-MCP/1.3",
+	} {
+		if got := Classify(ua, nil); got != "scanner" {
+			t.Fatalf("Classify(%q) = %q, want scanner", ua, got)
+		}
+	}
+	// Ensure bounded scanner matching avoids substring collisions on ordinary words.
+	if got := Classify("Mozilla/5.0 (compatible; CairnsTourismApp/1.0)", nil); got == "scanner" {
+		t.Fatalf("false positive on CairnsTourismApp/1.0: got %q", got)
+	}
+}

@@ -38,7 +38,7 @@ var scanners = []string{
 	"sqlmap", "nikto", "nuclei", "nmap", "masscan", "zgrab", "gobuster", "dirbuster", "dirb",
 	"ffuf", "feroxbuster", "wpscan", "acunetix", "nessus", "openvas", "burpsuite", "burp", "zaproxy", "owasp zap",
 	"whatweb", "wfuzz", "hydra", "metasploit", "httpx", "katana", "jaeles", "arachni", "w3af",
-	"commix", "xsstrike", "dalfox", "hexstrike", "pentestgpt", "pentagi",
+	"commix", "xsstrike", "dalfox", "hexstrike", "cyberstrikeai", "cyberstrike", "decepticon", "cairn", "fuzz faster u fool", "pentestgpt", "pentagi",
 	"usestrix", "strix", "shannon", "artex", "scopeweaver", "xbow", "vulnhuntr", "caido", "interactsh", "patchright",
 	"schemathesis", "restler", "garak", "pyrit", "autoattacker", "cai-agent", "mcp-scan", "browser-use", "nodriver", "camoufox",
 }
@@ -250,6 +250,7 @@ func isScannerTokenBoundary(c byte) bool {
 func requiresBoundedScannerMatch(s string) bool {
 	switch s {
 	case "artex", "shannon", "strix", "xbow", "caido", "dirb", "burp", "nmap",
+		"cyberstrike", "decepticon", "cairn",
 		"schemathesis", "restler", "garak", "pyrit", "autoattacker", "cai-agent",
 		"mcp-scan", "browser-use", "nodriver", "camoufox":
 		return true

@@ -52,7 +52,7 @@ jobs:
         run: |
           go vet ./...
           go test ./...
-      - name: Build Windows binary, inspect PE header & verify 33-point selftest
+      - name: Build Windows binary, inspect PE header & verify 36-point selftest
         shell: pwsh
         run: |
           $env:CGO_ENABLED = "0"

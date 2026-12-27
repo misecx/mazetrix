@@ -133,3 +133,38 @@ func TestDashboardCESyncForceDeceiveReleaseAndAuditHook(t *testing.T) {
 		t.Fatalf("expected SetAuditHook to record release & force_deceive actions, got %v", hooked)
 	}
 }
+
+func TestDashboardCESOCMCPReadOnlyBoundary(t *testing.T) {
+	cfg := config.Default()
+	cfg.DataDir = t.TempDir()
+	cfg.Secret = "dash-ce-mcp-secret-0123456789abcdef"
+	cfg.Admin.Token = "ce-mcp-admin-token-0123456789"
+	store, err := core.NewStore(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	d := New(cfg, store, nil)
+
+	// Unauthenticated probe returns T30 generic 401 with zero product/MCP banner.
+	reqUnauth := httptest.NewRequest(http.MethodPost, "/api/v1/soc/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
+	wUnauth := httptest.NewRecorder()
+	d.ServeHTTP(wUnauth, reqUnauth)
+	if wUnauth.Code != http.StatusUnauthorized || wUnauth.Header().Get("WWW-Authenticate") != `Bearer realm="restricted"` {
+		t.Fatalf("CE unauth /api/v1/soc/mcp got %d auth=%q", wUnauth.Code, wUnauth.Header().Get("WWW-Authenticate"))
+	}
+
+	// Authenticated tools/list in CE exposes ONLY mzk_soc_read tools (zero triage/respond mutation tools).
+	reqList := httptest.NewRequest(http.MethodPost, "/api/v1/soc/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`))
+	reqList.Header.Set("Authorization", "Bearer "+cfg.Admin.Token)
+	wList := httptest.NewRecorder()
+	d.ServeHTTP(wList, reqList)
+	if wList.Code != http.StatusOK {
+		t.Fatalf("CE tools/list failed: %d %s", wList.Code, wList.Body.String())
+	}
+	body := wList.Body.String()
+	if !strings.Contains(body, "soc.get_cockpit_posture") || strings.Contains(body, "soc.propose_quarantine") || strings.Contains(body, "soc.triage_incident") {
+		t.Fatalf("CE tools/list exposed unexpected tools: %s", body)
+	}
+}

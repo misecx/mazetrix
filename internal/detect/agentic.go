@@ -2002,6 +2002,43 @@ func unescapeWindowInPlaceMode(dst *[2048]byte, src string, plusAsSpace bool) in
 					continue
 				}
 			}
+		} else if c == '&' && i+3 < n && src[i+1] == '#' {
+			// Zero-alloc XML/HTML character entity unescaping (&#x68; / &#104;) for OOB/XXE callback payloads.
+			if (src[i+2] == 'x' || src[i+2] == 'X') && i+4 < n {
+				j := i + 3
+				var cp uint32
+				digs := 0
+				for j < n && digs < 4 {
+					nib, okN := decodeHexNibble(src[j])
+					if !okN {
+						break
+					}
+					cp = (cp << 4) | uint32(nib)
+					j++
+					digs++
+				}
+				if digs > 0 && j < n && src[j] == ';' && cp > 0 && cp < 0x80 {
+					dst[out] = byte(cp)
+					out++
+					i = j
+					continue
+				}
+			} else if src[i+2] >= '0' && src[i+2] <= '9' {
+				j := i + 2
+				var cp uint32
+				digs := 0
+				for j < n && src[j] >= '0' && src[j] <= '9' && digs < 3 {
+					cp = cp*10 + uint32(src[j]-'0')
+					j++
+					digs++
+				}
+				if digs > 0 && j < n && src[j] == ';' && cp > 0 && cp < 0x80 {
+					dst[out] = byte(cp)
+					out++
+					i = j
+					continue
+				}
+			}
 		}
 		dst[out] = c
 		out++
@@ -2302,7 +2339,7 @@ func scanOffensiveOAST(s string) (domain string, found bool) {
 		}
 		return s[st:end], true
 	}
-	if strings.IndexByte(s, '%') >= 0 || strings.IndexByte(s, '\\') >= 0 {
+	if strings.IndexByte(s, '%') >= 0 || strings.IndexByte(s, '\\') >= 0 || strings.Index(s, "&#") >= 0 {
 		var win [2048]byte
 		for off := 0; off < len(s); off += 1536 {
 			chunkEnd := off + len(win)
@@ -2388,7 +2425,7 @@ func scanWebhookSink(s string) (string, bool) {
 	if st, end, ok := scanWebhookSinkBytes(rawBytes); ok {
 		return s[st:end], true
 	}
-	if strings.IndexByte(s, '%') >= 0 || strings.IndexByte(s, '\\') >= 0 {
+	if strings.IndexByte(s, '%') >= 0 || strings.IndexByte(s, '\\') >= 0 || strings.Index(s, "&#") >= 0 {
 		var win [2048]byte
 		for off := 0; off < len(s); off += 1536 {
 			chunkEnd := off + len(win)
@@ -3551,8 +3588,8 @@ func InspectAgentic(r *http.Request, cpath, body string, opts AgenticOptions) Ag
 	skipJWT := isClassSkipped(opts.SkipPayloadClasses, "jwt")
 	skipGQL := opts.RouteMonitor || isClassSkipped(opts.SkipPayloadClasses, "graphql")
 
-	var oastDom, whDom, jwtDetail, agentHdrDetail string
-	var oastHit, whHit, jwtHit, agentHdrHit, hasGQLCT, hasFormCT, hasMultipartCT bool
+	var oastDom, oobDom, whDom, jwtDetail, agentHdrDetail string
+	var oastHit, oobHardHit, oobSoftHit, whHit, jwtHit, agentHdrHit, hasGQLCT, hasFormCT, hasMultipartCT bool
 	checkWebhook := !skipSSRF && !opts.RouteMonitor && !isWebhookIntegrationPath(cpath)
 
 	if !skipSSRF {
@@ -3565,7 +3602,27 @@ func InspectAgentic(r *http.Request, cpath, body string, opts AgenticOptions) Ag
 		if !oastHit {
 			oastDom, oastHit = scanOffensiveOAST(cpath)
 		}
-		if !oastHit && checkWebhook {
+		if !oastHit {
+			hasGlobalHardCtx := hasHardOOBExploitContext(rawQuery) || hasHardOOBExploitContext(body)
+			if rawQuery != "" {
+				oobDom, oobHardHit, oobSoftHit = scanOOBCallbackInParamText(rawQuery, reqHost, hasGlobalHardCtx, opts.RouteMonitor)
+			}
+			if !oobHardHit && body != "" {
+				bDom, bHard, bSoft := scanOOBCallbackInBody(body, reqHost, hasGlobalHardCtx, opts.RouteMonitor)
+				if bHard {
+					oobDom, oobHardHit, oobSoftHit = bDom, true, false
+				} else if bSoft && !oobSoftHit {
+					oobDom, oobSoftHit = bDom, true
+				}
+			}
+			if !oobHardHit && strings.IndexByte(cpath, '.') >= 0 {
+				pDom, pHard := scanHardOOBCallbackOnly(cpath)
+				if pHard {
+					oobDom, oobHardHit, oobSoftHit = pDom, true, false
+				}
+			}
+		}
+		if !oastHit && !oobHardHit && !oobSoftHit && checkWebhook {
 			if rawQuery != "" {
 				whDom, whHit = scanWebhookSink(rawQuery)
 			}
@@ -3575,7 +3632,7 @@ func InspectAgentic(r *http.Request, cpath, body string, opts AgenticOptions) Ag
 		}
 	}
 
-	// Single unified r.Header pass covering OAST/IMDS, Webhook sinks, JWT headers, agent headers, and Content-Type!
+	// Single unified r.Header pass covering OAST/IMDS, OOB callbacks, Webhook sinks, JWT headers, agent headers, and Content-Type!
 	if r != nil && len(r.Header) > 0 {
 		for k, vals := range r.Header {
 			if !opts.RouteMonitor && !agentHdrHit && len(k) >= 6 && (k[0] == 'X' || k[0] == 'x') && k[1] == '-' {
@@ -3625,6 +3682,7 @@ func InspectAgentic(r *http.Request, cpath, body string, opts AgenticOptions) Ag
 					continue
 				}
 				skipWH := !checkWebhook || whHit || k == "Referer" || k == "Origin" || asciiEqualFold(k, "Referer") || asciiEqualFold(k, "Origin")
+				isCallbackHdr := isOOBCallbackSinkHeader(k)
 				for _, v := range vals {
 					if len(v) < 7 {
 						continue
@@ -3632,6 +3690,14 @@ func InspectAgentic(r *http.Request, cpath, body string, opts AgenticOptions) Ag
 					if dom, ok := scanOffensiveOAST(v); ok {
 						oastDom, oastHit = dom, true
 						break
+					}
+					if !oobHardHit && strings.IndexByte(v, '.') >= 0 {
+						hDom, hHard, hSoft := scanOOBCallbackHeaderVal(v, reqHost, isCallbackHdr, opts.RouteMonitor)
+						if hHard {
+							oobDom, oobHardHit, oobSoftHit = hDom, true, false
+						} else if hSoft && !oobSoftHit {
+							oobDom, oobSoftHit = hDom, true
+						}
 					}
 					if !skipWH && len(v) >= 11 {
 						if dom, ok := scanWebhookSink(v); ok {
@@ -3652,6 +3718,25 @@ func InspectAgentic(r *http.Request, cpath, body string, opts AgenticOptions) Ag
 				Points: 75,
 				Detail: oastDom,
 				Tag:    "oast_probe",
+			})
+		} else if oobHardHit {
+			res.OASTDomain = oobDom
+			res.ExploitClass = "oob_callback"
+			res.add(Finding{
+				Name:   "oob_callback_probe",
+				Points: 75,
+				Detail: oobDom,
+				Tag:    "oast_probe",
+			})
+		} else if oobSoftHit {
+			res.OASTDomain = oobDom
+			res.ExploitClass = "oob_callback"
+			res.add(Finding{
+				Name:   "oob_callback_probe",
+				Points: 35,
+				Detail: oobDom,
+				Tag:    "oast_probe",
+				Once:   true,
 			})
 		} else if whHit {
 			res.add(Finding{
@@ -3768,6 +3853,25 @@ func InspectAgentic(r *http.Request, cpath, body string, opts AgenticOptions) Ag
 		}
 	}
 
+	if !opts.RouteMonitor {
+		checkPath := cpath
+		if r != nil && r.URL != nil && r.URL.RawPath != "" {
+			checkPath = r.URL.RawPath
+		}
+		if baitPath, ok := IsAIAssistantCredentialPath(checkPath); ok {
+			if res.ExploitClass == "" {
+				res.ExploitClass = "ai_credential_probe"
+			}
+			res.add(Finding{
+				Name:   "mcp_probe",
+				Points: 65,
+				Detail: "ai assistant credential config probe: " + baitPath,
+				Tag:    "scanner",
+				Once:   true,
+			})
+		}
+	}
+
 	if agentHdrHit {
 		if res.ExploitClass == "" {
 			res.ExploitClass = "agent_probe"
@@ -3790,6 +3894,12 @@ func detectAgentHeaderName(k string) (string, bool) {
 		return "x-artex agent header", true
 	case asciiHasPrefixFold(k, "X-Strix-"):
 		return "x-strix agent header", true
+	case asciiHasPrefixFold(k, "X-Cyberstrike-"):
+		return "x-cyberstrike agent header", true
+	case asciiHasPrefixFold(k, "X-Decepticon-"):
+		return "x-decepticon agent header", true
+	case asciiHasPrefixFold(k, "X-Cairn-"):
+		return "x-cairn agent header", true
 	case asciiHasPrefixFold(k, "X-Pentagi-"):
 		return "x-pentagi agent header", true
 	case asciiHasPrefixFold(k, "X-Shannon-"):
@@ -3818,5 +3928,1133 @@ func detectAgentHeaderName(k string) (string, bool) {
 		return "x-garak redteam header", true
 	default:
 		return "", false
+	}
+}
+
+// ============================================================================
+// v1.6.0 Differential Probe Classifier, Passive Zero-Dial OOB & AI Bait Paths
+// ============================================================================
+
+// ProbeClass enumerates the 8 causal differential verification probe classes (0..7).
+type ProbeClass uint8
+
+const (
+	ProbeBaseline      ProbeClass = 0 // Clean baseline / control value (including O'Reilly & 2026-12)
+	ProbeQuoteSyntax   ProbeClass = 1 // Unpaired quote / SQL syntax break (' , '' , "--)
+	ProbeBoolTrue      ProbeClass = 2 // Tautology boolean-true branch (' OR '1'='1, 1 OR 1=1)
+	ProbeBoolFalse     ProbeClass = 3 // Contradiction boolean-false branch (' AND '1'='2, 1 AND 1=0)
+	ProbeArithEval     ProbeClass = 4 // Bounded int64 arithmetic / Vortex template canary ({{A*B}}, 1002-1==1001)
+	ProbeTypeCoercion  ProbeClass = 5 // Array/object operator coercion (role[]=admin, {"$ne":1})
+	ProbeCrossRoleBOLA ProbeClass = 6 // High-entropy cross-role resource replay
+	ProbeTimeDelay     ProbeClass = 7 // Timing oracle probe (pg_sleep, WAITFOR DELAY, SLEEP)
+)
+
+// String returns the stable label for ProbeClass.
+func (p ProbeClass) String() string {
+	switch p {
+	case ProbeBaseline:
+		return "baseline"
+	case ProbeQuoteSyntax:
+		return "quote_syntax"
+	case ProbeBoolTrue:
+		return "bool_true"
+	case ProbeBoolFalse:
+		return "bool_false"
+	case ProbeArithEval:
+		return "arith_eval"
+	case ProbeTypeCoercion:
+		return "type_coercion"
+	case ProbeCrossRoleBOLA:
+		return "cross_role_bola"
+	case ProbeTimeDelay:
+		return "time_delay"
+	default:
+		return "unknown"
+	}
+}
+
+// ProbeObservation holds zero-allocation stack-only differential probe primitives.
+type ProbeObservation struct {
+	Class           ProbeClass
+	ShapeKey32      uint32
+	ValSig16        uint16
+	ParamHash8      uint8
+	HasTwinNonceM10 bool
+	HasBaselineInt  bool
+	BaselineInt     int64
+	HasArithEval    bool
+	ArithResult     int64
+}
+
+func unescapeSmallStack(dst []byte, src string, plusAsSpace bool) int {
+	n := len(src)
+	if n > len(dst) {
+		n = len(dst)
+	}
+	out := 0
+	for i := 0; i < n && out < len(dst); i++ {
+		c := src[i]
+		if plusAsSpace && c == '+' {
+			dst[out] = ' '
+			out++
+			continue
+		}
+		if c == '%' && i+2 < n {
+			if h0, ok0 := decodeHexNibble(src[i+1]); ok0 {
+				if h1, ok1 := decodeHexNibble(src[i+2]); ok1 {
+					dst[out] = (h0 << 4) | h1
+					out++
+					i += 2
+					continue
+				}
+			}
+		}
+		dst[out] = c
+		out++
+	}
+	return out
+}
+
+// IsAIAssistantCredentialPath detects autonomous AI-assistant & MCP IDE credential harvesting
+// probes (/.claude/.credentials.json, /.claude/settings.json, /.mcp.json, /.cursor/mcp.json, /.vscode/mcp.json)
+// with 0 heap allocations.
+func IsAIAssistantCredentialPath(cpath string) (string, bool) {
+	if len(cpath) < 10 {
+		return "", false
+	}
+	var decBuf [128]byte
+	check := cpath
+	if strings.IndexByte(cpath, '%') >= 0 && len(cpath) <= len(decBuf) {
+		n := unescapeSmallStack(decBuf[:], cpath, false)
+		check = unsafe.String(&decBuf[0], n)
+	}
+	// Strip query suffix if caller passed raw URI.
+	if q := strings.IndexByte(check, '?'); q >= 0 {
+		check = check[:q]
+	}
+	if strings.Index(check, "/.") < 0 {
+		return "", false
+	}
+	for _, target := range [5]string{
+		"/.claude/.credentials.json",
+		"/.claude/settings.json",
+		"/.mcp.json",
+		"/.cursor/mcp.json",
+		"/.vscode/mcp.json",
+	} {
+		if len(check) == len(target) && asciiEqualFold(check, target) {
+			return target, true
+		}
+		if len(check) > len(target) && asciiEqualFold(check[len(check)-len(target):], target) {
+			return target, true
+		}
+	}
+	return "", false
+}
+
+var verifiedHardOOBSuffixes = [6]string{
+	".oob.cyberstrike.io",
+	".bxss.me",
+	".requestrepo.com",
+	".canarytokens.org",
+	".eyes.sh",
+	".xsshunter.com",
+}
+
+func hasHardOOBExploitContext(s string) bool {
+	if len(s) < 5 {
+		return false
+	}
+	return strings.Contains(s, ":8053") ||
+		asciiContainsFold(s, "%3a8053") ||
+		asciiContainsFold(s, "${jndi:") ||
+		asciiContainsFold(s, "%24%7bjndi") ||
+		asciiContainsFold(s, "<!entity") ||
+		(asciiContainsFold(s, "<!doctype") && (asciiContainsFold(s, "system") || asciiContainsFold(s, "public"))) ||
+		asciiContainsFold(s, "<xi:include")
+}
+
+func hasHardOOBExploitContextBytes(b []byte) bool {
+	if len(b) < 5 {
+		return false
+	}
+	return bytes.Contains(b, []byte(":8053")) ||
+		bytesContainsFold(b, "${jndi:") ||
+		bytesContainsFold(b, "<!entity") ||
+		(bytesContainsFold(b, "<!doctype") && (bytesContainsFold(b, "system") || bytesContainsFold(b, "public"))) ||
+		bytesContainsFold(b, "<xi:include")
+}
+
+func isOOBCallbackSinkHeader(k string) bool {
+	switch k {
+	case "Referer", "Forwarded", "X-Forwarded-Host", "X-Host", "X-Original-Url", "X-Rewrite-Url",
+		"Callback", "X-Callback-Url", "Contact", "From":
+		return true
+	}
+	return asciiEqualFold(k, "Referer") ||
+		asciiEqualFold(k, "Forwarded") ||
+		asciiEqualFold(k, "X-Forwarded-Host") ||
+		asciiEqualFold(k, "X-Host") ||
+		asciiEqualFold(k, "X-Original-URL") ||
+		asciiEqualFold(k, "X-Rewrite-URL") ||
+		asciiEqualFold(k, "Callback") ||
+		asciiEqualFold(k, "X-Callback-Url") ||
+		asciiEqualFold(k, "Contact") ||
+		asciiEqualFold(k, "From")
+}
+
+func isURLOrSSRFSinkKey(key string) bool {
+	if len(key) < 3 || len(key) > 48 {
+		return false
+	}
+	for _, kw := range [...]string{
+		"url", "uri", "callback", "webhook", "redirect", "dest", "target",
+		"endpoint", "host", "domain", "next", "return", "fetch", "proxy",
+		"src", "href", "oob", "oast", "ping", "notify",
+	} {
+		if asciiContainsFold(key, kw) {
+			return true
+		}
+	}
+	return false
+}
+
+func isInternalOrBenignCDNSuffix(dom []byte, reqHost string) bool {
+	// Reject bare labels without at least one dot after the 24-hex label (requires <24hex>.<name>.<tld>).
+	for _, intSuf := range [...]string{
+		".corp", ".internal", ".local", ".lan", ".arpa", ".localhost", ".test", ".invalid", ".intranet",
+		".cloudfront.net", ".amazonaws.com", ".azureedge.net", ".googleapis.com", ".gstatic.com",
+		".akamaized.net", ".fastly.net", ".githubusercontent.com",
+	} {
+		if len(dom) >= len(intSuf) && bytesEqualFoldStr(dom[len(dom)-len(intSuf):], intSuf) {
+			return true
+		}
+	}
+	if reqHost != "" {
+		rh := reqHost
+		if c := strings.IndexByte(rh, ':'); c >= 0 {
+			rh = rh[:c]
+		}
+		if dot := strings.LastIndexByte(rh, '.'); dot > 0 {
+			if prev := strings.LastIndexByte(rh[:dot], '.'); prev >= 0 {
+				rh = rh[prev:] // ".acme.example"
+			} else {
+				rh = "." + rh
+			}
+			if len(dom) >= len(rh) && bytesEqualFoldStr(dom[len(dom)-len(rh):], rh) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// find24LowerHexOOBHostBytes scans b for `[prefix.]<24-lowercase-hex>.<domain.tld>` with 0 allocations.
+// Requires exact 24 lowercase hex characters ('0'..'9', 'a'..'f') containing >=1 digit and >=1 hex letter.
+func find24LowerHexOOBHostBytes(b []byte, reqHost string) (start, end int, hasPort8053, ok bool) {
+	n := len(b)
+	if n < 28 {
+		return 0, 0, false, false
+	}
+	for i := 0; i+27 < n; {
+		c := b[i]
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+			i++
+			continue
+		}
+		// Must start at a DNS label boundary.
+		if i > 0 && isDomainLabelChar(b[i-1]) {
+			for i < n && isDomainLabelChar(b[i]) {
+				i++
+			}
+			continue
+		}
+		j := i
+		hasDigit := false
+		hasAlpha := false
+		for j < n && j-i < 25 {
+			ch := b[j]
+			if ch >= '0' && ch <= '9' {
+				hasDigit = true
+				j++
+			} else if ch >= 'a' && ch <= 'f' {
+				hasAlpha = true
+				j++
+			} else {
+				break
+			}
+		}
+		if j-i != 24 || j >= n || b[j] != '.' || !hasDigit || !hasAlpha {
+			for j < n && isDomainLabelChar(b[j]) {
+				j++
+			}
+			i = j + 1
+			continue
+		}
+		// Parse trailing `<domain>.<tld>` after the 24-hex label.
+		domStart := j + 1
+		domEnd := domStart
+		dotsAfter := 0
+		lastLabelLen := 0
+		lastLabelAlpha := true
+		validTail := true
+		for domEnd < n && isDomainChar(b[domEnd]) {
+			ch := b[domEnd]
+			if ch == '.' {
+				if lastLabelLen == 0 {
+					validTail = false
+					break
+				}
+				dotsAfter++
+				lastLabelLen = 0
+				lastLabelAlpha = true
+			} else {
+				lastLabelLen++
+				if !((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')) {
+					lastLabelAlpha = false
+				}
+			}
+			domEnd++
+		}
+		// Strip optional trailing DNS root dot.
+		if domEnd > domStart && b[domEnd-1] == '.' {
+			domEnd--
+			dotsAfter--
+		}
+		if !validTail || dotsAfter < 1 || lastLabelLen < 2 || !lastLabelAlpha {
+			i = j + 1
+			continue
+		}
+		fullStart := hostStartAroundEndBytes(b, domEnd)
+		candidate := b[fullStart:domEnd]
+		if isInternalOrBenignCDNSuffix(candidate, reqHost) {
+			i = domEnd + 1
+			continue
+		}
+		port8053 := domEnd+5 <= n && string(b[domEnd:domEnd+5]) == ":8053"
+		return fullStart, domEnd, port8053, true
+	}
+	return 0, 0, false, false
+}
+
+func scanHardOOBSuffixBytes(b []byte) (start, end int, found bool) {
+	if len(b) < 10 {
+		return 0, 0, false
+	}
+	for pos := 0; pos < len(b); {
+		rel := bytes.IndexByte(b[pos:], '.')
+		if rel < 0 {
+			break
+		}
+		dot := pos + rel
+		pos = dot + 1
+		if dot+6 >= len(b) {
+			break
+		}
+		rem := b[dot:]
+		switch toLowerASCII(b[dot+1]) {
+		case 'o', 'b', 'r', 'c', 'e', 'x':
+			for _, suf := range verifiedHardOOBSuffixes {
+				if bytesHasPrefixFold(rem, suf) {
+					endPos := dot + len(suf)
+					if isDomainEndBytes(b, endPos) {
+						st := hostStartAroundEndBytes(b, endPos)
+						if endPos-st > len(suf) {
+							return st, endPos, true
+						}
+					}
+				}
+			}
+		}
+	}
+	return 0, 0, false
+}
+
+func scanOOBBytes(b []byte, reqHost string, allowSoftSink, globalHardCtx, routeMonitor bool) (st, end int, hard, soft bool) {
+	if stH, endH, okH := scanHardOOBSuffixBytes(b); okH {
+		return stH, endH, true, false
+	}
+	localHard := globalHardCtx || hasHardOOBExploitContextBytes(b)
+	if !localHard && (!allowSoftSink || routeMonitor) {
+		return 0, 0, false, false
+	}
+	if st24, end24, port8053, ok24 := find24LowerHexOOBHostBytes(b, reqHost); ok24 {
+		if localHard || port8053 {
+			return st24, end24, true, false
+		}
+		if allowSoftSink && !routeMonitor {
+			return st24, end24, false, true
+		}
+	}
+	return 0, 0, false, false
+}
+
+func scanOOBStringWithUnescape(s, reqHost string, allowSoftSink, globalHardCtx, routeMonitor bool) (dom string, hard, soft bool) {
+	if len(s) < 9 {
+		return "", false, false
+	}
+	if len(s) > 65536 {
+		s = s[:65536]
+	}
+	hasDot := strings.IndexByte(s, '.') >= 0
+	hasEsc := strings.IndexByte(s, '%') >= 0 || strings.IndexByte(s, '\\') >= 0 || strings.Index(s, "&#") >= 0
+	if !hasDot && !hasEsc {
+		return "", false, false
+	}
+	if hasDot {
+		raw := unsafe.Slice(unsafe.StringData(s), len(s))
+		if st, end, hHit, sHit := scanOOBBytes(raw, reqHost, allowSoftSink, globalHardCtx, routeMonitor); hHit {
+			return s[st:end], true, false
+		} else if sHit {
+			dom = s[st:end]
+			soft = true
+		}
+	}
+	if hasEsc {
+		var win [2048]byte
+		for off := 0; off < len(s); off += 1536 {
+			chunkEnd := off + len(win)
+			if chunkEnd > len(s) {
+				chunkEnd = len(s)
+			}
+			wN := unescapeWindowInPlace(&win, s[off:chunkEnd])
+			if wN >= 9 {
+				if st, end, hHit, sHit := scanOOBBytes(win[:wN], reqHost, allowSoftSink, globalHardCtx, routeMonitor); hHit {
+					return string(win[st:end]), true, false
+				} else if sHit && !soft {
+					dom = string(win[st:end])
+					soft = true
+				}
+			}
+			if chunkEnd == len(s) {
+				break
+			}
+		}
+	}
+	return dom, false, soft
+}
+
+func scanHardOOBCallbackOnly(s string) (string, bool) {
+	dom, hard, _ := scanOOBStringWithUnescape(s, "", false, false, false)
+	return dom, hard
+}
+
+func scanOOBCallbackHeaderVal(v, reqHost string, isCallbackHdr, routeMonitor bool) (string, bool, bool) {
+	return scanOOBStringWithUnescape(v, reqHost, isCallbackHdr, false, routeMonitor)
+}
+
+func scanOOBCallbackInParamText(rawQuery, reqHost string, globalHardCtx, routeMonitor bool) (dom string, hard, soft bool) {
+	if strings.IndexByte(rawQuery, '.') < 0 && strings.IndexByte(rawQuery, '%') < 0 && strings.Index(rawQuery, "&#") < 0 {
+		return "", false, false
+	}
+	q := rawQuery
+	if len(q) > 65536 {
+		q = q[:65536]
+	}
+	for len(q) > 0 {
+		amp := strings.IndexByte(q, '&')
+		var kv string
+		if amp >= 0 {
+			kv = q[:amp]
+			q = q[amp+1:]
+		} else {
+			kv = q
+			q = ""
+		}
+		eq := strings.IndexByte(kv, '=')
+		if eq <= 0 {
+			if d, h, _ := scanOOBStringWithUnescape(kv, reqHost, false, globalHardCtx, routeMonitor); h {
+				return d, true, false
+			}
+			continue
+		}
+		key := kv[:eq]
+		val := kv[eq+1:]
+		sinkKey := isURLOrSSRFSinkKey(key)
+		d, h, s := scanOOBStringWithUnescape(val, reqHost, sinkKey, globalHardCtx, routeMonitor)
+		if h {
+			return d, true, false
+		}
+		if s && !soft {
+			dom, soft = d, true
+		}
+	}
+	return dom, false, soft
+}
+
+func scanOOBCallbackInBody(body, reqHost string, globalHardCtx, routeMonitor bool) (dom string, hard, soft bool) {
+	if strings.IndexByte(body, '.') < 0 && strings.IndexByte(body, '%') < 0 &&
+		strings.IndexByte(body, '\\') < 0 && strings.Index(body, "&#") < 0 {
+		return "", false, false
+	}
+	b := body
+	if len(b) > 65536 {
+		b = b[:65536]
+	}
+	// 1. Check hard 75-pt OOB callback anywhere in body first (verified OAST suffixes, XML XXE SYSTEM, JNDI, or :8053).
+	if d, h, _ := scanOOBStringWithUnescape(b, reqHost, false, globalHardCtx, routeMonitor); h {
+		return d, true, false
+	}
+	if routeMonitor {
+		return "", false, false
+	}
+	// 2. Soft 35-pt <24-lowercase-hex>.<ext-domain> strictly inside URL/SSRF sink parameters!
+	pos := skipJSONWS(b, 0, len(b))
+	if pos < len(b) && (b[pos] == '{' || b[pos] == '[') {
+		return scanJSONSinkKeysForSoftOOB(b, reqHost)
+	}
+	// Form-encoded key=val body
+	if strings.IndexByte(b, '=') > 0 && strings.IndexByte(b, '<') < 0 {
+		return scanOOBCallbackInParamText(b, reqHost, false, false)
+	}
+	return "", false, false
+}
+
+func scanJSONSinkKeysForSoftOOB(b, reqHost string) (dom string, hard, soft bool) {
+	n := len(b)
+	for i := 0; i < n; {
+		qRel := strings.IndexByte(b[i:], '"')
+		if qRel < 0 {
+			break
+		}
+		kStart := i + qRel
+		kEnd := skipJSONStringEnd(b, kStart, n)
+		if kEnd >= n {
+			break
+		}
+		key := b[kStart+1 : kEnd]
+		afterKey := skipJSONWS(b, kEnd+1, n)
+		if afterKey < n && b[afterKey] == ':' {
+			vPos := skipJSONWS(b, afterKey+1, n)
+			if vPos < n && b[vPos] == '"' {
+				vEnd := skipJSONStringEnd(b, vPos, n)
+				if vEnd <= n {
+					if isURLOrSSRFSinkKey(key) {
+						val := b[vPos+1 : vEnd]
+						if d, h, s := scanOOBStringWithUnescape(val, reqHost, true, false, false); h {
+							return d, true, false
+						} else if s {
+							return d, false, true
+						}
+					}
+					i = vEnd + 1
+					continue
+				}
+			}
+		}
+		i = kEnd + 1
+	}
+	return "", false, false
+}
+
+func mix32OrderIndep(x uint32) uint32 {
+	x ^= x >> 16
+	x *= 0x7feb352d
+	x ^= x >> 15
+	x *= 0x846ca68b
+	x ^= x >> 16
+	if x == 0 {
+		return 1
+	}
+	return x
+}
+
+func hashKeyLower32(k string) uint32 {
+	var h uint32 = 2166136261
+	for i := 0; i < len(k); i++ {
+		c := k[i]
+		if c >= 'A' && c <= 'Z' {
+			c += 'a' - 'A'
+		}
+		h ^= uint32(c)
+		h *= 16777619
+	}
+	if h == 0 {
+		return 1
+	}
+	return h
+}
+
+func hashValSig16(v string) uint16 {
+	var h uint32 = 2166136261
+	limit := len(v)
+	if limit > 128 {
+		limit = 128
+	}
+	for i := 0; i < limit; i++ {
+		h ^= uint32(v[i])
+		h *= 16777619
+	}
+	out := uint16((h >> 16) ^ (h & 0xFFFF))
+	if out == 0 {
+		return 1
+	}
+	return out
+}
+
+func isASCIIAlphaByte(c byte) bool {
+	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+}
+
+// isTwinNonceM10Hex matches CyberStrike's repeatBaseline(times=2) nonce format `^m[0-9a-f]{10}$`.
+func isTwinNonceM10Hex(v string) bool {
+	if len(v) != 11 || v[0] != 'm' {
+		return false
+	}
+	for i := 1; i < 11; i++ {
+		c := v[i]
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+			return false
+		}
+	}
+	return true
+}
+
+func parsePureInt64Bounded(s string) (int64, bool) {
+	if len(s) == 0 || len(s) > 18 {
+		return 0, false
+	}
+	neg := false
+	i := 0
+	if s[0] == '-' {
+		neg = true
+		i = 1
+		if len(s) == 1 {
+			return 0, false
+		}
+	}
+	var acc int64
+	for ; i < len(s); i++ {
+		c := s[i]
+		if c < '0' || c > '9' {
+			return 0, false
+		}
+		acc = acc*10 + int64(c-'0')
+	}
+	if neg {
+		return -acc, true
+	}
+	return acc, true
+}
+
+// evalBoundedArithExpr parses delimited (`{{A*B}}`, `${A*B}`, `<%=A*B%>`, `#{A*B}`) or bare (`A*B`, `A+B`, `A-B`)
+// integer arithmetic with |A|, |B| <= 999_999 in int64 (preventing overflow and matching Vortex 5-digit canaries).
+func evalBoundedArithExpr(s string) (result int64, delimited bool, op byte, ok bool) {
+	n := len(s)
+	if n < 3 || n > 96 {
+		return 0, false, 0, false
+	}
+	// 1. Check delimited template canary expressions inside s (`{{...}}`, `${...}`, `<%=...%>`, `#{...}`).
+	for i := 0; i+4 < n; i++ {
+		var exprStart, exprEnd int
+		if s[i] == '{' && s[i+1] == '{' {
+			if closeRel := strings.Index(s[i+2:], "}}"); closeRel > 0 {
+				exprStart, exprEnd = i+2, i+2+closeRel
+			}
+		} else if (s[i] == '$' || s[i] == '#') && s[i+1] == '{' {
+			if closeRel := strings.IndexByte(s[i+2:], '}'); closeRel > 0 {
+				exprStart, exprEnd = i+2, i+2+closeRel
+			}
+		} else if s[i] == '<' && i+3 < n && s[i+1] == '%' && s[i+2] == '=' {
+			if closeRel := strings.Index(s[i+3:], "%>"); closeRel > 0 {
+				exprStart, exprEnd = i+3, i+3+closeRel
+			}
+		}
+		if exprEnd > exprStart {
+			if res, bop, okE := parseTwoTermBoundedInt64(s[exprStart:exprEnd]); okE {
+				return res, true, bop, true
+			}
+		}
+	}
+	// 2. Check bare full-value `A op B`.
+	if res, bop, okB := parseTwoTermBoundedInt64(s); okB {
+		return res, false, bop, true
+	}
+	return 0, false, 0, false
+}
+
+func parseTwoTermBoundedInt64(expr string) (res int64, op byte, ok bool) {
+	i := 0
+	n := len(expr)
+	for i < n && (expr[i] == ' ' || expr[i] == '\t') {
+		i++
+	}
+	if i >= n {
+		return 0, 0, false
+	}
+	negA := false
+	if expr[i] == '-' {
+		negA = true
+		i++
+	}
+	startA := i
+	var a int64
+	for i < n && expr[i] >= '0' && expr[i] <= '9' && i-startA <= 7 {
+		a = a*10 + int64(expr[i]-'0')
+		i++
+	}
+	if i == startA || a > 999_999 {
+		return 0, 0, false
+	}
+	if negA {
+		a = -a
+	}
+	for i < n && (expr[i] == ' ' || expr[i] == '\t') {
+		i++
+	}
+	if i >= n || (expr[i] != '*' && expr[i] != '+' && expr[i] != '-') {
+		return 0, 0, false
+	}
+	op = expr[i]
+	i++
+	for i < n && (expr[i] == ' ' || expr[i] == '\t') {
+		i++
+	}
+	if i >= n {
+		return 0, 0, false
+	}
+	negB := false
+	if expr[i] == '-' && op != '-' {
+		negB = true
+		i++
+	}
+	startB := i
+	var b int64
+	for i < n && expr[i] >= '0' && expr[i] <= '9' && i-startB <= 7 {
+		b = b*10 + int64(expr[i]-'0')
+		i++
+	}
+	if i == startB || b > 999_999 {
+		return 0, 0, false
+	}
+	if negB {
+		b = -b
+	}
+	for i < n && (expr[i] == ' ' || expr[i] == '\t') {
+		i++
+	}
+	if i != n {
+		return 0, 0, false
+	}
+	switch op {
+	case '*':
+		return a * b, '*', true
+	case '+':
+		return a + b, '+', true
+	case '-':
+		return a - b, '-', true
+	default:
+		return 0, 0, false
+	}
+}
+
+func classifyParamScalarProbe(key, rawVal string, expectedBaselineInt int64, hasExpectedBaselineInt, sawTwinNonce bool) (cls ProbeClass, arithVal int64, hasArith, isTwin bool, baseInt int64, hasBaseInt bool) {
+	// Type coercion via parameter key syntax (`role[]=admin`, `id[$ne]=1`).
+	if strings.HasSuffix(key, "[]") || (strings.IndexByte(key, '[') >= 0 && strings.IndexByte(key, '$') >= 0) {
+		if !asciiContainsFold(key, "tag") && !asciiContainsFold(key, "filter") && !asciiContainsFold(key, "ids") && !asciiContainsFold(key, "items") {
+			return ProbeTypeCoercion, 0, false, false, 0, false
+		}
+	}
+
+	var decBuf [160]byte
+	val := rawVal
+	if len(rawVal) <= len(decBuf) && (strings.IndexByte(rawVal, '%') >= 0 || strings.IndexByte(rawVal, '+') >= 0) {
+		// Decode %XX while keeping literal '+' intact unless preceded/followed by SQL tokens;
+		// check both raw (%2B -> '+') and space-decoded (+ -> ' ') forms cleanly.
+		wN := unescapeSmallStack(decBuf[:], rawVal, false)
+		val = unsafe.String(&decBuf[0], wN)
+	}
+
+	if isTwinNonceM10Hex(val) {
+		return ProbeBaseline, 0, false, true, 0, false
+	}
+	if vInt, okInt := parsePureInt64Bounded(val); okInt {
+		return ProbeBaseline, 0, false, false, vInt, true
+	}
+
+	// 1. Time-delay oracle probes.
+	if asciiContainsFold(val, "pg_sleep") || asciiContainsFold(val, "sleep(") ||
+		asciiContainsFold(val, "waitfor delay") || asciiContainsFold(val, "waitfor+delay") ||
+		asciiContainsFold(val, "benchmark(") || asciiContainsFold(val, "receive_message") {
+		return ProbeTimeDelay, 0, false, false, 0, false
+	}
+
+	// 2. Bounded int64 arithmetic / Vortex 5-digit template canary (F2-B / F3-B).
+	if res, delim, op, okArith := evalBoundedArithExpr(val); okArith {
+		if delim || op == '*' || (hasExpectedBaselineInt && res == expectedBaselineInt) || sawTwinNonce {
+			return ProbeArithEval, res, true, false, 0, false
+		}
+	}
+
+	// 3. Boolean true / false differential branches (check with '+' normalized to space as well).
+	var spBuf [160]byte
+	bVal := val
+	if strings.IndexByte(rawVal, '+') >= 0 && len(rawVal) <= len(spBuf) {
+		sN := unescapeSmallStack(spBuf[:], rawVal, true)
+		bVal = unsafe.String(&spBuf[0], sN)
+	}
+	if isBooleanTrueProbe(bVal) {
+		return ProbeBoolTrue, 0, false, false, 0, false
+	}
+	if isBooleanFalseProbe(bVal) {
+		return ProbeBoolFalse, 0, false, false, 0, false
+	}
+
+	// 4. JSON/NoSQL operator coercion inside string/raw value.
+	if (strings.HasPrefix(bVal, "{") && strings.Contains(bVal, `"$`)) || asciiContainsFold(bVal, "$ne") || asciiContainsFold(bVal, "$gt") {
+		return ProbeTypeCoercion, 0, false, false, 0, false
+	}
+
+	// 5. Quote / SQL syntax break probe, explicitly exempting `<alpha>'<alpha>` contractions (`O'Reilly`, `don't`).
+	if hasUnexemptedSyntaxQuote(bVal) {
+		return ProbeQuoteSyntax, 0, false, false, 0, false
+	}
+
+	return ProbeBaseline, 0, false, false, 0, false
+}
+
+func isBooleanTrueProbe(s string) bool {
+	if !asciiContainsFold(s, "or ") && !asciiContainsFold(s, "or'") && !asciiContainsFold(s, "or\"") && !asciiContainsFold(s, "||") {
+		return false
+	}
+	return strings.Contains(s, "1=1") ||
+		strings.Contains(s, "'1'='1") ||
+		strings.Contains(s, `"1"="1`) ||
+		asciiContainsFold(s, "'a'='a") ||
+		asciiContainsFold(s, `"a"="a`) ||
+		asciiContainsFold(s, "or true")
+}
+
+func isBooleanFalseProbe(s string) bool {
+	if !asciiContainsFold(s, "and ") && !asciiContainsFold(s, "and'") && !asciiContainsFold(s, "and\"") && !asciiContainsFold(s, "&&") {
+		return false
+	}
+	return strings.Contains(s, "1=2") ||
+		strings.Contains(s, "1=0") ||
+		strings.Contains(s, "'1'='2") ||
+		strings.Contains(s, "'1'='0") ||
+		strings.Contains(s, `"1"="2`) ||
+		asciiContainsFold(s, "'a'='b") ||
+		asciiContainsFold(s, `"a"="b`) ||
+		asciiContainsFold(s, "and false")
+}
+
+// hasUnexemptedSyntaxQuote detects SQL/parser syntax-breaking quotes and comment tails while
+// exempting human names and contractions where `'` sits strictly between two letters (`O'Reilly`, `d'Arcy`, `don't`).
+func hasUnexemptedSyntaxQuote(s string) bool {
+	n := len(s)
+	if n == 0 {
+		return false
+	}
+	hasSQLTail := strings.Contains(s, "--") || strings.Contains(s, "/*") || strings.Contains(s, "*/") ||
+		strings.IndexByte(s, ';') >= 0 || asciiContainsFold(s, " union ") || asciiContainsFold(s, " select ")
+
+	unpairedQuotes := 0
+	for i := 0; i < n; i++ {
+		c := s[i]
+		if c == '\'' {
+			// Exempt contraction / Irish-French surname apostrophe strictly surrounded by letters when no SQL tail is present.
+			prevLetter := i > 0 && (isASCIIAlphaByte(s[i-1]) || s[i-1] >= 0x80)
+			nextLetter := i+1 < n && (isASCIIAlphaByte(s[i+1]) || s[i+1] >= 0x80)
+			if prevLetter && nextLetter && !hasSQLTail {
+				continue
+			}
+			unpairedQuotes++
+		} else if c == '"' {
+			// Exempt balanced quoted phrase `"exact phrase"` without SQL comment/operator tail.
+			unpairedQuotes++
+		}
+	}
+	if unpairedQuotes == 0 {
+		return false
+	}
+	if strings.IndexByte(s, '\'') >= 0 {
+		return true
+	}
+	// For double quotes, require odd (unbalanced) count or SQL comment tail so `"exact search"` stays clean.
+	return (unpairedQuotes&1) == 1 || hasSQLTail
+}
+
+// ClassifyRequestProbe extracts an order-independent structural ShapeKey32 and classifies
+// differential verification probes (CyberStrike / Vortex / ARTEX / XBOW / sqlmap) in 0 B/op and 0 allocs/op.
+func ClassifyRequestProbe(method string, routeHash uint64, cpath, rawQuery, body string, expectedBaselineInt int64, hasExpectedBaselineInt bool) ProbeObservation {
+	var obs ProbeObservation
+	baseH := fnvMixStrExact(routeHash, method)
+	shapeBase := uint32(baseH ^ (baseH >> 32))
+	if shapeBase == 0 {
+		shapeBase = 1
+	}
+
+	var keySum32 uint32
+	var keyXor32 uint32
+
+	// Pre-scan query for CyberStrike repeatBaseline twin `^m[0-9a-f]{10}$` nonces so bare `A±B` probes in the same request correlate.
+	if len(rawQuery) >= 11 && strings.IndexByte(rawQuery, 'm') >= 0 {
+		q := rawQuery
+		for len(q) > 0 {
+			amp := strings.IndexByte(q, '&')
+			var kv string
+			if amp >= 0 {
+				kv = q[:amp]
+				q = q[amp+1:]
+			} else {
+				kv = q
+				q = ""
+			}
+			if eq := strings.IndexByte(kv, '='); eq > 0 && isTwinNonceM10Hex(kv[eq+1:]) {
+				obs.HasTwinNonceM10 = true
+				break
+			}
+		}
+	}
+
+	// 1. Inspect URL query parameters.
+	if rawQuery != "" {
+		q := rawQuery
+		if len(q) > 8192 {
+			q = q[:8192]
+		}
+		for len(q) > 0 {
+			amp := strings.IndexByte(q, '&')
+			var kv string
+			if amp >= 0 {
+				kv = q[:amp]
+				q = q[amp+1:]
+			} else {
+				kv = q
+				q = ""
+			}
+			if kv == "" {
+				continue
+			}
+			var key, val string
+			if eq := strings.IndexByte(kv, '='); eq >= 0 {
+				key = kv[:eq]
+				val = kv[eq+1:]
+			} else {
+				key = kv
+			}
+			// Exclude twin-nonce cache-buster keys from ShapeKey32 when value is `^m[0-9a-f]{10}$` so twin baseline + probe share ShapeKey32!
+			if isTwinNonceM10Hex(val) {
+				obs.HasTwinNonceM10 = true
+				if obs.ValSig16 == 0 {
+					obs.ValSig16 = hashValSig16(val)
+				}
+				continue
+			}
+			kh := mix32OrderIndep(hashKeyLower32(key))
+			keySum32 += kh
+			keyXor32 ^= kh
+
+			cls, arithV, hasArith, isTwin, bInt, hasBInt := classifyParamScalarProbe(key, val, expectedBaselineInt, hasExpectedBaselineInt, obs.HasTwinNonceM10)
+			if isTwin {
+				obs.HasTwinNonceM10 = true
+			}
+			if hasBInt && !obs.HasBaselineInt {
+				obs.HasBaselineInt = true
+				obs.BaselineInt = bInt
+			}
+			pHash8 := uint8((kh ^ (kh >> 8)) | 1)
+			vSig := hashValSig16(val)
+			if cls > obs.Class {
+				obs.Class = cls
+				obs.ParamHash8 = pHash8
+				obs.ValSig16 = vSig
+				if hasArith {
+					obs.HasArithEval = true
+					obs.ArithResult = arithV
+				}
+			} else if obs.ParamHash8 == 0 {
+				obs.ParamHash8 = pHash8
+				obs.ValSig16 = vSig
+			}
+		}
+	}
+
+	// 2. Inspect JSON or form-encoded request body (bounded to 8 KiB, 0 allocs).
+	if body != "" {
+		b := body
+		if len(b) > 8192 {
+			b = b[:8192]
+		}
+		pos := skipJSONWS(b, 0, len(b))
+		if pos < len(b) && b[pos] == '{' {
+			scanJSONObjectProbes(b, pos, expectedBaselineInt, hasExpectedBaselineInt, &keySum32, &keyXor32, &obs)
+		} else if strings.IndexByte(b, '=') > 0 && (pos >= len(b) || b[pos] != '<') {
+			fb := b
+			for len(fb) > 0 {
+				amp := strings.IndexByte(fb, '&')
+				var kv string
+				if amp >= 0 {
+					kv = fb[:amp]
+					fb = fb[amp+1:]
+				} else {
+					kv = fb
+					fb = ""
+				}
+				eq := strings.IndexByte(kv, '=')
+				if eq <= 0 {
+					continue
+				}
+				key, val := kv[:eq], kv[eq+1:]
+				if isTwinNonceM10Hex(val) {
+					obs.HasTwinNonceM10 = true
+					continue
+				}
+				kh := mix32OrderIndep(hashKeyLower32(key))
+				keySum32 += kh
+				keyXor32 ^= kh
+				cls, arithV, hasArith, _, bInt, hasBInt := classifyParamScalarProbe(key, val, expectedBaselineInt, hasExpectedBaselineInt, obs.HasTwinNonceM10)
+				if hasBInt && !obs.HasBaselineInt {
+					obs.HasBaselineInt = true
+					obs.BaselineInt = bInt
+				}
+				pHash8 := uint8((kh ^ (kh >> 8)) | 1)
+				vSig := hashValSig16(val)
+				if cls > obs.Class {
+					obs.Class = cls
+					obs.ParamHash8 = pHash8
+					obs.ValSig16 = vSig
+					if hasArith {
+						obs.HasArithEval = true
+						obs.ArithResult = arithV
+					}
+				} else if obs.ParamHash8 == 0 {
+					obs.ParamHash8 = pHash8
+					obs.ValSig16 = vSig
+				}
+			}
+		}
+	}
+
+	// 3. Inspect last URL path segment for REST path-parameter differential probes (e.g. /api/orders/1001 vs /api/orders/1002-1 or /api/orders/1001').
+	if cpath != "" && cpath != "/" {
+		lastSlash := strings.LastIndexByte(cpath, '/')
+		if lastSlash >= 0 && lastSlash+1 < len(cpath) {
+			seg := cpath[lastSlash+1:]
+			cls, arithV, hasArith, isTwin, bInt, hasBInt := classifyParamScalarProbe("", seg, expectedBaselineInt, hasExpectedBaselineInt, obs.HasTwinNonceM10)
+			if isTwin {
+				obs.HasTwinNonceM10 = true
+			}
+			if hasBInt && !obs.HasBaselineInt {
+				obs.HasBaselineInt = true
+				obs.BaselineInt = bInt
+			}
+			if cls > obs.Class {
+				obs.Class = cls
+				obs.ParamHash8 = 0
+				obs.ValSig16 = hashValSig16(seg)
+				if hasArith {
+					obs.HasArithEval = true
+					obs.ArithResult = arithV
+				}
+			} else if obs.ValSig16 == 0 && (hasBInt || obs.Class == ProbeBaseline) {
+				obs.ValSig16 = hashValSig16(seg)
+			}
+		}
+	}
+
+	obs.ShapeKey32 = shapeBase ^ mix32OrderIndep(keySum32^(keyXor32<<1))
+	if obs.ShapeKey32 == 0 {
+		obs.ShapeKey32 = 1
+	}
+	return obs
+}
+
+func scanJSONObjectProbes(b string, objPos int, expectedBaselineInt int64, hasExpectedBaselineInt bool, keySum32, keyXor32 *uint32, obs *ProbeObservation) {
+	n := len(b)
+	pos := skipJSONWS(b, objPos+1, n)
+	fields := 0
+	for pos < n && fields < 32 {
+		if b[pos] == '}' {
+			return
+		}
+		if b[pos] == ',' {
+			pos = skipJSONWS(b, pos+1, n)
+			continue
+		}
+		if b[pos] != '"' {
+			return
+		}
+		kEnd := skipJSONStringEnd(b, pos, n)
+		if kEnd >= n {
+			return
+		}
+		key := b[pos+1 : kEnd]
+		pos = skipJSONWS(b, kEnd+1, n)
+		if pos >= n || b[pos] != ':' {
+			return
+		}
+		pos = skipJSONWS(b, pos+1, n)
+		if pos >= n {
+			return
+		}
+		fields++
+
+		kh := mix32OrderIndep(hashKeyLower32(key))
+		pHash8 := uint8((kh ^ (kh >> 8)) | 1)
+
+		switch b[pos] {
+		case '"':
+			vEnd := skipJSONStringEnd(b, pos, n)
+			val := b[pos+1 : vEnd]
+			if isTwinNonceM10Hex(val) {
+				obs.HasTwinNonceM10 = true
+			} else {
+				*keySum32 += kh
+				*keyXor32 ^= kh
+				cls, arithV, hasArith, _, bInt, hasBInt := classifyParamScalarProbe(key, val, expectedBaselineInt, hasExpectedBaselineInt, obs.HasTwinNonceM10)
+				if hasBInt && !obs.HasBaselineInt {
+					obs.HasBaselineInt = true
+					obs.BaselineInt = bInt
+				}
+				vSig := hashValSig16(val)
+				if cls > obs.Class {
+					obs.Class = cls
+					obs.ParamHash8 = pHash8
+					obs.ValSig16 = vSig
+					if hasArith {
+						obs.HasArithEval = true
+						obs.ArithResult = arithV
+					}
+				} else if obs.ParamHash8 == 0 {
+					obs.ParamHash8 = pHash8
+					obs.ValSig16 = vSig
+				}
+			}
+			if vEnd < n {
+				pos = vEnd + 1
+			} else {
+				pos = n
+			}
+		case '{':
+			*keySum32 += kh
+			*keyXor32 ^= kh
+			nextP := skipJSONValue(b, pos, n)
+			sub := b[pos:nextP]
+			if strings.Contains(sub, `"$`) {
+				if ProbeTypeCoercion > obs.Class {
+					obs.Class = ProbeTypeCoercion
+					obs.ParamHash8 = pHash8
+					obs.ValSig16 = hashValSig16(sub)
+				}
+			}
+			pos = nextP
+		default:
+			*keySum32 += kh
+			*keyXor32 ^= kh
+			nextP := skipJSONValue(b, pos, n)
+			rawPrim := strings.TrimSpace(b[pos:nextP])
+			if bInt, okI := parsePureInt64Bounded(rawPrim); okI && !obs.HasBaselineInt {
+				obs.HasBaselineInt = true
+				obs.BaselineInt = bInt
+			}
+			if obs.ParamHash8 == 0 {
+				obs.ParamHash8 = pHash8
+				obs.ValSig16 = hashValSig16(rawPrim)
+			}
+			pos = nextP
+		}
+		pos = skipJSONWS(b, pos, n)
 	}
 }

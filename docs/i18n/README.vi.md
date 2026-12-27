@@ -5,11 +5,11 @@
   <p><a href="./README.ar.md">Arabic (العربية)</a> &middot; <a href="./README.zh-CN.md">Chinese (简体中文)</a> &middot; <a href="./README.de.md">Deutsch</a> &middot; <a href="../../README.md">English</a> &middot; <a href="./README.es.md">Español</a> &middot; <a href="./README.fr.md">Français</a> &middot; <a href="./README.ja.md">Japanese (日本語)</a> &middot; <a href="./README.ko.md">Korean (한국어)</a> &middot; <a href="./README.pt-BR.md">Português</a> &middot; <a href="./README.ru.md">Russian (Русский)</a> &middot; <strong>Tiếng Việt</strong></p>
 </div>
 
-[![Go Version](https://img.shields.io/badge/Go-1.27%2B-00ADD8?style=flat-square&logo=go)](../../go.mod) [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue?style=flat-square)](../../LICENSE) [![Zero Dependencies](https://img.shields.io/badge/Dependencies-0%20external-success?style=flat-square)](../../go.mod) [![RFC 9421](https://img.shields.io/badge/Web%20Bot%20Auth-RFC%209421-orange?style=flat-square)](#5-trụ-cột-chống-ai) [![Sidecar p50](https://img.shields.io/badge/Sidecar%20p50-0.05%E2%80%930.17%20ms-informational?style=flat-square)](#kết-quả-đo-kiểm-hiệu-năng-thực-tế) [![Zero-Tell Stealth](https://img.shields.io/badge/Zero--Tell-33%2F33-success?style=flat-square)](#khởi-động-nhanh-và-vòng-đời-vận-hành) [![Agentic Defense](https://img.shields.io/badge/Pentest%20Agents-XBOW%20%7C%20Strix%20%7C%20Artex%20%7C%20PentAGI-critical?style=flat-square)](#5-trụ-cột-chống-ai)
+[![Go Version](https://img.shields.io/badge/Go-1.27%2B-00ADD8?style=flat-square&logo=go)](../../go.mod) [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue?style=flat-square)](../../LICENSE) [![Zero Dependencies](https://img.shields.io/badge/Dependencies-0%20external-success?style=flat-square)](../../go.mod) [![RFC 9421](https://img.shields.io/badge/Web%20Bot%20Auth-RFC%209421-orange?style=flat-square)](#5-trụ-cột-chống-ai) [![Sidecar p50](https://img.shields.io/badge/Sidecar%20p50-0.05%E2%80%930.17%20ms-informational?style=flat-square)](#kết-quả-đo-kiểm-hiệu-năng-thực-tế) [![Zero-Tell Stealth](https://img.shields.io/badge/Zero--Tell-36%2F36-success?style=flat-square)](#khởi-động-nhanh-và-vòng-đời-vận-hành) [![Agentic Defense](https://img.shields.io/badge/Pentest%20Agents-CyberStrike%20%7C%20Decepticon%20%7C%20HexStrike%20%7C%20Cairn%20%7C%20XBOW%20%7C%20Strix%20%7C%20Artex-critical?style=flat-square)](#5-trụ-cột-chống-ai)
 
-Các trình thu thập AI, công cụ giả mạo vân tay TLS trình duyệt (`curl_cffi`, `tls-client`) và các khung kiểm thử/fuzzing tự hành (`XBOW`, `Strix`, `Artex`, `PentAGI`, `Shannon`, `Schemathesis`) phớt lờ `robots.txt`, vượt cổng JS sơ sài và xoay vòng proxy dân cư nhanh hơn mọi bộ luật WAF tĩnh. Việc trả về mã chặn `403` hàng loạt dễ làm gãy chỉ mục tìm kiếm (SEO) hoặc khiến bot lập tức đổi IP tiếp tục quét.
+Các trình thu thập AI, công cụ giả mạo vân tay TLS trình duyệt (`curl_cffi`, `tls-client`) và các khung kiểm thử/fuzzing tự hành (`CyberStrike`, `Decepticon`, `HexStrike`, `Cairn`, `XBOW`, `Strix`, `Artex`, `PentAGI`, `Schemathesis`) phớt lờ `robots.txt`, vượt cổng JS sơ sài và xoay vòng proxy dân cư nhanh hơn mọi bộ luật WAF tĩnh. Việc trả về mã chặn `403` hàng loạt dễ làm gãy chỉ mục tìm kiếm (SEO) hoặc khiến bot lập tức đổi IP tiếp tục quét.
 
-Mazetrix cho người dùng thật và máy tìm kiếm hợp lệ đi thẳng tới ứng dụng gốc chỉ mất `0.05–0.17 ms` trung vị ở chế độ Sidecar (`0.014 ms` / `14.0 µs` khi kiểm tra nội tiến trình ở tốc độ `575,988 rps`, `188 B/op`, `2 allocs/op`; đo trên Apple M3 Max 14 nhân, `profile=balanced`, `enforce=full`) và kiểm chứng độ tàng hình qua `33/33` bài tự kiểm tra không dấu vết (`mazetrix selftest -tells`), cung cấp lá chắn chống AI tự chủ, mồi nhử mục tiêu di động đa hình, tarpit kìm chân LLM và chống prompt injection trên Linux, macOS, Windows/IIS và Docker mà không ảnh hưởng SEO.
+Mazetrix cho người dùng thật và máy tìm kiếm hợp lệ đi thẳng tới ứng dụng gốc chỉ mất `0.05–0.17 ms` trung vị ở chế độ Sidecar (`0.014 ms` / `14.0 µs` khi kiểm tra nội tiến trình ở tốc độ `575,988 rps`, `188 B/op`, `2 allocs/op`; đo trên Apple M3 Max 14 nhân, `profile=balanced`, `enforce=full`) và kiểm chứng độ tàng hình qua `36/36` bài tự kiểm tra không dấu vết (`mazetrix selftest -tells`), cung cấp lá chắn chống AI tự chủ, mồi nhử mục tiêu di động đa hình, tarpit kìm chân LLM và chống prompt injection trên Linux, macOS, Windows/IIS và Docker mà không ảnh hưởng SEO.
 
 <div align="center">
   <picture>
@@ -49,27 +49,27 @@ Mỗi bản phát hành trên GitHub Releases đều đi kèm gói cài đặt t
 
 ```bash
 # Debian / Ubuntu (.deb — amd64 hoặc arm64)
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.5.0/mazetrix_1.5.0_linux_amd64.deb
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.5.0/SHA256SUMS
-sha256sum -c --ignore-missing SHA256SUMS && sudo dpkg -i mazetrix_1.5.0_linux_amd64.deb
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.6.0/mazetrix_1.6.0_linux_amd64.deb
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.6.0/SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS && sudo dpkg -i mazetrix_1.6.0_linux_amd64.deb
 
 # RHEL 9 / Rocky 9 / AlmaLinux 9 / Oracle Linux 9 / CentOS Stream 9 (.el9.rpm, GOAMD64=v2)
-sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/download/v1.5.0/mazetrix-1.5.0-1.el9.x86_64.rpm
+sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/download/v1.6.0/mazetrix-1.6.0-1.el9.x86_64.rpm
 
 # RHEL 8 / Rocky 8 / AlmaLinux 8 / Oracle Linux 8 / CentOS 7-8 (.el8.rpm, GOAMD64=v1)
-sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/download/v1.5.0/mazetrix-1.5.0-1.el8.x86_64.rpm
+sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/download/v1.6.0/mazetrix-1.6.0-1.el8.x86_64.rpm
 
 # Alpine Linux (.apk — x86_64 hoặc aarch64, kèm dịch vụ OpenRC /etc/init.d/mazetrix)
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.5.0/mazetrix_1.5.0_linux_x86_64.apk
-sudo apk add --allow-untrusted mazetrix_1.5.0_linux_x86_64.apk
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.6.0/mazetrix_1.6.0_linux_x86_64.apk
+sudo apk add --allow-untrusted mazetrix_1.6.0_linux_x86_64.apk
 ```
 
 Hoặc tải trực tiếp tệp thực thi tĩnh độc lập (`linux/amd64`, `linux/arm64`, `darwin/arm64`, `windows/amd64`):
 
 ```bash
 # Ví dụ: Linux x86_64 (đổi sang mazetrix-linux-arm64 hoặc mazetrix-darwin-arm64 trên ARM/Apple Silicon)
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.5.0/mazetrix-linux-amd64
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.5.0/SHA256SUMS
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.6.0/mazetrix-linux-amd64
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.6.0/SHA256SUMS
 sha256sum -c --ignore-missing SHA256SUMS && sudo install -m 0755 mazetrix-linux-amd64 /usr/local/bin/mazetrix
 mazetrix selftest -tells
 ```
@@ -83,7 +83,7 @@ set -a; . ./mazetrix.env; set +a
 mazetrix run -config mazetrix.json
 ```
 
-Chạy bộ kiểm chứng `33/33` hạng mục tàng hình không dấu vết bất kỳ lúc nào:
+Chạy bộ kiểm chứng `36/36` hạng mục tàng hình không dấu vết bất kỳ lúc nào:
 
 ```bash
 mazetrix selftest -tells
@@ -95,8 +95,8 @@ Tải tệp biên dịch sẵn `mazetrix-windows-amd64.exe` ngay trong PowerShel
 
 ```powershell
 # 1. Tải tệp thực thi Windows x86_64 biên dịch sẵn và đối chiếu băm SHA-256 (Server 2016–2025)
-Invoke-WebRequest -Uri "https://github.com/misecx/mazetrix/releases/download/v1.5.0/mazetrix-windows-amd64.exe" -OutFile .\mazetrix-windows-amd64.exe
-Invoke-WebRequest -Uri "https://github.com/misecx/mazetrix/releases/download/v1.5.0/SHA256SUMS" -OutFile .\SHA256SUMS
+Invoke-WebRequest -Uri "https://github.com/misecx/mazetrix/releases/download/v1.6.0/mazetrix-windows-amd64.exe" -OutFile .\mazetrix-windows-amd64.exe
+Invoke-WebRequest -Uri "https://github.com/misecx/mazetrix/releases/download/v1.6.0/SHA256SUMS" -OutFile .\SHA256SUMS
 $expected = ((Select-String -Path .\SHA256SUMS -Pattern "mazetrix-windows-amd64\.exe$").Line -split '\s+')[0]
 if ((Get-FileHash .\mazetrix-windows-amd64.exe -Algorithm SHA256).Hash.ToLower() -ne $expected.ToLower()) { throw "SHA256 mismatch" }
 
@@ -124,7 +124,7 @@ if ((Get-FileHash .\mazetrix-windows-amd64.exe -Algorithm SHA256).Hash.ToLower()
 | :--- | :--- | :--- |
 | 1. Xác thực Web Bot Auth RFC 9421 &amp; Bảo vệ SEO | Chặn nhầm Googlebot/Bingbot hoặc bot giả mạo User-Agent | Xác thực chữ ký HTTP `Signature` / `Signature-Input` (Ed25519) kết hợp kiểm tra ngược rDNS/ASN cho công cụ tìm kiếm và chứng chỉ ACME. |
 | 2. Mê cung Mục tiêu Di động Đa hình, Bẫy A2A/JWKS &amp; HTTP Tarpit | Trình cào LLM mù (`Bytespider`, `CCBot`, `GPTBot`) &amp; tác nhân dò tìm A2A/MCP/OIDC | Xoay vòng ngữ pháp đường dẫn theo chu kỳ `12h`/`6h` (`InfraSeed` MTD), thẻ tác nhân `/.well-known/agent.json`, bẫy nhầm khóa OIDC/JWKS `kid` bọc SIV 80-bit, hố lún quorum `/labyrinth/` và thẻ truy vết `X-Cursor-Lease`. |
-| 3. Chống Giả mạo JA4 + Chữ ký Tác nhân Tự hành + 8 Hồ sơ CMS | Tác nhân pentest &amp; fuzzer tự hành (`XBOW`, `Strix`, `Artex`, `PentAGI`, `Schemathesis`, `curl_cffi`) | Bắt lỗi mâu thuẫn TLS/Fetch-Metadata của `curl_cffi`, SSRF IMDSv2 DNS-rebinding, giả mạo JOSE `jwk`/`kid`/`x5c` theo chuẩn RFC 8259, khuếch đại độ sâu/bí danh GraphQL ngoài luồng hoặc multipart, kèm 8 hồ sơ CMS dựng sẵn. |
+| 3. Chống Giả mạo JA4 + Chữ ký Tác nhân Tự hành + 8 Hồ sơ CMS | Tác nhân pentest &amp; fuzzer tự hành (`CyberStrike`, `Decepticon`, `HexStrike`, `Cairn`, `XBOW`, `Strix`, `Artex`, `PentAGI`, `Schemathesis`, `curl_cffi`) | Bắt lỗi mâu thuẫn TLS/Fetch-Metadata của `curl_cffi`, SSRF IMDSv2 DNS-rebinding, giả mạo JOSE `jwk`/`kid`/`x5c` theo chuẩn RFC 8259, khuếch đại độ sâu/bí danh GraphQL ngoài luồng hoặc multipart, kèm 8 hồ sơ CMS dựng sẵn. |
 | 4. PoW Thích ứng trên Web Worker &amp; Bí mật Giả Tier-128 Không Vết Nối | Trình quét thông tin nhạy cảm dò `/.env`, `/.git/config`, `/backup.sql` | Trình duyệt thật không bao giờ gặp màn hình chờ; phiên đáng ngờ tự giải SHA-256 trong Web Worker; các lượt dò `.env` nhận khóa Base62 Tier-128 (`sk_live_51...`) mang dấu vết `(SessionID, Epoch, Slot, HopDepth)` giải mã phi trạng thái khi bị tái sử dụng. |
 | 5. Đấu trường Hành trình Không Con trỏ, Console 4 Lá chắn &amp; SSH Tarpit | Trinh sát đa bước, xoay trục chéo IP &amp; bot rà quét cổng 22 | Vùng nhớ hành trình `13.5 MiB` `0` con trỏ GC vận hành Bảng 4 Lá chắn Chống AI, đồ thị DAG 6 giai đoạn Kill-Chain, biểu đồ dòng chảy Sankey, Radar 3 vòng, nút tác chiến/xoay Epoch 1 chạm và SSH slow-banner tarpit trên `:9090`. |
 
@@ -191,7 +191,7 @@ mazetrix doctor -config mazetrix.json
 
 ## Thiết kế Bảo mật theo Nguyên lý Kerckhoffs
 
-Mọi đường dẫn bẫy (`internal_prefix`), hạt giống cấu trúc mục tiêu di động đa hình (`InfraSeed`), phong bì khóa giả Base62 Tier-128 (`internal/token`) và tiêu đề HTTP nội bộ trong Mazetrix đều được dẫn xuất từ `HMAC-SHA256(MAZETRIX_SECRET, ...)` thay vì chuỗi tĩnh gắn cứng trong mã nguồn công khai. Đầu cuối `/healthz` chỉ trả về `{"status":"ok"}` không kèm bất kỳ dấu hiệu nhận diện sản phẩm nào (`33/33` bài kiểm tra `mazetrix selftest -tells`).
+Mọi đường dẫn bẫy (`internal_prefix`), hạt giống cấu trúc mục tiêu di động đa hình (`InfraSeed`), phong bì khóa giả Base62 Tier-128 (`internal/token`) và tiêu đề HTTP nội bộ trong Mazetrix đều được dẫn xuất từ `HMAC-SHA256(MAZETRIX_SECRET, ...)` thay vì chuỗi tĩnh gắn cứng trong mã nguồn công khai. Đầu cuối `/healthz` chỉ trả về `{"status":"ok"}` không kèm bất kỳ dấu hiệu nhận diện sản phẩm nào (`36/36` bài kiểm tra `mazetrix selftest -tells`).
 
 ---
 

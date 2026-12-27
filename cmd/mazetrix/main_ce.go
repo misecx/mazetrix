@@ -19,6 +19,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -203,12 +204,42 @@ func runWithContext(ctx context.Context, path string) error {
 	}
 
 	b := gateway.NewBuilder(time.Duration(cfg.Detection.GoodBotDNSTimeoutMs) * time.Millisecond)
+	var (
+		llmMu      sync.Mutex
+		llmClosers []func()
+	)
 	b.Shared.Prose = func(c *config.Config) maze.Prose {
-		if c.Content.Generator == "llm" {
-			return llmgen.New(c.Content.LLM)
+		if c.Content.Generator == "llm" || c.Content.LLM.Enabled {
+			var walPath string
+			if strings.TrimSpace(c.DataDir) != "" {
+				siteTag := strings.TrimSpace(c.EffectiveSiteID())
+				if siteTag == "" {
+					siteTag = "default"
+				}
+				walPath = filepath.Join(c.DataDir, "llmgen_"+siteTag+".wal.jsonl")
+			}
+			sec := c.Secret
+			if sec == "" {
+				sec = cfg.Secret
+			}
+			g := llmgen.NewWithSecret(c.Content.LLM, sec, walPath)
+			g.StartAsyncWorkers(2)
+			llmMu.Lock()
+			llmClosers = append(llmClosers, g.Close)
+			llmMu.Unlock()
+			return g
 		}
 		return nil
 	}
+	defer func() {
+		llmMu.Lock()
+		closers := make([]func(), len(llmClosers))
+		copy(closers, llmClosers)
+		llmMu.Unlock()
+		for _, fn := range closers {
+			fn()
+		}
+	}()
 	defer b.Close()
 
 	var (

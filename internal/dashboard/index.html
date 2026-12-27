@@ -85,7 +85,7 @@
         <div id="login-error" class="alert-err hidden" role="alert"></div>
         <button type="submit" class="btn btn-primary btn-block" data-i18n="login_submit">Đăng nhập an toàn</button>
       </form>
-      <div class="login-footer" id="login-footer-version">Mazetrix v1.5.0 &bull; &copy; 2026 PhuongNA (@misecx)</div>
+      <div class="login-footer" id="login-footer-version">Mazetrix v1.6.0 &bull; &copy; 2026 PhuongNA (@misecx)</div>
     </div>
   </div>
 
@@ -368,6 +368,8 @@
             </div>
             <div class="toolbar">
               <span class="badge badge-ok" id="ai-posture-badge" data-i18n="aip_state_active">4/4 Lá chắn Hoạt động</span>
+              <span class="badge badge-ok mono" id="ai-oob-pill" data-i18n="aip_oob_zero">OOB Silent Sink: 0 Outbound Dials</span>
+              <span class="badge badge-navy mono" id="ai-bandit-pill">Bandit: Arm 0 (&lt;50ns)</span>
               <span class="badge badge-navy mono" id="ai-ps-pill">Prompt Shield: BẬT (6 quy tắc)</span>
               <button type="button" class="btn btn-sm btn-tinted" id="btn-aip-goto-story" data-i18n="aip_btn_story">Bản đồ Đường đi</button>
               <button type="button" class="btn btn-sm btn-outline" id="btn-aip-goto-ps" data-i18n="aip_btn_ps">Prompt Shield</button>
@@ -590,6 +592,43 @@
 
       <!-- VIEW 5: Sessions, Correlated Actor Swarms & Attack Story Map (Option A Swimlane DAG + Option C Waterfall) -->
       <section id="view-sessions" class="view-pane hidden">
+        <!-- v1.6.0 AI SOC Deterministic Co-Pilot & Governed MCP HITL Approval Center -->
+        <div class="panel aisoc-panel" id="aisoc-copilot-panel">
+          <div class="panel-head panel-head-wrap">
+            <div class="panel-title-wrap">
+              <svg class="ic panel-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5L4.5 6v5.8c0 5 3.3 8.8 7.5 10.2 4.2-1.4 7.5-5.2 7.5-10.2V6L12 2.5z"/><path d="M9 12h6M12 9v6"/></svg>
+              <div>
+                <h2 data-i18n="aisoc_heading">AI SOC Co-Pilot &amp; Trung tâm Phê duyệt HITL (/api/v1/soc/mcp)</h2>
+                <div class="story-subtitle" data-i18n="aisoc_sub">Tóm tắt quy kết chiến dịch tất định 0-LLM (chống tiêm lệnh gián tiếp) kết hợp hàng đợi phê duyệt con người (HITL) và rào chắn CIDR &ge;/24.</div>
+              </div>
+            </div>
+            <div class="toolbar">
+              <span class="badge badge-ok mono" id="aisoc-mcp-pill">MCP: /api/v1/soc/mcp</span>
+              <span class="badge badge-navy mono" id="aisoc-hitl-badge" data-i18n="hitl_zero_pending">HITL: 0 chờ duyệt</span>
+              <button type="button" class="btn btn-sm btn-outline" id="btn-hitl-refresh" data-i18n="btn_refresh">Làm mới</button>
+            </div>
+          </div>
+          <div class="panel-body aisoc-grid">
+            <div class="aisoc-card" id="aisoc-narrative-card">
+              <div class="aisoc-card-head">
+                <span class="storage-k" data-i18n="aisoc_narr_title">Quy kết Chiến dịch Tất định (0-LLM Enum Template)</span>
+                <span class="badge badge-sky mono" id="aisoc-fw-pill">Baseline</span>
+              </div>
+              <div class="aisoc-narr-body" id="aisoc-narrative-box" role="status" aria-live="polite">
+                <p class="aisoc-narr-p" id="aisoc-narr-p1" data-i18n="aisoc_narr_idle">Chưa phát hiện chiến dịch AI Red-Team đa bước. Khi có tín hiệu (CyberStrike, Decepticon, ARTEX), Co-Pilot sẽ tổng hợp quy kết 100% từ enum an toàn.</p>
+                <p class="aisoc-narr-p mono" id="aisoc-narr-p2"></p>
+              </div>
+            </div>
+            <div class="aisoc-card" id="aisoc-hitl-card">
+              <div class="aisoc-card-head">
+                <span class="storage-k" data-i18n="aisoc_hitl_title">Hàng đợi Phê duyệt MCP Human-in-the-Loop (HITL)</span>
+                <span class="badge badge-ok mono" id="aisoc-edl-pill">EDL: 0/60 min</span>
+              </div>
+              <div class="hitl-queue-list" id="hitl-queue-list" role="region" aria-live="polite" aria-label="Pending MCP HITL Approvals"></div>
+            </div>
+          </div>
+        </div>
+
         <!-- Correlated Actor & AI Campaign Roster + Attack Story Panel -->
         <div class="panel attack-story-panel">
           <div class="panel-head panel-head-wrap">
@@ -1285,7 +1324,7 @@
                   <select id="sink-format" class="ctrl-select">
                     <option value="wazuh_json">Wazuh JSON (mazetrix)</option>
                     <option value="ecs">Elastic ECS 8.11</option>
-                    <option value="ocsf">OCSF v1.1 (Detection Finding)</option>
+                    <option value="ocsf">OCSF v1.3 (Detection Finding 2004 + AI Attribution)</option>
                     <option value="cef">ArcSight / Sentinel CEF</option>
                     <option value="leef">IBM QRadar LEEF 2.0</option>
                     <option value="rfc5424">Syslog RFC 5424</option>
@@ -1363,7 +1402,7 @@
               <select id="export-format" class="ctrl-select" aria-label="Export Log Format">
                 <option value="wazuh_json">Wazuh JSON (mazetrix)</option>
                 <option value="ecs">Elastic ECS 8.11</option>
-                <option value="ocsf">OCSF v1.1 (Detection Finding)</option>
+                <option value="ocsf">OCSF v1.3 (Detection Finding 2004 + AI Attribution)</option>
                 <option value="cef">ArcSight / Sentinel CEF</option>
                 <option value="leef">IBM QRadar LEEF 2.0</option>
                 <option value="rfc5424">Syslog RFC 5424</option>
@@ -1494,6 +1533,12 @@
                   <option value="soc_responder">soc_responder</option>
                   <option value="super_admin">super_admin</option>
                 </select>
+                <select id="key-scope" class="ctrl-select" aria-label="SOC MCP Scope">
+                  <option value="" data-i18n="key_scope_role">Theo quyền Role mặc định</option>
+                  <option value="mzk_soc_read">MCP: mzk_soc_read (Read-Only)</option>
+                  <option value="mzk_soc_triage" class="ee-scope-opt">MCP: mzk_soc_triage (Read + Triage)</option>
+                  <option value="mzk_soc_respond" class="ee-scope-opt">MCP: mzk_soc_respond (Propose HITL)</option>
+                </select>
                 <button type="submit" class="btn btn-primary btn-sm" data-i18n="usr_btn_new_key">Tạo API Key</button>
               </form>
               <div id="apikey-created-box" class="terminal-box hidden mt-12">
@@ -1523,7 +1568,7 @@
 
       <!-- Institutional Footer -->
       <footer class="workspace-footer">
-        <span id="footer-product-version">Mazetrix CE v1.5.0 &bull; ASM &amp; Cyber Deception Platform</span>
+        <span id="footer-product-version">Mazetrix CE v1.6.0 &bull; ASM &amp; Cyber Deception Platform</span>
         <span id="workspace-copyright">&copy; 2026 PhuongNA (@misecx). Licensed under GNU AGPL-3.0.</span>
       </footer>
     </main>

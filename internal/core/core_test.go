@@ -225,3 +225,21 @@ func TestCleanIdleSessionsAreDroppedEarly(t *testing.T) {
 		t.Fatal("a session with signals was dropped before a day passed")
 	}
 }
+
+func TestV160SoftVsHardOOBCallbackEscapeParity(t *testing.T) {
+	s, _ := newStore(t, nil)
+
+	// 35-pt soft oob_callback_probe (< 60) must keep CanEscape=true so false-positive PoW escape works (F2-D).
+	softSess := s.Get("198.51.100.71", "Mozilla/5.0")
+	s.Signal(softSess, "oob_callback_probe", 35, "/api/preview", "soft 24-hex sink")
+	if !s.CanEscape(softSess) {
+		t.Fatal("35-pt soft oob_callback_probe must remain eligible for PoW Escape")
+	}
+
+	// 75-pt hard oob_callback_probe (>= 60) sets HasHardSignal=true and denies self-service PoW Escape (F03).
+	hardSess := s.Get("198.51.100.72", "Mozilla/5.0")
+	s.Signal(hardSess, "oob_callback_probe", 75, "/api/import", "a1b2.oob.cyberstrike.io")
+	if s.CanEscape(hardSess) || s.Escape(hardSess) {
+		t.Fatal("75-pt hard oob_callback_probe must disqualify self-service PoW Escape")
+	}
+}

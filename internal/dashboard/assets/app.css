@@ -2498,10 +2498,119 @@ html[data-theme="dark"] .toast {
   background: var(--bg-surface);
 }
 
+/* v1.6.0 AI SOC Deterministic Co-Pilot & Governed MCP HITL Approval Center */
+.aisoc-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: stretch;
+}
+.aisoc-card {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-light);
+  border-radius: var(--r-card);
+  padding: 13px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.aisoc-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.aisoc-card-head .badge {
+  max-width: 100%;
+  height: auto;
+  min-height: 24px;
+  padding-top: 3px;
+  padding-bottom: 3px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+.aisoc-narr-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.aisoc-narr-p {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink-heading);
+  overflow-wrap: anywhere;
+  margin: 0;
+}
+.aisoc-narr-p.mono {
+  font-size: 11.5px;
+  color: var(--ink-secondary);
+}
+.hitl-queue-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.hitl-empty {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink-secondary);
+  padding: 10px 12px;
+  border-radius: var(--r-ctrl);
+  border: 1px dashed var(--border-strong);
+  background: var(--bg-surface);
+  overflow-wrap: anywhere;
+}
+.hitl-prop-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--brand-border);
+  border-radius: var(--r-ctrl);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+.hitl-prop-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.hitl-prop-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-heading);
+  overflow-wrap: anywhere;
+}
+.hitl-prop-meta {
+  font-size: 11.3px;
+  line-height: 1.4;
+  color: var(--ink-secondary);
+  overflow-wrap: anywhere;
+}
+.hitl-prop-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.hitl-prop-actions .btn {
+  min-height: 28px;
+}
+
 /* Responsive Media Queries (MUST remain AFTER all component grid declarations) */
 @media (max-width: 1240px) {
   .cockpit-strip-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .ai-shield-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .aisoc-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 767px) {
   .cockpit-strip-6 { grid-template-columns: repeat(2, minmax(0, 1fr)); }

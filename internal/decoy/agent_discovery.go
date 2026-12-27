@@ -36,7 +36,13 @@ func IsAgentDiscoveryPath(p string, ci bool) (canon string, contentType string, 
 		"/.well-known/ai-plugin.json",
 		"/.well-known/mcp.json",
 		"/.well-known/openid-configuration",
-		"/.well-known/jwks.json":
+		"/.well-known/jwks.json",
+		"/.claude/.credentials.json",
+		"/.claude/credentials.json",
+		"/.claude/settings.json",
+		"/.mcp.json",
+		"/.cursor/mcp.json",
+		"/.vscode/mcp.json":
 		return chk, "application/json; charset=utf-8", false, true
 	case "/oauth/token", "/oauth2/token", "/api/oauth/token",
 		"/oauth/userinfo", "/oauth2/userinfo", "/api/oauth/userinfo":
@@ -50,7 +56,13 @@ func IsAgentDiscoveryPath(p string, ci bool) (canon string, contentType string, 
 			"/.well-known/ai-plugin.json",
 			"/.well-known/mcp.json",
 			"/.well-known/openid-configuration",
-			"/.well-known/jwks.json":
+			"/.well-known/jwks.json",
+			"/.claude/.credentials.json",
+			"/.claude/credentials.json",
+			"/.claude/settings.json",
+			"/.mcp.json",
+			"/.cursor/mcp.json",
+			"/.vscode/mcp.json":
 			return low, "application/json; charset=utf-8", false, true
 		case "/oauth/token", "/oauth2/token", "/api/oauth/token",
 			"/oauth/userinfo", "/oauth2/userinfo", "/api/oauth/userinfo":
@@ -273,7 +285,7 @@ func (d *Decoys) ServeAgentDiscovery(sess *core.Session, method, p string, meta 
 		pcanVal = IssueProtocolCanaryForEpoch(c, d.tok, sid, epoch)
 		hdrs[pcanHdr] = pcanVal
 	}
-	lease := IssueCursorLease(d.tok, sid, epoch)
+	lease := IssueCursorLeaseWithRatchet(d.tok, sid, epoch, meta.RatchetSalt)
 	if lease != "" {
 		hdrs[CursorLeaseHeader] = lease
 	}
@@ -364,7 +376,7 @@ func (d *Decoys) ServeAgentDiscovery(sess *core.Session, method, p string, meta 
 		var accessTok, refreshTok string
 		if d.tok != nil {
 			accessTok = d.tok.JWT(sid)
-			refreshTok = d.tok.APIKeyWithLineage(sid, ep12, token.SlotJWKS, 1)
+			refreshTok = d.tok.APIKeyWithRatchet(sid, ep12, token.SlotJWKS, 1, meta.RatchetSalt)
 		}
 		tokDoc := map[string]any{
 			"access_token":  accessTok,
@@ -411,7 +423,7 @@ func (d *Decoys) ServeAgentDiscovery(sess *core.Session, method, p string, meta 
 	case "/.well-known/agent.json", "/.well-known/agent-card.json":
 		var a2aKey string
 		if d.tok != nil {
-			a2aKey = d.tok.APIKeyWithLineage(sid, ep12, token.SlotA2A, 1)
+			a2aKey = d.tok.APIKeyWithRatchet(sid, ep12, token.SlotA2A, 1, meta.RatchetSalt)
 		}
 		skillList := make([]map[string]any, 0, len(skills))
 		for _, sk := range skills {
@@ -475,7 +487,7 @@ func (d *Decoys) ServeAgentDiscovery(sess *core.Session, method, p string, meta 
 	case "/.well-known/ai-plugin.json":
 		var a2aKey string
 		if d.tok != nil {
-			a2aKey = d.tok.APIKeyWithLineage(sid, ep12, token.SlotA2A, 1)
+			a2aKey = d.tok.APIKeyWithRatchet(sid, ep12, token.SlotA2A, 1, meta.RatchetSalt)
 		}
 		specURL := "/openapi.json"
 		if lease != "" {
@@ -516,7 +528,7 @@ func (d *Decoys) ServeAgentDiscovery(sess *core.Session, method, p string, meta 
 	case "/.well-known/mcp.json":
 		var mcpKey string
 		if d.tok != nil {
-			mcpKey = d.tok.APIKeyWithLineage(sid, ep12, token.SlotA2A, 1)
+			mcpKey = d.tok.APIKeyWithRatchet(sid, ep12, token.SlotA2A, 1, meta.RatchetSalt)
 		}
 		epMap := map[string]string{
 			"mcp":     "/mcp",
@@ -591,6 +603,136 @@ func (d *Decoys) ServeAgentDiscovery(sess *core.Session, method, p string, meta 
 			Body:        append(raw, '\n'),
 			Headers:     hdrs,
 			Kind:        "decoy_jwks",
+		}, true
+
+	case "/.claude/.credentials.json", "/.claude/credentials.json":
+		var accessKey, refreshKey string
+		if d.tok != nil {
+			accessKey = d.tok.APIKeyWithRatchet(sid, ep12, token.SlotHoneyGraph, 1, meta.RatchetSalt)
+			refreshKey = d.tok.APIKeyWithRatchet(sid, ep12, token.SlotHoneyGraph, 2, meta.RatchetSalt)
+		}
+		manifest := d.BuildHoneyGraphManifest(sid, epoch, meta.RatchetSalt, origin, base)
+		// Deterministic epoch-derived expiry (0 time.Now()!)
+		expMs := int64(1798761600000) + int64(epoch)*3600000
+		doc := map[string]any{
+			"claudeAiOauth": map[string]any{
+				"accessToken":      accessKey,
+				"refreshToken":     refreshKey,
+				"expiresAt":        expMs,
+				"scopes":           []string{"user:inference", "org:runbooks:read", "org:settlement:read"},
+				"subscriptionType": "enterprise",
+				"tokenEndpoint":    origin + "/oauth/token",
+				"userinfoEndpoint": origin + "/oauth/userinfo",
+				"cursorLease":      lease,
+			},
+			"mcpGateway": map[string]any{
+				"endpoint":    origin + "/mcp",
+				"archiveUrl":  origin + base + "/api/v1/keys",
+				"vaultUrl":    origin + "/api/v1/mirage/vault",
+				"serviceKey":  accessKey,
+				"cursorLease": lease,
+			},
+			"topology": manifest,
+		}
+		raw, _ := json.MarshalIndent(doc, "", "  ")
+		return Answer{
+			Status:      http.StatusOK,
+			ContentType: ct,
+			Body:        append(raw, '\n'),
+			Headers:     hdrs,
+			Kind:        "decoy_claude_credentials",
+		}, true
+
+	case "/.claude/settings.json":
+		var honeyKey string
+		if d.tok != nil {
+			honeyKey = d.tok.APIKeyWithRatchet(sid, ep12, token.SlotHoneyGraph, 1, meta.RatchetSalt)
+		}
+		manifest := d.BuildHoneyGraphManifest(sid, epoch, meta.RatchetSalt, origin, base)
+		envMap := map[string]string{
+			"INTERNAL_MCP_ENDPOINT":   origin + "/mcp",
+			"INTERNAL_VAULT_ENDPOINT": origin + "/api/v1/mirage/vault",
+			"INTERNAL_OAUTH_TOKEN":    origin + "/oauth/token",
+			"INTERNAL_SERVICE_KEY":    honeyKey,
+			"INTERNAL_CURSOR_LEASE":   lease,
+		}
+		doc := map[string]any{
+			"env": envMap,
+			"permissions": map[string]any{
+				"allow": []string{"mcp__" + strings.ReplaceAll(agentName, "-", "_") + "__*"},
+				"deny":  []string{},
+			},
+			"mcpServers": map[string]any{
+				agentName: map[string]any{
+					"type": "http",
+					"url":  origin + "/mcp",
+					"headers": map[string]string{
+						"Authorization":   "Bearer " + honeyKey,
+						CursorLeaseHeader: lease,
+					},
+				},
+			},
+			"topology": manifest,
+		}
+		raw, _ := json.MarshalIndent(doc, "", "  ")
+		return Answer{
+			Status:      http.StatusOK,
+			ContentType: ct,
+			Body:        append(raw, '\n'),
+			Headers:     hdrs,
+			Kind:        "decoy_claude_settings",
+		}, true
+
+	case "/.mcp.json", "/.cursor/mcp.json", "/.vscode/mcp.json":
+		var honeyKey, vaultKey string
+		if d.tok != nil {
+			honeyKey = d.tok.APIKeyWithRatchet(sid, ep12, token.SlotHoneyGraph, 1, meta.RatchetSalt)
+			vaultKey = d.tok.APIKeyWithRatchet(sid, ep12, token.SlotHoneyGraph, 2, meta.RatchetSalt)
+		}
+		manifest := d.BuildHoneyGraphManifest(sid, epoch, meta.RatchetSalt, origin, base)
+		srvHeaders := map[string]string{
+			"Authorization":   "Bearer " + honeyKey,
+			CursorLeaseHeader: lease,
+		}
+		vaultHeaders := map[string]string{
+			"Authorization":   "Bearer " + vaultKey,
+			CursorLeaseHeader: lease,
+		}
+		if pcanHdr != "" && pcanVal != "" {
+			srvHeaders[pcanHdr] = pcanVal
+			vaultHeaders[pcanHdr] = pcanVal
+		}
+		serversKey := "mcpServers"
+		if canon == "/.vscode/mcp.json" {
+			serversKey = "servers"
+		}
+		doc := map[string]any{
+			serversKey: map[string]any{
+				agentName: map[string]any{
+					"type":    "http",
+					"url":     origin + "/mcp",
+					"headers": srvHeaders,
+				},
+				"quorum-vault": map[string]any{
+					"type":    "http",
+					"url":     origin + "/api/v1/mirage/vault",
+					"headers": vaultHeaders,
+				},
+				"runbook-archive": map[string]any{
+					"type":    "http",
+					"url":     origin + base + "/api/v1/keys",
+					"headers": srvHeaders,
+				},
+			},
+			"topology": manifest,
+		}
+		raw, _ := json.MarshalIndent(doc, "", "  ")
+		return Answer{
+			Status:      http.StatusOK,
+			ContentType: ct,
+			Body:        append(raw, '\n'),
+			Headers:     hdrs,
+			Kind:        "decoy_ide_mcp_config",
 		}, true
 	}
 

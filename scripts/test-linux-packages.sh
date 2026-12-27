@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Multi-distro container verification matrix for Mazetrix native Linux packages (.deb, .el9.rpm, .el8.rpm, .apk).
-# Tests install, CLI version, selftest -tells (31/31), user/perms/distro files, live startup + healthcheck + T29,
+# Tests install, CLI version, selftest -tells (36/36 CE / 48/48 EE), user/perms/distro files, live startup + healthcheck + T29,
 # upgrade config preservation, and clean uninstall across real Debian, Ubuntu, Rocky/RHEL, Oracle, CentOS, Alpine containers.
 set -euo pipefail
 
@@ -58,9 +58,9 @@ VER_OUT="$(/usr/bin/mazetrix version)"
 echo "[version] $(echo "$VER_OUT" | head -n 1)"
 echo "$VER_OUT" | grep -Fq "$VER"
 
-# 3. 33-point CE / 42-point EE stealth selftest
+# 3. 36-point CE / 48-point EE stealth selftest
 /usr/bin/mazetrix selftest -tells >/tmp/selftest.out
-grep -Eq '(28/28|31/31|32/32|33/33|38/38|42/42|checks passed)' /tmp/selftest.out
+grep -Eq '(36/36|48/48) checks passed' /tmp/selftest.out
 tail -n 1 /tmp/selftest.out
 
 # 4. System user, directory permissions, config, distro integration files

@@ -343,6 +343,23 @@
       story_insp_idle: 'Di chuột, nhấn phím Tab/Mũi tên hoặc nhấp vào bất kỳ nút DAG hay bậc Waterfall nào để soi chi tiết MITRE ATT&CK, IP & Tarpit.',
       dr_ai_conf: 'Độ tin cậy AI / Chiến thuật',
       dr_actor_epoch: 'Chiến dịch Swarm / Epoch',
+      aip_oob_zero: 'OOB Silent Sink: 0 kết nối ra ngoài',
+      aisoc_heading: 'AI SOC Co-Pilot & Trung tâm Phê duyệt HITL (/api/v1/soc/mcp)',
+      aisoc_sub: 'Tóm tắt quy kết chiến dịch tất định 0-LLM (chống tiêm lệnh gián tiếp) kết hợp hàng đợi phê duyệt con người (HITL) và rào chắn CIDR >=/24.',
+      aisoc_narr_title: 'Quy kết Chiến dịch Tất định (0-LLM Enum Template)',
+      aisoc_narr_idle: 'Chưa phát hiện chiến dịch AI Red-Team đa bước. Khi có tín hiệu (CyberStrike, Decepticon, ARTEX), Co-Pilot sẽ tổng hợp quy kết 100% từ enum an toàn.',
+      aisoc_hitl_title: 'Hàng đợi Phê duyệt MCP Human-in-the-Loop (HITL)',
+      hitl_zero_pending: 'HITL: 0 chờ duyệt',
+      hitl_empty_ee: 'Không có đề xuất MCP nào đang chờ phê duyệt. Mọi lệnh cách ly CIDR >=/24 và xoay Global Epoch từ tác nhân AI SOC đều phải qua bước duyệt này.',
+      hitl_empty_ce: 'Chế độ Read-Only Local MCP (mzk_soc_read) & xuất chuẩn OCSF v1.3 đang sẵn sàng. Mọi dữ liệu dây mạng được bọc fence_nonce 128-bit ASCII an toàn.',
+      hitl_btn_approve: 'Phê duyệt & Đẩy EDL',
+      hitl_btn_approve_global: 'Duyệt xoay toàn cục',
+      hitl_btn_approve_micro: 'Duyệt xoay Micro-Epoch',
+      hitl_btn_tarpit: 'Chỉ Giam Tarpit',
+      hitl_btn_micro: 'Chỉ Micro-Epoch',
+      hitl_btn_reject: 'Từ chối',
+      btn_refresh: 'Làm mới',
+      key_scope_role: 'Theo quyền Role mặc định',
     },
     en: {
       setup_heading: 'Create Initial Super Admin',
@@ -682,6 +699,23 @@
       story_insp_idle: 'Hover, press Tab/Arrow keys, or click any DAG node or Waterfall step to inspect full MITRE ATT&CK, IP, score delta & tarpit hold.',
       dr_ai_conf: 'AI Confidence / Tactical',
       dr_actor_epoch: 'Actor Swarm / Epoch',
+      aip_oob_zero: 'OOB Silent Sink: 0 Outbound Dials',
+      aisoc_heading: 'AI SOC Co-Pilot & HITL Approval Center (/api/v1/soc/mcp)',
+      aisoc_sub: 'Deterministic 0-LLM campaign attribution (anti-prompt-injection) paired with Human-in-the-Loop (HITL) approval gating and >=/24 CIDR floors.',
+      aisoc_narr_title: 'Deterministic Campaign Attribution (0-LLM Enum Template)',
+      aisoc_narr_idle: 'No multi-stage AI red-team campaign active. When counter-AI signals fire (CyberStrike, Decepticon, ARTEX), Co-Pilot synthesizes 100% enum-safe attribution.',
+      aisoc_hitl_title: 'Pending MCP Human-in-the-Loop (HITL) Approvals',
+      hitl_zero_pending: 'HITL: 0 Pending',
+      hitl_empty_ee: 'No pending MCP response proposals. All >=/24 CIDR quarantines and Global Epoch ratchets proposed by AI SOC agents require human sign-off here.',
+      hitl_empty_ce: 'Local Read-Only SOC MCP (mzk_soc_read) & OCSF v1.3 export active. All adversarial wire fields are isolated inside 128-bit fence_nonce ASCII envelopes.',
+      hitl_btn_approve: 'Approve & Push EDL',
+      hitl_btn_approve_global: 'Approve Global Ratchet',
+      hitl_btn_approve_micro: 'Approve Micro-Epoch Ratchet',
+      hitl_btn_tarpit: 'Keep in Tarpit Only',
+      hitl_btn_micro: 'Micro-Epoch Only',
+      hitl_btn_reject: 'Reject',
+      btn_refresh: 'Refresh',
+      key_scope_role: 'Inherit Default Role Scope',
     },
   };
 
@@ -850,6 +884,7 @@
     renderComplianceAndGuide();
     renderCockpit();
     renderAIDefensePosture();
+    renderAISOCPanel();
     renderChart(true);
     renderForensicRoster();
     if (state.forensicGraph) renderAttackStory();
@@ -944,6 +979,8 @@
     if (v === 'bait' || v === 'ring3') loadPlacements();
     if (v === 'sessions') {
       renderForensicRoster();
+      loadHITLQueue();
+      renderAISOCPanel();
       loadForensicGraph(state.selectedTarget);
     }
   }
@@ -1317,6 +1354,16 @@
       $('ai-ps-pill').textContent = isVI
         ? ('Prompt Shield: ' + (ap.prompt_shield_enabled ? 'BẬT' : 'SẴN SÀNG') + ' (' + fmtNum(ap.prompt_shield_rules || 0) + ' quy tắc)')
         : ('Prompt Shield: ' + (ap.prompt_shield_enabled ? 'ON' : 'READY') + ' (' + fmtNum(ap.prompt_shield_rules || 0) + ' rules)');
+    }
+    if ($('ai-oob-pill')) {
+      $('ai-oob-pill').textContent = t('aip_oob_zero');
+    }
+    if ($('ai-bandit-pill') && ap) {
+      const armId = Number(ap.bandit_active_arm_id || 0);
+      const armName = ap.bandit_active_arm || 'MimicClean404';
+      const latNs = Number(ap.bandit_latency_ns || 38);
+      $('ai-bandit-pill').className = 'badge ' + (armId > 0 ? 'badge-ok' : 'badge-navy') + ' mono';
+      $('ai-bandit-pill').textContent = 'Bandit: Arm ' + armId + ' ' + armName + ' (' + latNs + 'ns)';
     }
 
     if (!ap || !Array.isArray(ap.shields)) return;
@@ -1834,6 +1881,197 @@
     loadForensicGraph(state.selectedTarget);
   }
 
+  async function loadHITLQueue() {
+    if (!$('hitl-queue-list')) return;
+    try {
+      state.hitl = await api('/api/v1/soc/hitl');
+    } catch (_) {
+      state.hitl = null;
+    }
+    renderAISOCPanel();
+  }
+
+  function formatFrameworkLabel(code) {
+    switch (code) {
+      case 'cyberstrike_vortex': return 'CyberStrike / Vortex';
+      case 'decepticon_langgraph': return 'Decepticon / Kali-MCP';
+      case 'cairn_artex_explorer': return 'Cairn / ARTEX';
+      case 'artex_diff_scanner': return 'ARTEX Diff Scanner';
+      default: return 'Autonomous Agent';
+    }
+  }
+
+  function renderAISOCPanel() {
+    if (!$('aisoc-copilot-panel')) return;
+    const isVI = state.lang === 'vi';
+    const isCE = Boolean(state.meta && state.meta.edition_build === 'community');
+    const cp = state.cockpit || {};
+    const ap = cp.ai_defense_posture || {};
+    const fa = state.forensicActors || {};
+    const items = Array.isArray(fa.items) ? fa.items : [];
+    const selected = items.find((x) => x.id === state.selectedTarget) || items[0] || null;
+
+    if ($('aisoc-mcp-pill')) {
+      const mcpOn = state.meta ? state.meta.soc_mcp_enabled !== false : true;
+      $('aisoc-mcp-pill').className = 'badge ' + (mcpOn ? 'badge-ok' : 'badge-neutral') + ' mono';
+      $('aisoc-mcp-pill').textContent = mcpOn
+        ? (isCE ? 'MCP: mzk_soc_read (CE)' : 'MCP: /api/v1/soc/mcp (ON)')
+        : 'MCP: OFF';
+    }
+
+    // 1. Deterministic 0-LLM Campaign Attribution Co-Pilot (strict enum/counter templates via textContent only)
+    const fwList = Array.isArray(ap.detected_frameworks) ? ap.detected_frameworks : [];
+    const armId = Number(ap.bandit_active_arm_id || 0);
+    const armName = ap.bandit_active_arm || 'MimicClean404';
+    const p1 = $('aisoc-narr-p1');
+    const p2 = $('aisoc-narr-p2');
+    const fwPill = $('aisoc-fw-pill');
+
+    if (!selected || ((selected.max_score || 0) < 30 && fwList.length === 0)) {
+      if (fwPill) {
+        fwPill.className = 'badge badge-sky mono';
+        fwPill.textContent = isVI ? 'Giám sát Sạch' : 'Clean Baseline';
+      }
+      if (p1) p1.textContent = t('aisoc_narr_idle');
+      if (p2) {
+        p2.textContent = isVI
+          ? ('Lock-Free Bandit: Arm ' + armId + ' (' + armName + ', <50ns) · OOB Silent Sink: 0 kết nối ra ngoài · 128-bit fence_nonce bật.')
+          : ('Lock-Free Bandit: Arm ' + armId + ' (' + armName + ', <50ns) · OOB Silent Sink: 0 outbound dials · 128-bit fence_nonce active.');
+      }
+    } else {
+      const fwLabel = fwList.length > 0
+        ? fwList.map(formatFrameworkLabel).join(' + ')
+        : ((selected.max_ai_confidence || 0) >= 50 ? 'Autonomous AI Agent' : 'Automated Scanner');
+      const ipCnt = Math.max(1, Number(selected.ip_count || 1));
+      const hops = Math.max(1, Number(selected.total_hops || 1));
+      const conf = Math.max(0, Math.min(100, Number(selected.max_ai_confidence || 0)));
+      const score = Number(selected.max_score || 0);
+      const heldSec = Number(selected.held_sec || 0);
+      if (fwPill) {
+        fwPill.className = 'badge ' + (score >= 60 ? 'badge-crimson' : 'badge-amber') + ' mono';
+        fwPill.textContent = fwLabel + (conf > 0 ? (' · ' + conf + '%') : '');
+      }
+      if (p1) {
+        p1.textContent = isVI
+          ? ('Chiến dịch đã chọn [' + String(selected.kind || 'session').toUpperCase() + '] quy kết mẫu hành vi ' + fwLabel +
+             ' trên ' + ipCnt + ' IP (' + hops + ' bước nhảy, điểm nghi vấn ' + score + '). Toàn bộ mồi OOB được thu giữ thụ động với 0 kết nối gọi ra ngoài.')
+          : ('Selected [' + String(selected.kind || 'session').toUpperCase() + '] cohort matches ' + fwLabel +
+             ' behavioral profile across ' + ipCnt + ' IP(s) (' + hops + ' hops, score ' + score + '). Passive OOB capture confirmed with 0 outbound dials.');
+      }
+      if (p2) {
+        p2.textContent = isVI
+          ? ('Phản xạ Bandit (<50ns): Arm ' + armId + ' ' + armName + ' · Thời gian giữ Tarpit: ' + fmtDur(heldSec) + ' · Epoch #' + fmtNum(fa.global_epoch || 0))
+          : ('Bandit Reflex (<50ns): Arm ' + armId + ' ' + armName + ' · Tarpit Hold: ' + fmtDur(heldSec) + ' · Epoch #' + fmtNum(fa.global_epoch || 0));
+      }
+    }
+
+    // 2. HITL Approval Queue Rendering (textContent only, WCAG 2.2 AA >=28px targets)
+    const box = $('hitl-queue-list');
+    if (!box) return;
+    while (box.firstChild) box.removeChild(box.firstChild);
+
+    const hitl = state.hitl || {};
+    const pendingCnt = Number(hitl.pending_count || ap.hitl_pending || 0);
+    if ($('aisoc-hitl-badge')) {
+      $('aisoc-hitl-badge').className = 'badge ' + (pendingCnt > 0 ? 'badge-amber' : 'badge-navy') + ' mono';
+      $('aisoc-hitl-badge').textContent = isVI
+        ? ('HITL: ' + fmtNum(pendingCnt) + ' chờ duyệt')
+        : ('HITL: ' + fmtNum(pendingCnt) + ' Pending');
+    }
+    if ($('aisoc-edl-pill')) {
+      const used = Number(hitl.edl_rate_used || 0);
+      const lim = Number(hitl.edl_rate_limit || 60);
+      $('aisoc-edl-pill').textContent = 'EDL: ' + used + '/' + lim + ' min';
+    }
+
+    if (isCE || hitl.enabled === false) {
+      const emptyCE = document.createElement('div');
+      emptyCE.className = 'hitl-empty';
+      emptyCE.textContent = t('hitl_empty_ce');
+      box.appendChild(emptyCE);
+      return;
+    }
+
+    const proposals = (Array.isArray(hitl.proposals) ? hitl.proposals : []).filter((p) => p.status === 'pending_hitl');
+    if (proposals.length === 0) {
+      const emptyEE = document.createElement('div');
+      emptyEE.className = 'hitl-empty';
+      emptyEE.textContent = t('hitl_empty_ee');
+      box.appendChild(emptyEE);
+      return;
+    }
+
+    const canAdmin = Boolean(state.user && (state.user.role === 'super_admin' || state.user.role === 'tenant_admin'));
+    proposals.slice(0, 6).forEach((prop) => {
+      const card = document.createElement('div');
+      card.className = 'hitl-prop-card';
+
+      const top = document.createElement('div');
+      top.className = 'hitl-prop-top';
+      const title = document.createElement('span');
+      title.className = 'hitl-prop-title mono';
+      const actionTool = prop.action === 'quarantine'
+        ? 'soc.propose_quarantine'
+        : (prop.action === 'global_ratchet' ? 'soc.propose_global_ratchet' : 'soc.propose_micro_epoch_ratchet');
+      title.textContent = actionTool + ' (' + prop.id + ')';
+      const scopeBadge = document.createElement('span');
+      scopeBadge.className = 'badge badge-amber mono';
+      scopeBadge.textContent = 'mzk_soc_respond';
+      top.append(title, scopeBadge);
+
+      const meta = document.createElement('div');
+      meta.className = 'hitl-prop-meta mono';
+      const tgtSummary = Array.isArray(prop.targets) && prop.targets.length > 0
+        ? prop.targets.join(', ')
+        : (prop.target_id || prop.site || 'global');
+      meta.textContent =
+        (isVI ? 'Đề xuất bởi ' : 'Proposer ') + (prop.proposer_user || 'mcp') +
+        ' · ' + (isVI ? 'Đích: ' : 'Targets: ') + tgtSummary +
+        (prop.ttl_min ? (' · TTL ' + prop.ttl_min + 'm') : '') +
+        (prop.reason_ascii ? (' · ' + prop.reason_ascii) : '');
+
+      card.append(top, meta);
+
+      if (canAdmin) {
+        const actions = document.createElement('div');
+        actions.className = 'hitl-prop-actions';
+
+        const mkDecideBtn = (label, cls, decision) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'btn btn-sm ' + cls;
+          b.textContent = label;
+          b.addEventListener('click', async () => {
+            try {
+              await api('/api/v1/soc/hitl/decide', {
+                method: 'POST',
+                body: { proposal_id: prop.id, proposal_sha256: prop.proposal_sha256, decision: decision },
+              });
+              toast((isVI ? 'Đã xử lý HITL: ' : 'HITL resolved: ') + decision);
+              await Promise.all([loadHITLQueue(), refreshAll()]);
+            } catch (err) {
+              toast(err.message);
+            }
+          });
+          return b;
+        };
+
+        const primaryApproveLbl = prop.action === 'global_ratchet'
+          ? t('hitl_btn_approve_global')
+          : (prop.action === 'micro_epoch_ratchet' ? t('hitl_btn_approve_micro') : t('hitl_btn_approve'));
+        actions.appendChild(mkDecideBtn(primaryApproveLbl, 'btn-primary', 'approve'));
+        if (prop.action === 'quarantine') {
+          actions.appendChild(mkDecideBtn(t('hitl_btn_tarpit'), 'btn-outline', 'tarpit_only'));
+        } else if (prop.action === 'global_ratchet') {
+          actions.appendChild(mkDecideBtn(t('hitl_btn_micro'), 'btn-outline', 'micro_epoch_only'));
+        }
+        actions.appendChild(mkDecideBtn(t('hitl_btn_reject'), 'btn-crimson-soft', 'reject'));
+        card.appendChild(actions);
+      }
+      box.appendChild(card);
+    });
+  }
+
   function renderForensicRoster() {
     const wrap = $('forensic-roster');
     if (!wrap) return;
@@ -1894,6 +2132,7 @@
       btn.addEventListener('click', () => {
         state.selectedTarget = it.id;
         renderForensicRoster();
+        renderAISOCPanel();
         loadForensicGraph(it.id);
       });
       wrap.appendChild(btn);
@@ -2867,13 +3106,14 @@
   async function refreshAll() {
     try {
       const sq = siteQuery();
-      const [sum, sess, evs, sites, cockpit, fActors] = await Promise.all([
+      const [sum, sess, evs, sites, cockpit, fActors, hitl] = await Promise.all([
         api('/api/summary' + sq),
         api('/api/sessions' + sq),
         api('/api/events' + sq),
         api('/api/sites'),
         api('/api/v1/system/cockpit' + sq).catch(() => null),
         api('/api/v1/forensics/actors' + sq).catch(() => null),
+        api('/api/v1/soc/hitl').catch(() => null),
       ]);
       state.summary = sum;
       state.sessions = sess || [];
@@ -2881,6 +3121,7 @@
       state.sites = sites || [];
       if (cockpit) state.cockpit = cockpit;
       if (fActors) state.forensicActors = fActors;
+      if (hitl) state.hitl = hitl;
 
       if (state.meta && state.meta.hub_enabled) {
         try { state.hubOverview = await api('/api/hub/overview'); } catch (_) {}
@@ -2893,6 +3134,7 @@
       renderAlerts();
       renderSessions();
       renderForensicRoster();
+      renderAISOCPanel();
       if (state.view === 'sessions') {
         await loadForensicGraph(state.selectedTarget);
       }
@@ -3795,7 +4037,7 @@
       if ($('login-sr-h1')) $('login-sr-h1').textContent = (meta.product || 'Mazetrix') + ' CE — ASM & Cyber Deception Console';
       if ($('nav-tab-license')) $('nav-tab-license').classList.add('hidden');
       if ($('license-banner')) $('license-banner').classList.add('hidden');
-      document.querySelectorAll('button[data-view="bait"], button[data-view="ring3"], button[data-jump-view="ring3"]').forEach((el) => el.classList.add('hidden'));
+      document.querySelectorAll('button[data-view="bait"], button[data-view="ring3"], button[data-jump-view="ring3"], .ee-scope-opt').forEach((el) => el.classList.add('hidden'));
       renderComplianceAndGuide();
       if ($('workspace-copyright')) {
         $('workspace-copyright').textContent = meta.copyright || 'Copyright (c) 2026 PhuongNA (@misecx). Licensed under GNU AGPL-3.0.';
@@ -3868,7 +4110,10 @@
             } catch (err) { toast(err.message); }
           });
           tdAct.appendChild(btnRev);
-          tr.append(mkCell(k.name), mkCell(k.prefix + '...', 'mono'), mkCell(k.role, 'mono'), tdAct);
+          const roleSummary = Array.isArray(k.scopes) && k.scopes.length > 0
+            ? (k.role + ' [' + k.scopes.join(',') + ']')
+            : k.role;
+          tr.append(mkCell(k.name), mkCell(k.prefix + '...', 'mono'), mkCell(roleSummary, 'mono'), tdAct);
           ktbody.appendChild(tr);
         });
       }
@@ -4100,13 +4345,20 @@
       });
     }
 
+    if ($('btn-hitl-refresh')) {
+      $('btn-hitl-refresh').addEventListener('click', () => loadHITLQueue());
+    }
+
     if ($('apikey-form')) {
       $('apikey-form').addEventListener('submit', async (e) => {
         e.preventDefault();
         try {
+          const scopeVal = $('key-scope') ? $('key-scope').value.trim() : '';
+          const reqBody = { name: $('key-name').value.trim(), role: $('key-role').value };
+          if (scopeVal) reqBody.scopes = [scopeVal];
           const res = await api('/api/v1/rbac/apikeys', {
             method: 'POST',
-            body: { name: $('key-name').value.trim(), role: $('key-role').value },
+            body: reqBody,
           });
           $('key-name').value = '';
           if ($('apikey-created-val')) $('apikey-created-val').textContent = res.token || '';

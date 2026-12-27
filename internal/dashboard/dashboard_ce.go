@@ -3,6 +3,7 @@
 package dashboard
 
 import (
+	"encoding/json"
 	"net/http"
 
 	"github.com/misecx/mazetrix/internal/config"
@@ -12,6 +13,18 @@ import (
 type enterpriseDashboardState struct{}
 
 func (d *Dashboard) isCommunityEdition() bool { return true }
+
+func (d *Dashboard) pendingHITLCount() int { return 0 }
+
+func (d *Dashboard) enterpriseMCPTools() []mcpToolDef { return nil }
+
+func (d *Dashboard) dispatchEnterpriseSOCMCPTool(_ http.ResponseWriter, _ *http.Request, _ json.RawMessage, _ Principal, _ string, _ json.RawMessage, _ string, _ *core.Store, _ *config.Config) bool {
+	return false
+}
+
+func (d *Dashboard) servePreAuthEnterpriseAPI(_ http.ResponseWriter, _ *http.Request, _ string) bool {
+	return false
+}
 
 func (d *Dashboard) ring3Status(cfg *config.Config, _ core.Summary) Ring3Status {
 	ad := 0
@@ -37,8 +50,17 @@ func (d *Dashboard) licenseStatus() any {
 }
 
 func (d *Dashboard) serveEnterpriseAPI(w http.ResponseWriter, _ *http.Request, path string, _ Principal) bool {
-	if path == "/api/placements" {
+	switch path {
+	case "/api/placements":
 		writeJSON(w, []any{})
+		return true
+	case "/api/v1/soc/hitl":
+		writeJSON(w, map[string]any{
+			"enabled":       false,
+			"edition":       "community",
+			"pending_count": 0,
+			"proposals":     []any{},
+		})
 		return true
 	}
 	return false

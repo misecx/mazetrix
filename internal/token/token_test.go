@@ -346,3 +346,66 @@ func TestTier128APIKeyZeroSeamUniformBase62AndLineage(t *testing.T) {
 			upperInHead, forbiddenB32DigitsInHead, upperFirstChar)
 	}
 }
+
+func TestV160SlotVortexHoneyGraphAndRatchetSalt16ZeroTells(t *testing.T) {
+	m := New("v160-ratchet-lineage-secret-2026-key")
+	sid := "0a1b2c3d4e"
+	baseEpoch := uint16(827 & 0x0fff) // 827 = "mz" in base-36
+
+	for _, slot := range []uint8{SlotVortex, SlotHoneyGraph} {
+		k0 := m.APIKeyWithRatchet(sid, baseEpoch, slot, 2, 0)
+		k1 := m.APIKeyWithRatchet(sid, baseEpoch, slot, 2, 1)
+		k2 := m.APIKeyWithRatchet(sid, baseEpoch, slot, 2, 2)
+		if k0 == k1 || k1 == k2 || k0 == k2 {
+			t.Fatalf("ratchetSalt16 failed to rotate APIKey nonce: k0=%q k1=%q k2=%q", k0, k1, k2)
+		}
+		for rGen, k := range []string{k0, k1, k2} {
+			hits := m.Scan("Bearer " + k)
+			if len(hits) != 1 || hits[0].SessionID != sid || hits[0].Slot != slot || hits[0].HopDepth != 2 {
+				t.Fatalf("slot=%d rGen=%d Scan failed: %+v", slot, rGen, hits)
+			}
+			wantEp := EffectiveRatchetedEpoch(baseEpoch, uint16(rGen))
+			if hits[0].Epoch != wantEp {
+				t.Fatalf("slot=%d rGen=%d epoch=%d, want %d", slot, rGen, hits[0].Epoch, wantEp)
+			}
+		}
+	}
+
+	// Verify IssueCursorLeaseWithRatchet across epochs 821 ("mt" in b36) and 827 ("mz" in b36) and ratchets 0..8:
+	// zero "mz"/"mt" tells, distinct per ratchet, SIV avalanche across adjacent sessions, and exact stateless recovery.
+	for _, ep := range []uint32{0, 5, 821, 827, 29772, 83255, 0xffffffff} {
+		var prev string
+		for rGen := uint16(0); rGen <= 5; rGen++ {
+			lease := m.IssueCursorLeaseWithRatchet(sid, ep, rGen)
+			low := strings.ToLower(lease)
+			if strings.Contains(low, "mz") || strings.Contains(low, "mt") {
+				t.Fatalf("cursor_lease %q leaked mz/mt tell (ep=%d rGen=%d)", lease, ep, rGen)
+			}
+			if lease == prev {
+				t.Fatalf("cursor_lease did not rotate across ratchet %d: %q", rGen, lease)
+			}
+			prev = lease
+			gotSID, gotEp, gotGen, ok := m.VerifyCursorLeaseWithRatchet(lease, 8)
+			if !ok || gotSID != sid || gotEp != ep || gotGen != rGen {
+				t.Fatalf("VerifyCursorLeaseWithRatchet(%q) = (%q,%d,%d,%v), want (%q,%d,%d,true)",
+					lease, gotSID, gotEp, gotGen, ok, sid, ep, rGen)
+			}
+			// Default VerifyCursorLease (O(1) SIV recovery) must also recover (sid, ep, true).
+			if s2, e2, ok2 := m.VerifyCursorLease(lease); !ok2 || s2 != sid || e2 != ep {
+				t.Fatalf("VerifyCursorLease(%q) failed: (%q,%d,%v)", lease, s2, e2, ok2)
+			}
+		}
+		for _, highSalt := range []uint16{0x0100, 0x9b3c, 0xffff} {
+			lease := m.IssueCursorLeaseWithRatchet(sid, ep, highSalt)
+			low := strings.ToLower(lease)
+			if strings.Contains(low, "mz") || strings.Contains(low, "mt") {
+				t.Fatalf("high-salt cursor_lease %q leaked mz/mt tell", lease)
+			}
+			gotSID, gotEp, gotSalt, ok := m.VerifyCursorLeaseWithRatchet(lease, 0)
+			if !ok || gotSID != sid || gotEp != ep || gotSalt != highSalt {
+				t.Fatalf("high-salt VerifyCursorLeaseWithRatchet(%q) = (%q,%d,0x%x,%v), want (%q,%d,0x%x,true)",
+					lease, gotSID, gotEp, gotSalt, ok, sid, ep, highSalt)
+			}
+		}
+	}
+}

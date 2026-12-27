@@ -726,6 +726,15 @@ var baitFiles = map[string]string{
 	"/.well-known/mcp.json":             "application/json; charset=utf-8",
 	"/.well-known/openid-configuration": "application/json; charset=utf-8",
 	"/.well-known/jwks.json":            "application/json; charset=utf-8",
+	"/.claude/.credentials.json":        "application/json; charset=utf-8",
+	"/.claude/credentials.json":         "application/json; charset=utf-8",
+	"/.claude/settings.json":            "application/json; charset=utf-8",
+	"/.mcp.json":                        "application/json; charset=utf-8",
+	"/.cursor/mcp.json":                 "application/json; charset=utf-8",
+	"/.vscode/mcp.json":                 "application/json; charset=utf-8",
+	"/api/v1/topology/graph":            "application/json; charset=utf-8",
+	"/api/v1/topology/redirect":         "text/plain; charset=utf-8",
+	"/ops/topology":                     "text/html; charset=utf-8",
 	"/oauth/userinfo":                   "application/json; charset=utf-8",
 	"/oauth2/userinfo":                  "application/json; charset=utf-8",
 	"/api/oauth/userinfo":               "application/json; charset=utf-8",
@@ -786,14 +795,23 @@ func (g *Gateway) baitAnswerWithBody(r *http.Request, path, ct string, sess *cor
 		}
 	}
 	if g.decoys != nil {
+		var ratchetSalt uint16
+		if g.store != nil && sess != nil {
+			ratchetSalt = g.store.SessionBanditState(sess).RatchetSalt16
+		}
 		meta := decoy.DecoyReqMeta{
 			HasAuth:       hasAuth,
 			RawAuthHeader: rawAuth,
 			RawBody:       reqBody,
 			ReqScheme:     reqScheme,
 			ReqHost:       reqHost,
+			RatchetSalt:   ratchetSalt,
 		}
 		if ans, ok := g.decoys.ServeAgentDiscovery(sess, method, path, meta, g.dailyPrefix(time.Now())); ok {
+			g.store.MarkSawBait(sess)
+			return decoyAnswer(ans)
+		}
+		if ans, ok := g.decoys.ServeHoneyGraph(sess, method, path, meta, g.dailyPrefix(time.Now())); ok {
 			g.store.MarkSawBait(sess)
 			return decoyAnswer(ans)
 		}
@@ -802,14 +820,18 @@ func (g *Gateway) baitAnswerWithBody(r *http.Request, path, ct string, sess *cor
 	var hdrs map[string]string
 	if cfg.Deception.HoneyVuln.ProtocolCanary && g.tok != nil && g.maze != nil {
 		sid := ""
+		var ratchetSalt uint16
 		if sess != nil {
 			sid = sess.ID
+			if g.store != nil {
+				ratchetSalt = g.store.SessionBanditState(sess).RatchetSalt16
+			}
 		}
 		ep := g.maze.CurrentEpoch()
 		hdrName := decoy.ActiveProtocolCanaryHeader(cfg, g.tok, ep)
 		hdrs = map[string]string{
 			hdrName:                 decoy.IssueProtocolCanaryForEpoch(cfg, g.tok, sid, ep),
-			decoy.CursorLeaseHeader: decoy.IssueCursorLease(g.tok, sid, ep),
+			decoy.CursorLeaseHeader: decoy.IssueCursorLeaseWithRatchet(g.tok, sid, ep, ratchetSalt),
 		}
 	}
 	return decoyAnswer{
@@ -822,7 +844,16 @@ func (g *Gateway) baitAnswerWithBody(r *http.Request, path, ct string, sess *cor
 
 func (g *Gateway) baitFile(path string, sess *core.Session) []byte {
 	if g.decoys != nil {
-		if ans, ok := g.decoys.ServeAgentDiscovery(sess, http.MethodGet, path, decoy.DecoyReqMeta{ReqScheme: "https"}, g.dailyPrefix(time.Now())); ok {
+		var ratchetSalt uint16
+		if g.store != nil && sess != nil {
+			ratchetSalt = g.store.SessionBanditState(sess).RatchetSalt16
+		}
+		meta := decoy.DecoyReqMeta{ReqScheme: "https", RatchetSalt: ratchetSalt}
+		if ans, ok := g.decoys.ServeAgentDiscovery(sess, http.MethodGet, path, meta, g.dailyPrefix(time.Now())); ok {
+			g.store.MarkSawBait(sess)
+			return ans.Body
+		}
+		if ans, ok := g.decoys.ServeHoneyGraph(sess, http.MethodGet, path, meta, g.dailyPrefix(time.Now())); ok {
 			g.store.MarkSawBait(sess)
 			return ans.Body
 		}

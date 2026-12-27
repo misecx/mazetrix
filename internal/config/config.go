@@ -419,6 +419,7 @@ type Config struct {
 	Sidecar    Sidecar     `json:"sidecar,omitempty"`
 	Storage    Storage     `json:"storage,omitempty"`
 	SIEM       SIEM        `json:"siem,omitempty"`
+	SOC        SOC         `json:"soc,omitempty"`
 	License    License     `json:"license,omitempty"`
 	RouteRules []RouteRule `json:"route_rules,omitempty"`
 
@@ -838,13 +839,157 @@ type Content struct {
 }
 
 type LLM struct {
+	Enabled          bool   `json:"enabled,omitempty"`
+	Provider         string `json:"provider,omitempty"`
+	Vertical         string `json:"vertical,omitempty"`
 	Endpoint         string `json:"endpoint"`
 	Model            string `json:"model"`
 	APIKeyEnv        string `json:"api_key_env"`
+	CorpusPackPath   string `json:"corpus_pack_path,omitempty"`
+	CorpusPubKeyHex  string `json:"corpus_pub_key_hex,omitempty"`
 	TimeoutSec       int    `json:"timeout_sec"`
 	CacheSize        int    `json:"cache_size"`
 	MaxConcurrent    int    `json:"max_concurrent,omitempty"`
 	DailyTokenBudget int    `json:"daily_token_budget,omitempty"`
+}
+
+// EffectiveProvider returns the normalized LLM provider name ("ollama", "vllm", "llamacpp", "openai", "gemini"),
+// defaulting to "openai" (OpenAI-compatible HTTP endpoint) when omitted.
+func (l LLM) EffectiveProvider() string {
+	p := strings.ToLower(strings.TrimSpace(l.Provider))
+	if p == "" {
+		return "openai"
+	}
+	return p
+}
+
+// IsCloudProvider reports whether Provider explicitly selects a public cloud LLM API ("gemini" or "openai")
+// that must never dial loopback, RFC1918, CGNAT, or ULA addresses.
+func (l LLM) IsCloudProvider() bool {
+	switch strings.ToLower(strings.TrimSpace(l.Provider)) {
+	case "gemini", "openai":
+		return true
+	default:
+		return false
+	}
+}
+
+// IsLocalProvider reports whether Provider selects an on-prem / air-gapped runtime ("ollama", "vllm", "llamacpp").
+func (l LLM) IsLocalProvider() bool {
+	switch strings.ToLower(strings.TrimSpace(l.Provider)) {
+	case "ollama", "vllm", "llamacpp":
+		return true
+	default:
+		return false
+	}
+}
+
+// EffectiveVertical returns the normalized industry vertical identifier (default "generic").
+func (l LLM) EffectiveVertical() string {
+	v := strings.ToLower(strings.TrimSpace(l.Vertical))
+	if v == "" {
+		return "generic"
+	}
+	return v
+}
+
+// VerticalCode maps EffectiveVertical to a compact enum ID (0..6) for zero-attacker-byte SynthJob keys.
+func (l LLM) VerticalCode() uint8 {
+	switch l.EffectiveVertical() {
+	case "fintech", "banking":
+		return 1
+	case "healthcare":
+		return 2
+	case "gov", "government":
+		return 3
+	case "ecommerce", "retail":
+		return 4
+	case "saas":
+		return 5
+	case "telecom":
+		return 6
+	default:
+		return 0
+	}
+}
+
+// ValidateRuntimeLLMImmutable enforces that content.llm.endpoint, provider, and corpus paths
+// cannot be mutated at runtime via admin APIs, policy overrides, or MCP tools (F5-A).
+func ValidateRuntimeLLMImmutable(before, after LLM) error {
+	if strings.TrimSpace(before.Endpoint) != strings.TrimSpace(after.Endpoint) {
+		return fmt.Errorf("content.llm.endpoint is read-only at runtime")
+	}
+	if strings.ToLower(strings.TrimSpace(before.Provider)) != strings.ToLower(strings.TrimSpace(after.Provider)) {
+		return fmt.Errorf("content.llm.provider is read-only at runtime")
+	}
+	if strings.TrimSpace(before.CorpusPackPath) != strings.TrimSpace(after.CorpusPackPath) {
+		return fmt.Errorf("content.llm.corpus_pack_path is read-only at runtime")
+	}
+	return nil
+}
+
+const (
+	SOCScopeRead    = "mzk_soc_read"
+	SOCScopeTriage  = "mzk_soc_triage"
+	SOCScopeRespond = "mzk_soc_respond"
+)
+
+// NormalizeSOCScopes validates and deduplicates scoped Bearer permissions for /api/v1/soc/mcp.
+func NormalizeSOCScopes(scopes []string) ([]string, error) {
+	if len(scopes) == 0 {
+		return []string{SOCScopeRead}, nil
+	}
+	seen := make(map[string]bool, len(scopes))
+	out := make([]string, 0, len(scopes))
+	for _, raw := range scopes {
+		s := strings.ToLower(strings.TrimSpace(raw))
+		if s == "" {
+			continue
+		}
+		switch s {
+		case SOCScopeRead, SOCScopeTriage, SOCScopeRespond:
+		default:
+			return nil, fmt.Errorf("unsupported soc mcp scope %q (want %s, %s or %s)", raw, SOCScopeRead, SOCScopeTriage, SOCScopeRespond)
+		}
+		if !seen[s] {
+			seen[s] = true
+			out = append(out, s)
+		}
+	}
+	if len(out) == 0 {
+		return []string{SOCScopeRead}, nil
+	}
+	return out, nil
+}
+
+// SOCAPIKeyConfig defines an optional statically configured SHA-256 hashed Bearer key for /api/v1/soc/mcp.
+type SOCAPIKeyConfig struct {
+	ID          string   `json:"id"`
+	Name        string   `json:"name,omitempty"`
+	TokenSHA256 string   `json:"token_sha256"`
+	Scopes      []string `json:"scopes,omitempty"`
+	TenantID    string   `json:"tenant_id,omitempty"`
+}
+
+// SOCMCPConfig configures the Governed Defensive MCP Server (/api/v1/soc/mcp) on the management listener.
+type SOCMCPConfig struct {
+	Enabled bool              `json:"enabled"`
+	Keys    []SOCAPIKeyConfig `json:"keys,omitempty"`
+}
+
+// SOCHITLConfig configures the Human-in-the-Loop (HITL) approval queue for high-impact SOC MCP proposals.
+type SOCHITLConfig struct {
+	TTLMin                     int    `json:"ttl_min,omitempty"`
+	MaxPending                 int    `json:"max_pending,omitempty"`
+	GlobalRatchetCooldownMin   int    `json:"global_ratchet_cooldown_min,omitempty"`
+	AllowSignedWebhookApproval bool   `json:"allow_signed_webhook_approval,omitempty"`
+	SigningSecretEnv           string `json:"signing_secret_env,omitempty"`
+}
+
+// SOC configures AI SOC MCP integration and Human-in-the-Loop governance.
+type SOC struct {
+	MCP  SOCMCPConfig  `json:"mcp,omitempty"`
+	HITL SOCHITLConfig `json:"hitl,omitempty"`
 }
 
 type Cost struct {
@@ -943,6 +1088,18 @@ func Default() *Config {
 				CompressGzip: true,
 				MaxDiskGB:    50,
 				RetainDays:   90,
+			},
+		},
+		SOC: SOC{
+			MCP: SOCMCPConfig{
+				Enabled: true,
+			},
+			HITL: SOCHITLConfig{
+				TTLMin:                     15,
+				MaxPending:                 256,
+				GlobalRatchetCooldownMin:   30,
+				AllowSignedWebhookApproval: false,
+				SigningSecretEnv:           "MAZETRIX_HITL_SIGNING_SECRET",
 			},
 		},
 		Scoring: Scoring{
@@ -1251,8 +1408,23 @@ func (c *Config) Validate() error {
 	if err := ValidatePromptShield(c.Steering.PromptShield); err != nil {
 		return err
 	}
+	c.Content.LLM.Provider = strings.ToLower(strings.TrimSpace(c.Content.LLM.Provider))
+	switch c.Content.LLM.Provider {
+	case "", "ollama", "vllm", "llamacpp", "openai", "gemini":
+	default:
+		return fmt.Errorf("content.llm.provider: want ollama, vllm, llamacpp, openai or gemini, got %q", c.Content.LLM.Provider)
+	}
+	c.Content.LLM.Vertical = strings.ToLower(strings.TrimSpace(c.Content.LLM.Vertical))
+	switch c.Content.LLM.Vertical {
+	case "", "generic", "fintech", "banking", "healthcare", "gov", "government", "ecommerce", "retail", "saas", "telecom":
+	default:
+		return fmt.Errorf("content.llm.vertical: unsupported vertical %q", c.Content.LLM.Vertical)
+	}
 	switch c.Content.Generator {
 	case "algorithmic":
+		if c.Content.LLM.Enabled && (strings.TrimSpace(c.Content.LLM.Endpoint) == "" || strings.TrimSpace(c.Content.LLM.Model) == "") {
+			return fmt.Errorf("content.llm: endpoint and model are required when content.llm.enabled is true")
+		}
 	case "llm":
 		if c.Content.LLM.Endpoint == "" || c.Content.LLM.Model == "" {
 			return fmt.Errorf("content.llm: endpoint and model are required when generator is llm")
@@ -1263,6 +1435,19 @@ func (c *Config) Validate() error {
 	if ep := strings.TrimSpace(c.Content.LLM.Endpoint); ep != "" {
 		if err := ValidateSafeWebhookURL(ep); err != nil {
 			return fmt.Errorf("content.llm.endpoint: %w", err)
+		}
+		if c.Content.LLM.IsCloudProvider() {
+			if u, err := url.Parse(ep); err == nil {
+				host := strings.Trim(u.Hostname(), "[]")
+				if ip := parseSSRFIP(host); ip != nil && IsBlockedCloudLLMIP(ip) {
+					return fmt.Errorf("content.llm.endpoint: cloud provider %q cannot target private, loopback, CGNAT, or ULA IP %s", c.Content.LLM.Provider, host)
+				}
+			}
+		}
+	}
+	if pub := strings.TrimSpace(c.Content.LLM.CorpusPubKeyHex); pub != "" {
+		if b, err := hex.DecodeString(pub); err != nil || len(b) != 32 {
+			return fmt.Errorf("content.llm.corpus_pub_key_hex: must be 64 hex characters (32-byte Ed25519 public key)")
 		}
 	}
 	if c.Content.LLM.MaxConcurrent <= 0 {
@@ -1286,8 +1471,60 @@ func (c *Config) Validate() error {
 	if err := c.validateSIEM(); err != nil {
 		return err
 	}
+	if err := c.validateSOC(); err != nil {
+		return err
+	}
 	if err := c.validateDeception(); err != nil {
 		return err
+	}
+	return nil
+}
+
+func (c *Config) validateSOC() error {
+	hitl := &c.SOC.HITL
+	if hitl.TTLMin < 0 || hitl.TTLMin > 1440 {
+		return fmt.Errorf("soc.hitl.ttl_min: want 1..1440, got %d", hitl.TTLMin)
+	}
+	if hitl.TTLMin == 0 {
+		hitl.TTLMin = 15
+	}
+	if hitl.MaxPending < 0 || hitl.MaxPending > 4096 {
+		return fmt.Errorf("soc.hitl.max_pending: want 1..4096, got %d", hitl.MaxPending)
+	}
+	if hitl.MaxPending == 0 {
+		hitl.MaxPending = 256
+	}
+	if hitl.GlobalRatchetCooldownMin < 0 || hitl.GlobalRatchetCooldownMin > 1440 {
+		return fmt.Errorf("soc.hitl.global_ratchet_cooldown_min: want 1..1440, got %d", hitl.GlobalRatchetCooldownMin)
+	}
+	if hitl.GlobalRatchetCooldownMin == 0 {
+		hitl.GlobalRatchetCooldownMin = 30
+	}
+	hitl.SigningSecretEnv = strings.TrimSpace(hitl.SigningSecretEnv)
+	if hitl.SigningSecretEnv == "" {
+		hitl.SigningSecretEnv = "MAZETRIX_HITL_SIGNING_SECRET"
+	}
+	seenID := make(map[string]bool, len(c.SOC.MCP.Keys))
+	for i := range c.SOC.MCP.Keys {
+		k := &c.SOC.MCP.Keys[i]
+		k.ID = strings.TrimSpace(k.ID)
+		if !promptRuleIDRE.MatchString(strings.ToLower(k.ID)) {
+			return fmt.Errorf("soc.mcp.keys[%d]: invalid id %q", i, k.ID)
+		}
+		if seenID[k.ID] {
+			return fmt.Errorf("soc.mcp.keys[%d]: duplicate id %q", i, k.ID)
+		}
+		seenID[k.ID] = true
+		k.TokenSHA256 = strings.ToLower(strings.TrimSpace(k.TokenSHA256))
+		if b, err := hex.DecodeString(k.TokenSHA256); err != nil || len(b) != 32 {
+			return fmt.Errorf("soc.mcp.keys[%q]: token_sha256 must be 64 hex characters", k.ID)
+		}
+		scopes, err := NormalizeSOCScopes(k.Scopes)
+		if err != nil {
+			return fmt.Errorf("soc.mcp.keys[%q]: %w", k.ID, err)
+		}
+		k.Scopes = scopes
+		k.TenantID = strings.TrimSpace(k.TenantID)
 	}
 	return nil
 }
@@ -1630,6 +1867,31 @@ func unwrapEmbeddedIPv4(ip net.IP) net.IP {
 		return net.IPv4(ip16[12], ip16[13], ip16[14], ip16[15])
 	}
 	return nil
+}
+
+// IsBlockedCloudLLMIP reports whether ip must be blocked for cloud LLM providers ("gemini"/"openai"),
+// preventing DNS rebinding or direct dialing to loopback, RFC1918, CGNAT 100.64.0.0/10, link-local/IMDS, or IPv6 ULA fc00::/7 (F5-A).
+func IsBlockedCloudLLMIP(ip net.IP) bool {
+	if IsBlockedSSRFIP(ip) {
+		return true
+	}
+	if v4 := unwrapEmbeddedIPv4(ip); v4 != nil {
+		ip = v4
+	}
+	if ip.IsLoopback() || ip.IsPrivate() {
+		return true
+	}
+	if ip4 := ip.To4(); ip4 != nil {
+		// RFC 6598 Carrier-Grade NAT 100.64.0.0/10
+		if ip4[0] == 100 && ip4[1] >= 64 && ip4[1] <= 127 {
+			return true
+		}
+		// 0.0.0.0/8 or 240.0.0.0/4 reserved/broadcast
+		if ip4[0] == 0 || ip4[0] >= 240 {
+			return true
+		}
+	}
+	return false
 }
 
 // IsBlockedSSRFIP reports whether ip is a link-local/IMDS address blocked for outbound webhook/alert/SIEM dialers (AP-09).

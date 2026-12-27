@@ -29,6 +29,13 @@ const (
 	cursorLeasePrefix = "cl1."
 
 	jwksKidPrefix = "k26-"
+
+	// BanditArm constants match internal/aidirector arm indices without creating cross-package dependencies.
+	BanditArmSemanticLabyrinth  uint8 = 1
+	BanditArmDifferentialMirage uint8 = 2
+	BanditArmHoneyGraph         uint8 = 3
+	BanditArmHeartbeatTarpit    uint8 = 4
+	BanditArmTokenRatchet       uint8 = 5
 )
 
 var jwksKidPrefixBytes = []byte(jwksKidPrefix)
@@ -59,10 +66,14 @@ type DecoyReqMeta struct {
 	CanaryTrace    string
 	DecoyCSRF      string
 	RawBody        string
+	RawQuery       string
 	IfMatch        string
 	IfNoneMatch    string
 	ReqScheme      string
 	ReqHost        string
+	RatchetSalt    uint16
+	BanditArm      uint8
+	ProbeClass     uint8
 }
 
 // IssueProtocolCanary returns a deterministic, statelessly verifiable API version string
@@ -182,6 +193,101 @@ func VerifyCursorLease(tok *token.Maker, val string) (string, uint32, bool) {
 		return "", 0, false
 	}
 	return tok.VerifyCursorLease(val)
+}
+
+// IssueCursorLeaseWithRatchet mints an Arm 5 ratcheted cursor_lease ("cl1.<epochHex>.<20base32>")
+// bound to sessionID, epoch, and ratchetSalt16 with 0 "mz" or "mt" tells.
+func IssueCursorLeaseWithRatchet(tok *token.Maker, sessionID string, epoch uint32, ratchetSalt16 uint16) string {
+	if tok == nil {
+		return ""
+	}
+	return tok.IssueCursorLeaseWithRatchet(sessionID, epoch, ratchetSalt16)
+}
+
+// VerifyCursorLeaseWithRatchet validates a ratcheted cursor_lease and recovers (origSessionID, epoch, ratchetSalt16, ok).
+func VerifyCursorLeaseWithRatchet(tok *token.Maker, val string, maxRatchetGen uint16) (string, uint32, uint16, bool) {
+	if tok == nil {
+		return "", 0, 0, false
+	}
+	return tok.VerifyCursorLeaseWithRatchet(val, maxRatchetGen)
+}
+
+// IssueVortexCorrelationUUID mints a format-authentic lowercase RFC 4122 v4 UUID
+// (xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx, strictly hex [0-9a-f-] so 0 "mz"/"mt" tells)
+// statelessly sealing sessionID, effective ratcheted 12-bit epoch, and a 54-bit SIV HMAC tag.
+func IssueVortexCorrelationUUID(tok *token.Maker, sessionID string, epoch uint32, ratchetSalt16 uint16) string {
+	if tok == nil {
+		return "00000000-0000-4000-8000-000000000000"
+	}
+	var sidBytes [5]byte
+	if dec, err := hex.DecodeString(sessionID); err == nil && len(dec) == 5 {
+		copy(sidBytes[:], dec)
+	} else {
+		sum := tok.Derive("vortex-uuid-sid", sessionID)
+		copy(sidBytes[:], sum[:5])
+	}
+	sidHex := hex.EncodeToString(sidBytes[:])
+	effEp12 := token.EffectiveRatchetedEpoch(uint16(epoch&0x0fff), ratchetSalt16) & 0x0fff
+	epHex := fmt.Sprintf("%03x", effEp12)
+	mac := tok.Derive("vortex-corr-uuid-v1", epHex, sidHex)
+	macTag := mac[:7] // 54 bits after RFC 4122 variant bits
+	macTag[1] = 0x80 | (macTag[1] & 0x3f)
+	pad := tok.Derive("vortex-corr-siv-v1", epHex, hex.EncodeToString(macTag))[:5]
+	var u [16]byte
+	for i := 0; i < 5; i++ {
+		u[i] = sidBytes[i] ^ pad[i]
+	}
+	u[5] = macTag[0]
+	u[6] = 0x40 | byte((effEp12>>8)&0x0f)
+	u[7] = byte(effEp12 & 0xff)
+	u[8] = macTag[1]
+	copy(u[9:14], macTag[2:7])
+	tail := tok.Derive("vortex-corr-tail-v1", epHex, sidHex, hex.EncodeToString(macTag))
+	u[14] = tail[0]
+	u[15] = tail[1]
+	return fmt.Sprintf("%08x-%04x-%04x-%04x-%012x",
+		u[0:4], u[4:6], u[6:8], u[8:10], u[10:16])
+}
+
+// VerifyVortexCorrelationUUID validates a Vortex correlation_id UUID and recovers (origSessionID, effEpoch12, ok).
+func VerifyVortexCorrelationUUID(tok *token.Maker, uuidStr string) (origSID string, effEpoch12 uint16, ok bool) {
+	if tok == nil {
+		return "", 0, false
+	}
+	s := strings.ToLower(strings.TrimSpace(uuidStr))
+	if len(s) != 36 || s[8] != '-' || s[13] != '-' || s[18] != '-' || s[23] != '-' {
+		return "", 0, false
+	}
+	hexClean := s[0:8] + s[9:13] + s[14:18] + s[19:23] + s[24:36]
+	raw, err := hex.DecodeString(hexClean)
+	if err != nil || len(raw) != 16 {
+		return "", 0, false
+	}
+	if (raw[6]&0xf0) != 0x40 || (raw[8]&0xc0) != 0x80 {
+		return "", 0, false
+	}
+	effEp12 := (uint16(raw[6]&0x0f) << 8) | uint16(raw[7])
+	epHex := fmt.Sprintf("%03x", effEp12)
+	var macTag [7]byte
+	macTag[0] = raw[5]
+	macTag[1] = raw[8]
+	copy(macTag[2:7], raw[9:14])
+	pad := tok.Derive("vortex-corr-siv-v1", epHex, hex.EncodeToString(macTag[:]))[:5]
+	var sidBytes [5]byte
+	for i := 0; i < 5; i++ {
+		sidBytes[i] = raw[i] ^ pad[i]
+	}
+	sidHex := hex.EncodeToString(sidBytes[:])
+	want := tok.Derive("vortex-corr-uuid-v1", epHex, sidHex)
+	wantTag := [7]byte{want[0], 0x80 | (want[1] & 0x3f), want[2], want[3], want[4], want[5], want[6]}
+	if !hmac.Equal(macTag[:], wantTag[:]) {
+		return "", 0, false
+	}
+	wantTail := tok.Derive("vortex-corr-tail-v1", epHex, sidHex, hex.EncodeToString(macTag[:]))[:2]
+	if !hmac.Equal(raw[14:16], wantTail) {
+		return "", 0, false
+	}
+	return sidHex, effEp12, true
 }
 
 // SplitSecretShards generates deterministic 3-of-3 diagnostic recovery shards for Semantic Labyrinth sinks.

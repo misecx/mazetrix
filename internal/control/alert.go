@@ -523,7 +523,7 @@ func CEFLine(al Alert, host string) string {
 		escHdr(al.Kind), escHdr(al.Kind), cefSev, ext)
 }
 
-// OCSFEvent formats an alert as an OCSF v1.1 Detection Finding (class_uid 2004) JSON document.
+// OCSFEvent formats an alert as an OCSF v1.3 Detection Finding (class_uid 2004) JSON document.
 func OCSFEvent(al Alert, host string) ([]byte, error) {
 	sevID := 3
 	sevName := "Medium"
@@ -546,7 +546,7 @@ func OCSFEvent(al Alert, host string) ([]byte, error) {
 		"time":          al.Time.UTC().UnixMilli(),
 		"message":       sanitizeSyslog(al.Text),
 		"metadata": map[string]any{
-			"version": "1.1.0",
+			"version": "1.3.0",
 			"product": map[string]any{
 				"name":        version.ShortName,
 				"vendor_name": version.Vendor,

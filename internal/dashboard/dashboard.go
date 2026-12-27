@@ -618,6 +618,16 @@ func (d *Dashboard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Governed Defensive SOC MCP (/api/v1/soc/mcp) enforces dedicated M2M Bearer-only auth (rejecting Cookie/Origin)
+	// and T30-identical zero-banner 401 responses before general console session auth (F1-B / T48).
+	if path == "/api/v1/soc/mcp" {
+		d.handleSOCMCP(w, r)
+		return
+	}
+	if d.servePreAuthEnterpriseAPI(w, r, path) {
+		return
+	}
+
 	// All remaining API routes require valid session cookie or Bearer token.
 	principal, ok, fromCookie := d.auth.AuthenticateRequest(r)
 	if !ok {
@@ -674,13 +684,15 @@ func (d *Dashboard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				"enable_local_ring3":  d.cfg.Sidecar.EnableLocalRing3,
 				"connector_auth":      d.cfg.Sidecar.ConnectorToken != "",
 			},
-			"profiles":      config.Profiles,
-			"profile_names": config.ProfileNames(),
-			"quiet_mode":    d.isQuietMode(),
-			"license":       d.licenseStatus(),
-			"services":      d.cfg.Services,
-			"decoy_hosts":   d.cfg.DecoyHosts,
-			"rings_status":  d.computeRingsStatus(d.cfg, core.Summary{}),
+			"profiles":        config.Profiles,
+			"profile_names":   config.ProfileNames(),
+			"quiet_mode":      d.isQuietMode(),
+			"soc_mcp_enabled": d.cfg == nil || d.cfg.SOC.MCP.Enabled,
+			"hitl_enabled":    !d.isCommunityEdition(),
+			"license":         d.licenseStatus(),
+			"services":        d.cfg.Services,
+			"decoy_hosts":     d.cfg.DecoyHosts,
+			"rings_status":    d.computeRingsStatus(d.cfg, core.Summary{}),
 			"internal": map[string]any{
 				"decoy_accounts":    d.cfg.Internal.DecoyAccounts,
 				"dns_canary_listen": d.cfg.Internal.DNSCanaryListen,
@@ -1058,8 +1070,10 @@ func (d *Dashboard) handleAPIKeys(w http.ResponseWriter, r *http.Request, p Prin
 		writeJSON(w, keys)
 	case http.MethodPost:
 		var body struct {
-			Name string `json:"name"`
-			Role string `json:"role"`
+			Name     string   `json:"name"`
+			Role     string   `json:"role"`
+			TenantID string   `json:"tenant_id"`
+			Scopes   []string `json:"scopes"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&body); err != nil {
 			w.WriteHeader(http.StatusBadRequest)
@@ -1069,13 +1083,13 @@ func (d *Dashboard) handleAPIKeys(w http.ResponseWriter, r *http.Request, p Prin
 		if body.Role == "" {
 			body.Role = RoleAuditor
 		}
-		meta, rawSecret, err := d.auth.CreateAPIKey(p.Username, body.Name, body.Role)
+		meta, rawSecret, err := d.auth.CreateScopedAPIKey(p.Username, body.Name, body.Role, body.TenantID, body.Scopes)
 		if err != nil {
 			w.WriteHeader(http.StatusBadRequest)
 			writeJSON(w, map[string]string{"error": "apikey_create_failed", "message": err.Error()})
 			return
 		}
-		d.recordAudit(p, "apikey_create", meta.Name, "prefix="+meta.Prefix+" role="+meta.Role)
+		d.recordAudit(p, "apikey_create", meta.Name, "prefix="+meta.Prefix+" role="+meta.Role+" scopes="+strings.Join(meta.Scopes, ","))
 		writeJSON(w, map[string]any{"key": meta, "token": rawSecret})
 	case http.MethodDelete:
 		id := r.URL.Query().Get("id")

@@ -637,3 +637,119 @@ func TestRound3CurlCFFIDefaultNavProfileFirefoxGapAndElectronExemption(t *testin
 		}
 	}
 }
+
+func TestRawWireFrameworkQuirksAndZeroFPRGuardrails(t *testing.T) {
+	chrome131 := "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+	undiciHello := Hello{JA4: "t13d2411h2_c237806c6e3b_0123456789ab", Family: FamLibrary}
+	browserHello := Hello{JA4: "t13d1516h2_8daaf6152771_b0da82dd1658", Family: FamBrowser, GREASE: true}
+
+	// 1. CyberStrike BackendFetch: copied Sec-Fetch-Mode: navigate without Sec-CH-UA over Node undici TLS -> caught!
+	rCS, _ := http.NewRequest(http.MethodGet, "https://app.acme.example/api/v1/users?id=1", nil)
+	rCS.Header.Set("User-Agent", chrome131)
+	rCS.Header.Set("Sec-Fetch-Site", "same-origin")
+	rCS.Header.Set("Sec-Fetch-Mode", "navigate")
+	repCS := InspectRawWire(rCS, undiciHello, true, nil)
+	if !repCS.CyberStrikeBackendFetch || repCS.Stack != StackNodeUndici {
+		t.Fatalf("expected CyberStrikeBackendFetch on Node undici + copied Sec-Fetch-*, got %+v", repCS)
+	}
+
+	// 1b. CyberStrike BackendFetch raw HTTP/1.1 body-bearing POST missing Host / Content-Length -> caught!
+	rawPostNoCL := []byte("POST /api/v1/login HTTP/1.1\r\nUser-Agent: Mozilla/5.0\r\nContent-Type: application/json\r\n\r\n{\"u\":\"admin\"}")
+	if !HasRawHTTP1BodyMissingHostOrCL(rawPostNoCL) {
+		t.Fatal("expected HasRawHTTP1BodyMissingHostOrCL=true when Content-Length omitted on body-bearing HTTP/1.1 POST")
+	}
+	rRawPost, _ := http.NewRequest(http.MethodPost, "https://app.acme.example/api/v1/login", strings.NewReader(`{"u":"a"}`))
+	rRawPost.ProtoMajor = 1
+	rRawPost.ContentLength = 9
+	// Header["Content-Length"] omitted on wire while body bytes present
+	repRaw := InspectRawWire(rRawPost, undiciHello, true, nil)
+	if !repRaw.CyberStrikeBackendFetch || repRaw.Stack != StackRawSocket {
+		t.Fatalf("expected CyberStrikeBackendFetch + StackRawSocket on HTTP/1.1 body POST lacking Content-Length header, got %+v", repRaw)
+	}
+
+	// 2. ARTEX go-mitmproxy: collapsed JA4_c == "ab7e3b40a677" + browser UA + strictly alphabetical HTTP/1.1 headers -> caught!
+	artexJA4 := "t13d1911h1_8daaf6152771_ab7e3b40a677"
+	if gotFam := ClassifyJA4(artexJA4); gotFam != FamAutomation {
+		t.Fatalf("ClassifyJA4(ARTEX ab7e3b40a677) = %q, want %q", gotFam, FamAutomation)
+	}
+	rArtex, _ := http.NewRequest(http.MethodGet, "https://app.acme.example/dashboard", nil)
+	rArtex.ProtoMajor = 1
+	rArtex.Header.Set("User-Agent", chrome131)
+	wireOrder := []string{"Host", "User-Agent", "Content-Length", "Accept", "Accept-Encoding", "Accept-Language", "Cookie", "Sec-Fetch-Dest", "Sec-Fetch-Mode", "Sec-Fetch-Site"}
+	if !IsArtexAlphabeticalHTTP1Order(wireOrder) {
+		t.Fatal("expected IsArtexAlphabeticalHTTP1Order=true for ARTEX go-mitmproxy wire header sequence")
+	}
+	repArtex := InspectRawWireWithOrder(rArtex, Hello{JA4: artexJA4, Family: FamAutomation}, true, nil, wireOrder)
+	if !repArtex.ArtexMITMProxy {
+		t.Fatalf("expected ArtexMITMProxy=true, got %+v", repArtex)
+	}
+
+	// 3. Decepticon curl_cffi:
+	//    (a) Chrome >=120 + Safari-only HTML Accept (missing image/webp & image/avif) + ko-KR Accept-Language
+	//    (b) Truncated 2-part Chrome/124.0
+	//    (c) Unexpanded Chrome/<CHROME_VER>
+	rDec1, _ := http.NewRequest(http.MethodGet, "https://app.acme.example/", nil)
+	rDec1.Header.Set("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36")
+	rDec1.Header.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+	rDec1.Header.Set("Accept-Language", "ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7")
+	if rep := InspectRawWire(rDec1, browserHello, true, nil); !rep.DecepticonCurlCFFI {
+		t.Fatalf("expected DecepticonCurlCFFI on Chrome+Safari-Accept+ko-KR mismatch, got %+v", rep)
+	}
+	for _, badUA := range []string{
+		"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+		"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/<CHROME_VER> Safari/537.36",
+	} {
+		rDec2, _ := http.NewRequest(http.MethodGet, "https://app.acme.example/", nil)
+		rDec2.Header.Set("User-Agent", badUA)
+		if rep := InspectRawWire(rDec2, browserHello, true, nil); !rep.DecepticonCurlCFFI {
+			t.Fatalf("expected DecepticonCurlCFFI on UA %q, got %+v", badUA, rep)
+		}
+	}
+
+	// 4. Strix Caido same-cookie Chrome/131 -> Chrome/125 downgrade helper -> caught!
+	if !DetectStrixChromeDowngrade(131, 125) {
+		t.Fatal("expected DetectStrixChromeDowngrade(131, 125) = true")
+	}
+	if DetectStrixChromeDowngrade(131, 132) || DetectStrixChromeDowngrade(124, 125) {
+		t.Fatal("false positive in DetectStrixChromeDowngrade on normal upgrade")
+	}
+
+	// 5. Raw wire URI anomalies + F2-A Zero-FPR Guardrails:
+	//    - Java Servlet `;jsessionid=` MUST score 0 anomalies!
+	//    - Real Korean Chrome user (with image/avif,image/webp) MUST score 0 anomalies!
+	//    - Next.js SSR cookie forward (Node undici without copied Sec-Fetch-*) MUST score 0 framework anomalies!
+	rJava, _ := http.NewRequest(http.MethodGet, "https://erp.acme.com.vn/portal/home;jsessionid=9F2A8C11B0?tag=a&tag=b", nil)
+	rJava.Header.Set("User-Agent", chrome131)
+	rJava.Header.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8")
+	rJava.Header.Set("Accept-Language", "ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7")
+	repJava := InspectRawWire(rJava, browserHello, true, nil)
+	if repJava.AnomMask != 0 || repJava.HasFrameworkAnomaly() {
+		t.Fatalf("false positive on Java ;jsessionid= + real Korean Chrome + repeated key=val: %+v", repJava)
+	}
+
+	rSSR, _ := http.NewRequest(http.MethodGet, "https://api.acme.com/v1/session", nil)
+	rSSR.Header.Set("User-Agent", "node")
+	rSSR.Header.Set("Cookie", "session=valid_nextjs_ssr_cookie")
+	rSSR.Header.Set("Accept", "application/json")
+	repSSR := InspectRawWire(rSSR, undiciHello, true, nil)
+	if repSSR.HasFrameworkAnomaly() || repSSR.AnomMask != 0 {
+		t.Fatalf("false positive on Next.js SSR cookie forward: %+v", repSSR)
+	}
+
+	// Matrix `;admin=true`, `%2e`, `//`, and duplicate bare query key `?debug&debug` -> caught!
+	rMatrix, _ := http.NewRequest(http.MethodGet, "https://api.acme.com//v1/%2e/users;admin=true?debug&debug", nil)
+	rMatrix.RequestURI = "//v1/%2e/users;admin=true?debug&debug"
+	repMatrix := InspectRawWire(rMatrix, undiciHello, true, nil)
+	wantMask := RawAnomDoubleSlash | RawAnomDotSeg | RawAnomMatrixSemi | RawAnomDupBareKey
+	if repMatrix.AnomMask&wantMask != wantMask {
+		t.Fatalf("expected raw anomaly mask %08b, got %08b", wantMask, repMatrix.AnomMask)
+	}
+
+	// Zero-allocation check on clean HTTPS browser request.
+	allocs := testing.AllocsPerRun(500, func() {
+		_ = InspectRawWire(rJava, browserHello, true, nil)
+	})
+	if allocs != 0 {
+		t.Fatalf("InspectRawWire allocated %.2f allocs/op, want 0", allocs)
+	}
+}

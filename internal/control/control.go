@@ -108,6 +108,14 @@ func classify(w Wire, baits runtimegate.BeaconRegistry) (Alert, bool) {
 		a.Kind, a.Severity = "coordinated_escalation", "high"
 	case w.Type == "signal" && w.Signal == "distributed_slow_probe":
 		a.Kind, a.Severity = "distributed_slow_probe", "high"
+	case w.Type == "signal" && (w.Signal == "differential_probe_triplet" ||
+		w.Signal == "undici_raw_socket_drift" ||
+		w.Signal == "oob_callback_probe" ||
+		w.Signal == "kali_mcp_chain_cadence" ||
+		w.Signal == "cross_role_bola_probe"):
+		a.Kind, a.Severity = w.Signal, "high"
+	case w.Type == "signal" && (w.Signal == "state_space_backtrack" || w.Signal == "honeypot_awareness_probe"):
+		a.Kind, a.Severity = w.Signal, "medium"
 	case w.Type == "fake_login":
 		a.Kind, a.Severity = "decoy_login", "medium"
 	case w.Type == "level" && strings.HasSuffix(w.Detail, "-> deceive"):

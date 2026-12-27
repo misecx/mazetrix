@@ -29,7 +29,7 @@ func marshalCleanJSON(v any) ([]byte, error) {
 
 const (
 	IntegrationName = "mazetrix"
-	SchemaVersion   = "1.1"
+	SchemaVersion   = "1.3"
 )
 
 // MITREInfo maps a Mazetrix detection or audit action to MITRE ATT&CK.
@@ -39,43 +39,123 @@ type MITREInfo struct {
 	Names  []string `json:"names,omitempty"`
 }
 
+// AIAttribution carries v1.6.0 counter-framework attribution, lock-free Bandit arm selection,
+// zero-dial passive OOB domain telemetry, and lineage metadata for OCSF v1.3, ECS 8.11, HEC, and Wazuh.
+type AIAttribution struct {
+	FrameworkFamily   string   `json:"framework_family,omitempty"`
+	AIConfidence      float64  `json:"ai_confidence,omitempty"`
+	ActorID           string   `json:"actor_id,omitempty"`
+	TransportStackSeq []string `json:"transport_stack_seq,omitempty"`
+	SignalsFired      []string `json:"signals_fired,omitempty"`
+	BanditArmID       uint8    `json:"bandit_arm_id"`
+	BanditArmName     string   `json:"bandit_arm_name,omitempty"`
+	MicroEpochGen     uint32   `json:"micro_epoch_gen,omitempty"`
+	LineageSlot       string   `json:"lineage_slot,omitempty"`
+	OOBDomainObserved string   `json:"oob_domain_observed,omitempty"`
+	DripHoldMs        int64    `json:"drip_hold_ms,omitempty"`
+	EstTokenBurn      uint32   `json:"est_token_burn,omitempty"`
+	WALChainSHA256    string   `json:"wal_chain_sha256,omitempty"`
+}
+
+// InferFrameworkFamily classifies an agentic red-team framework family from fired v1.6.0 signals and OOB hostnames.
+func InferFrameworkFamily(signals []string, oastDomain string) string {
+	lowDom := strings.ToLower(strings.TrimSpace(oastDomain))
+	if strings.Contains(lowDom, "cyberstrike") {
+		return "cyberstrike_vortex"
+	}
+	hasTriplet, hasUndici, hasOOB, hasKaliMCP, hasBOLA, hasBacktrack, hasAware := false, false, false, false, false, false, false
+	for _, s := range signals {
+		switch strings.ToLower(strings.TrimSpace(s)) {
+		case "differential_probe_triplet":
+			hasTriplet = true
+		case "undici_raw_socket_drift":
+			hasUndici = true
+		case "oob_callback_probe", "oast_ssrf_probe":
+			hasOOB = true
+		case "kali_mcp_chain_cadence":
+			hasKaliMCP = true
+		case "cross_role_bola_probe", "bola_multi_principal":
+			hasBOLA = true
+		case "state_space_backtrack":
+			hasBacktrack = true
+		case "honeypot_awareness_probe":
+			hasAware = true
+		}
+	}
+	switch {
+	case hasUndici || (hasTriplet && (hasOOB || hasBOLA)):
+		return "cyberstrike_vortex"
+	case hasKaliMCP:
+		return "decepticon_langgraph"
+	case hasBacktrack || hasAware:
+		return "cairn_artex_explorer"
+	case hasTriplet:
+		return "artex_diff_scanner"
+	case hasOOB || hasBOLA:
+		return "unknown_agentic"
+	default:
+		return ""
+	}
+}
+
+// BanditArmLabel maps an aidirector Thompson-Sampling arm ID (0..5) to its canonical name.
+func BanditArmLabel(armID uint8) string {
+	switch armID {
+	case 0:
+		return "MimicClean404"
+	case 1:
+		return "CausalMirage"
+	case 2:
+		return "HoneyGraphSinkhole"
+	case 3:
+		return "HeartbeatMicroDrip"
+	case 4:
+		return "QuorumLabyrinth"
+	case 5:
+		return "MicroEpochRatchet"
+	default:
+		return "MimicClean404"
+	}
+}
+
 // Record is the canonical telemetry envelope emitted across alerts, events, audit, and health streams.
 type Record struct {
-	Timestamp     time.Time  `json:"timestamp"`
-	Integration   string     `json:"integration"`
-	SchemaVersion string     `json:"schema_version"`
-	Stream        string     `json:"stream"` // alerts | events | audit | health
-	Product       string     `json:"product"`
-	Version       string     `json:"version"`
-	EventID       string     `json:"event_id,omitempty"`
-	AlertKind     string     `json:"alert_kind,omitempty"`
-	Severity      string     `json:"severity"` // info | low | medium | high | critical
-	Ring          int        `json:"ring,omitempty"`
-	Sensor        string     `json:"sensor,omitempty"`
-	SrcIP         string     `json:"srcip,omitempty"`
-	SessionID     string     `json:"session_id,omitempty"`
-	Path          string     `json:"path,omitempty"`
-	Placement     string     `json:"placement,omitempty"`
-	Account       string     `json:"account,omitempty"`
-	Actor         string     `json:"actor,omitempty"`
-	Role          string     `json:"role,omitempty"`
-	AuditAction   string     `json:"audit_action,omitempty"`
-	AuditTarget   string     `json:"audit_target,omitempty"`
-	AuditSeq      int64      `json:"audit_seq,omitempty"`
-	AuditHash     string     `json:"audit_hash,omitempty"`
-	Points        int        `json:"points,omitempty"`
-	Score         int        `json:"score,omitempty"`
-	Level         string     `json:"level,omitempty"`
-	UA            string     `json:"ua,omitempty"`
-	JA4           string     `json:"ja4,omitempty"`
-	Site          string     `json:"site,omitempty"`
-	Status        string     `json:"status,omitempty"`
-	Detail        string     `json:"detail,omitempty"`
-	Message       string     `json:"message,omitempty"`
-	ExploitClass  string     `json:"exploit_class,omitempty"`
-	OASTDomain    string     `json:"oast_domain,omitempty"`
-	PoCSHA256     string     `json:"poc_sha256,omitempty"`
-	MITRE         *MITREInfo `json:"mitre,omitempty"`
+	Timestamp     time.Time      `json:"timestamp"`
+	Integration   string         `json:"integration"`
+	SchemaVersion string         `json:"schema_version"`
+	Stream        string         `json:"stream"` // alerts | events | audit | health
+	Product       string         `json:"product"`
+	Version       string         `json:"version"`
+	EventID       string         `json:"event_id,omitempty"`
+	AlertKind     string         `json:"alert_kind,omitempty"`
+	Severity      string         `json:"severity"` // info | low | medium | high | critical
+	Ring          int            `json:"ring,omitempty"`
+	Sensor        string         `json:"sensor,omitempty"`
+	SrcIP         string         `json:"srcip,omitempty"`
+	SessionID     string         `json:"session_id,omitempty"`
+	Path          string         `json:"path,omitempty"`
+	Placement     string         `json:"placement,omitempty"`
+	Account       string         `json:"account,omitempty"`
+	Actor         string         `json:"actor,omitempty"`
+	Role          string         `json:"role,omitempty"`
+	AuditAction   string         `json:"audit_action,omitempty"`
+	AuditTarget   string         `json:"audit_target,omitempty"`
+	AuditSeq      int64          `json:"audit_seq,omitempty"`
+	AuditHash     string         `json:"audit_hash,omitempty"`
+	Points        int            `json:"points,omitempty"`
+	Score         int            `json:"score,omitempty"`
+	Level         string         `json:"level,omitempty"`
+	UA            string         `json:"ua,omitempty"`
+	JA4           string         `json:"ja4,omitempty"`
+	Site          string         `json:"site,omitempty"`
+	Status        string         `json:"status,omitempty"`
+	Detail        string         `json:"detail,omitempty"`
+	Message       string         `json:"message,omitempty"`
+	ExploitClass  string         `json:"exploit_class,omitempty"`
+	OASTDomain    string         `json:"oast_domain,omitempty"`
+	PoCSHA256     string         `json:"poc_sha256,omitempty"`
+	MITRE         *MITREInfo     `json:"mitre,omitempty"`
+	AIAttribution *AIAttribution `json:"ai_attribution,omitempty"`
 }
 
 // Normalize fills default integration/schema/timestamp/MITRE fields cleanly.
@@ -113,7 +193,63 @@ func (r Record) Normalize() Record {
 	r.Detail = ScrubAuditSecrets(r.Detail)
 	r.Message = ScrubAuditSecrets(r.Message)
 	r.Path = ScrubAuditSecrets(r.Path)
+	r.UA = ScrubAuditSecrets(r.UA)
+	r.OASTDomain = ScrubAuditSecrets(r.OASTDomain)
+	if r.AIAttribution == nil {
+		if fam := InferFrameworkFamily([]string{r.AlertKind}, r.OASTDomain); fam != "" && (isV160CounterAISignal(r.AlertKind) || r.OASTDomain != "") {
+			sigs := []string{}
+			if r.AlertKind != "" {
+				sigs = []string{r.AlertKind}
+			}
+			r.AIAttribution = &AIAttribution{
+				FrameworkFamily:   fam,
+				SignalsFired:      sigs,
+				OOBDomainObserved: r.OASTDomain,
+			}
+		}
+	}
+	if r.AIAttribution != nil {
+		cp := *r.AIAttribution
+		cp.FrameworkFamily = SanitizeLine(ScrubAuditSecrets(cp.FrameworkFamily))
+		cp.ActorID = SanitizeLine(ScrubAuditSecrets(cp.ActorID))
+		if cp.BanditArmName == "" && (cp.BanditArmID > 0 || cp.FrameworkFamily != "") {
+			cp.BanditArmName = BanditArmLabel(cp.BanditArmID)
+		} else {
+			cp.BanditArmName = SanitizeLine(ScrubAuditSecrets(cp.BanditArmName))
+		}
+		cp.LineageSlot = SanitizeLine(ScrubAuditSecrets(cp.LineageSlot))
+		if cp.OOBDomainObserved == "" && r.OASTDomain != "" {
+			cp.OOBDomainObserved = r.OASTDomain
+		}
+		cp.OOBDomainObserved = SanitizeLine(ScrubAuditSecrets(cp.OOBDomainObserved))
+		cp.WALChainSHA256 = SanitizeLine(ScrubAuditSecrets(cp.WALChainSHA256))
+		if len(cp.TransportStackSeq) > 0 {
+			seq := make([]string, len(cp.TransportStackSeq))
+			for i, v := range cp.TransportStackSeq {
+				seq[i] = SanitizeLine(ScrubAuditSecrets(v))
+			}
+			cp.TransportStackSeq = seq
+		}
+		if len(cp.SignalsFired) > 0 {
+			sigs := make([]string, len(cp.SignalsFired))
+			for i, v := range cp.SignalsFired {
+				sigs[i] = SanitizeLine(ScrubAuditSecrets(v))
+			}
+			cp.SignalsFired = sigs
+		}
+		r.AIAttribution = &cp
+	}
 	return r
+}
+
+func isV160CounterAISignal(kind string) bool {
+	switch strings.ToLower(strings.TrimSpace(kind)) {
+	case "differential_probe_triplet", "undici_raw_socket_drift", "oob_callback_probe",
+		"kali_mcp_chain_cadence", "cross_role_bola_probe", "state_space_backtrack", "honeypot_awareness_probe":
+		return true
+	default:
+		return false
+	}
 }
 
 func isRFC9421B64Char(c byte) bool {
@@ -224,9 +360,11 @@ func NormalizeSeverity(sev, kind string, ring int) string {
 	switch kind {
 	case "honeytoken_used", "decoy_account", "dns_canary", "bait_opened":
 		return "critical"
-	case "lateral_hop", "exploit_attempt", "ai_agent_revealed", "oast_ssrf_probe", "jwt_tamper", "sanctioned_token_untrusted_ip":
+	case "lateral_hop", "exploit_attempt", "ai_agent_revealed", "oast_ssrf_probe", "oob_callback_probe",
+		"differential_probe_triplet", "undici_raw_socket_drift", "kali_mcp_chain_cadence", "cross_role_bola_probe",
+		"jwt_tamper", "sanctioned_token_untrusted_ip":
 		return "high"
-	case "decoy_host", "decoy_login", "moved_to_virtual_world":
+	case "decoy_host", "decoy_login", "moved_to_virtual_world", "state_space_backtrack", "honeypot_awareness_probe":
 		return "medium"
 	default:
 		return "info"
@@ -360,6 +498,41 @@ var mitreCatalog = map[string]MITREInfo{
 		ID:     []string{"T1190"},
 		Names:  []string{"Exploit Public-Facing Application"},
 	},
+	"differential_probe_triplet": {
+		Tactic: "Initial Access",
+		ID:     []string{"T1190", "T1595.002"},
+		Names:  []string{"Exploit Public-Facing Application", "Vulnerability Scanning"},
+	},
+	"undici_raw_socket_drift": {
+		Tactic: "Defense Evasion",
+		ID:     []string{"T1036", "T1550.004"},
+		Names:  []string{"Masquerading", "Web Session Cookie"},
+	},
+	"oob_callback_probe": {
+		Tactic: "Initial Access",
+		ID:     []string{"T1190", "T1595.002"},
+		Names:  []string{"Exploit Public-Facing Application", "Vulnerability Scanning"},
+	},
+	"kali_mcp_chain_cadence": {
+		Tactic: "Reconnaissance",
+		ID:     []string{"T1595.002", "T1059"},
+		Names:  []string{"Vulnerability Scanning", "Command and Scripting Interpreter"},
+	},
+	"cross_role_bola_probe": {
+		Tactic: "Credential Access",
+		ID:     []string{"T1078", "T1190"},
+		Names:  []string{"Valid Accounts", "Exploit Public-Facing Application"},
+	},
+	"state_space_backtrack": {
+		Tactic: "Reconnaissance",
+		ID:     []string{"T1595.003"},
+		Names:  []string{"Wordlist Scanning"},
+	},
+	"honeypot_awareness_probe": {
+		Tactic: "Reconnaissance",
+		ID:     []string{"T1595.002"},
+		Names:  []string{"Vulnerability Scanning"},
+	},
 }
 
 // LookupMITRE returns the MITRE ATT&CK mapping for an alert kind or signal.
@@ -412,7 +585,7 @@ func FormatRecord(rec Record, format, host string) ([]byte, error) {
 		return marshalCleanJSON(rec)
 	case "ecs":
 		return FormatECS(rec, host)
-	case "ocsf":
+	case "ocsf", "ocsf_1_3":
 		return FormatOCSF(rec, host)
 	case "cef":
 		return []byte(FormatCEF(rec, host)), nil
@@ -479,6 +652,9 @@ func FormatECS(rec Record, host string) ([]byte, error) {
 	if rec.PoCSHA256 != "" {
 		doc["mazetrix"].(map[string]any)["poc_sha256"] = rec.PoCSHA256
 	}
+	if rec.AIAttribution != nil {
+		doc["mazetrix"].(map[string]any)["ai_attribution"] = rec.AIAttribution
+	}
 	if rec.SrcIP != "" {
 		doc["source"] = map[string]any{"ip": rec.SrcIP}
 	}
@@ -501,10 +677,86 @@ func FormatECS(rec Record, host string) ([]byte, error) {
 	return marshalCleanJSON(doc)
 }
 
-// FormatOCSF encodes rec into OCSF v1.1 Detection Finding (class_uid 2004).
+// FormatOCSF encodes rec into OCSF v1.3 Detection Finding (class_uid 2004, type_uid 200401)
+// with Agentic AI Attribution extension and passive_zero_dial OOB observable tagging.
 func FormatOCSF(rec Record, host string) ([]byte, error) {
 	rec = rec.Normalize()
 	sevID := SeverityRank(rec.Severity) + 1 // 1=Info .. 5=Critical
+	unmapped := map[string]any{
+		"integration": IntegrationName,
+		"stream":      rec.Stream,
+		"hub_host":    SanitizeLine(host),
+		"ring":        rec.Ring,
+		"session_id":  SanitizeLine(rec.SessionID),
+		"placement":   SanitizeLine(rec.Placement),
+		"account":     SanitizeLine(firstNonEmpty(rec.Account, rec.Actor)),
+		"audit_hash":  SanitizeLine(rec.AuditHash),
+	}
+	if rec.ExploitClass != "" {
+		unmapped["exploit_class"] = SanitizeLine(rec.ExploitClass)
+	}
+	if rec.OASTDomain != "" {
+		unmapped["oast_domain"] = SanitizeLine(rec.OASTDomain)
+	}
+	if rec.PoCSHA256 != "" {
+		unmapped["poc_sha256"] = SanitizeLine(rec.PoCSHA256)
+	}
+	if rec.AIAttribution != nil {
+		unmapped["ai_attribution"] = rec.AIAttribution
+	}
+
+	var observables []map[string]any
+	if rec.SrcIP != "" {
+		observables = append(observables, map[string]any{
+			"name":    "src_endpoint.ip",
+			"type_id": 2,
+			"type":    "IP Address",
+			"value":   SanitizeLine(rec.SrcIP),
+		})
+	}
+	if rec.JA4 != "" {
+		observables = append(observables, map[string]any{
+			"name":    "ja4",
+			"type_id": 99,
+			"type":    "Other",
+			"value":   SanitizeLine(rec.JA4),
+		})
+	}
+	oobDom := rec.OASTDomain
+	if rec.AIAttribution != nil && rec.AIAttribution.OOBDomainObserved != "" {
+		oobDom = rec.AIAttribution.OOBDomainObserved
+	}
+	if oobDom != "" {
+		observables = append(observables, map[string]any{
+			"name":    "oob_domain_observed",
+			"type_id": 1,
+			"type":    "Hostname",
+			"value":   SanitizeLine(oobDom),
+			"reputation": map[string]any{
+				"provider": "passive_zero_dial",
+				"score_id": 5,
+			},
+		})
+	}
+	if rec.AIAttribution != nil {
+		if rec.AIAttribution.ActorID != "" {
+			observables = append(observables, map[string]any{
+				"name":    "ai_attribution.actor_id",
+				"type_id": 99,
+				"type":    "Other",
+				"value":   rec.AIAttribution.ActorID,
+			})
+		}
+		if rec.AIAttribution.LineageSlot != "" {
+			observables = append(observables, map[string]any{
+				"name":    "ai_attribution.lineage_slot",
+				"type_id": 99,
+				"type":    "Other",
+				"value":   rec.AIAttribution.LineageSlot,
+			})
+		}
+	}
+
 	doc := map[string]any{
 		"class_uid":     2004,
 		"class_name":    "Detection Finding",
@@ -520,7 +772,7 @@ func FormatOCSF(rec Record, host string) ([]byte, error) {
 		"time":          rec.Timestamp.UnixMilli(),
 		"message":       SanitizeLine(rec.Message),
 		"metadata": map[string]any{
-			"version": "1.1.0",
+			"version": "1.3.0",
 			"product": map[string]any{
 				"name":        version.ShortName,
 				"vendor_name": version.Vendor,
@@ -532,6 +784,11 @@ func FormatOCSF(rec Record, host string) ([]byte, error) {
 			"uid":   SanitizeLine(rec.EventID),
 			"title": SanitizeLine(firstNonEmpty(rec.AlertKind, rec.AuditAction, rec.Stream)),
 			"desc":  SanitizeLine(rec.Detail),
+			"analytic": map[string]any{
+				"name":    version.ShortName + " Behavioral & Deception Engine",
+				"type_id": 4,
+				"type":    "Behavioral",
+			},
 		},
 		"src_endpoint": map[string]any{
 			"ip": SanitizeLine(rec.SrcIP),
@@ -539,25 +796,13 @@ func FormatOCSF(rec Record, host string) ([]byte, error) {
 		"device": map[string]any{
 			"hostname": SanitizeLine(firstNonEmpty(rec.Sensor, host)),
 		},
-		"unmapped": map[string]any{
-			"integration": IntegrationName,
-			"stream":      rec.Stream,
-			"hub_host":    SanitizeLine(host),
-			"ring":        rec.Ring,
-			"session_id":  SanitizeLine(rec.SessionID),
-			"placement":   SanitizeLine(rec.Placement),
-			"account":     SanitizeLine(firstNonEmpty(rec.Account, rec.Actor)),
-			"audit_hash":  SanitizeLine(rec.AuditHash),
-		},
+		"unmapped": unmapped,
 	}
-	if rec.ExploitClass != "" {
-		doc["unmapped"].(map[string]any)["exploit_class"] = SanitizeLine(rec.ExploitClass)
+	if rec.AIAttribution != nil {
+		doc["ai_attribution"] = rec.AIAttribution
 	}
-	if rec.OASTDomain != "" {
-		doc["unmapped"].(map[string]any)["oast_domain"] = SanitizeLine(rec.OASTDomain)
-	}
-	if rec.PoCSHA256 != "" {
-		doc["unmapped"].(map[string]any)["poc_sha256"] = SanitizeLine(rec.PoCSHA256)
+	if len(observables) > 0 {
+		doc["observables"] = observables
 	}
 	if rec.MITRE != nil && len(rec.MITRE.ID) > 0 {
 		attacks := make([]map[string]any, 0, len(rec.MITRE.ID))

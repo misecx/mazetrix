@@ -515,3 +515,80 @@ func TestLoadStripsUTF8BOM(t *testing.T) {
 		t.Fatalf("unexpected secret after BOM load: %q", cfg.Secret)
 	}
 }
+
+func TestV160LLMAndSOCConfigValidation(t *testing.T) {
+	c := Default()
+	c.Secret = "v160-config-test-secret-0123456789"
+	if c.Content.LLM.Enabled {
+		t.Fatal("expected Content.LLM.Enabled default false")
+	}
+	if !c.SOC.MCP.Enabled {
+		t.Fatal("expected SOC.MCP.Enabled default true")
+	}
+	if c.SOC.HITL.AllowSignedWebhookApproval {
+		t.Fatal("expected SOC.HITL.AllowSignedWebhookApproval default false")
+	}
+	if c.SOC.HITL.TTLMin != 15 || c.SOC.HITL.GlobalRatchetCooldownMin != 30 {
+		t.Fatalf("unexpected SOC.HITL defaults: %+v", c.SOC.HITL)
+	}
+	if err := c.Validate(); err != nil {
+		t.Fatalf("default validate failed: %v", err)
+	}
+
+	// Cloud provider rejects loopback / RFC1918 / CGNAT / ULA IP literals (F5-A).
+	for _, bad := range []string{
+		"https://127.0.0.1:11434/v1",
+		"https://10.0.0.22:8000/v1",
+		"https://100.64.1.10:8000/v1",
+		"https://[fd00::1234]:8000/v1",
+	} {
+		cc := Default()
+		cc.Secret = c.Secret
+		cc.Content.LLM.Provider = "gemini"
+		cc.Content.LLM.Endpoint = bad
+		cc.Content.LLM.Model = "gemini-2.5-flash"
+		if err := cc.Validate(); err == nil {
+			t.Fatalf("expected cloud provider gemini to reject private/loopback endpoint %s", bad)
+		}
+	}
+
+	// Local provider ("ollama") allows 127.0.0.1 / RFC1918 for air-gapped deployments.
+	lc := Default()
+	lc.Secret = c.Secret
+	lc.Content.LLM.Enabled = true
+	lc.Content.LLM.Provider = "ollama"
+	lc.Content.LLM.Vertical = "fintech"
+	lc.Content.LLM.Endpoint = "http://127.0.0.1:11434/v1/chat/completions"
+	lc.Content.LLM.Model = "qwen2.5:7b"
+	if err := lc.Validate(); err != nil {
+		t.Fatalf("local ollama config rejected: %v", err)
+	}
+	if !lc.Content.LLM.IsLocalProvider() || lc.Content.LLM.IsCloudProvider() || lc.Content.LLM.VerticalCode() != 1 {
+		t.Fatalf("unexpected LLM helpers: local=%v cloud=%v vcode=%d",
+			lc.Content.LLM.IsLocalProvider(), lc.Content.LLM.IsCloudProvider(), lc.Content.LLM.VerticalCode())
+	}
+
+	// Runtime immutability check on LLM.Endpoint (F5-A).
+	mut := lc.Content.LLM
+	mut.Endpoint = "http://198.51.100.9:11434/v1"
+	if err := ValidateRuntimeLLMImmutable(lc.Content.LLM, mut); err == nil {
+		t.Fatal("expected ValidateRuntimeLLMImmutable to reject endpoint mutation")
+	}
+
+	// SOC MCP key validation.
+	sc := Default()
+	sc.Secret = c.Secret
+	sc.SOC.MCP.Keys = []SOCAPIKeyConfig{{
+		ID:          "claude-soc-1",
+		Name:        "Claude Triage",
+		TokenSHA256: strings.Repeat("a", 64),
+		Scopes:      []string{"mzk_soc_read", "mzk_soc_triage"},
+	}}
+	if err := sc.Validate(); err != nil {
+		t.Fatalf("valid SOC MCP key rejected: %v", err)
+	}
+	sc.SOC.MCP.Keys[0].Scopes = []string{"mzk_soc_exec_shell"}
+	if err := sc.Validate(); err == nil {
+		t.Fatal("expected invalid SOC scope to fail validation")
+	}
+}

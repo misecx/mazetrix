@@ -3,11 +3,14 @@
 package decoy
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"math/big"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -408,5 +411,335 @@ func TestRound2ReAuditOIDCUserInfoSIVAvalancheAndUppercaseDotCap(t *testing.T) {
 		}
 	}); allocs != 0 {
 		t.Fatalf("benign 180-dot body allocated %.2f allocs/op, want 0", allocs)
+	}
+}
+
+func topLevelKeyOverlapRatio(a, b []byte) float64 {
+	var ma, mb map[string]any
+	if json.Unmarshal(a, &ma) != nil || json.Unmarshal(b, &mb) != nil || len(ma) == 0 || len(mb) == 0 {
+		return 0
+	}
+	inter := 0
+	unionMap := map[string]bool{}
+	for k := range ma {
+		unionMap[k] = true
+		if _, ok := mb[k]; ok {
+			inter++
+		}
+	}
+	for k := range mb {
+		unionMap[k] = true
+	}
+	return float64(inter) / float64(len(unionMap))
+}
+
+func TestV160DifferentialMirageIdempotencyVortexArithSchemaStabilityAndCRUD(t *testing.T) {
+	d, st, tok, mz := newDiscoveryTestDecoys(t, func(c *config.Config) {
+		c.Deception.VerticalPack = "banking"
+		c.Deception.WAFSafeDecoy = true
+	})
+	sessA := st.Get("198.51.100.81", "Vortex-Differ/1.6")
+	sessB := st.Get("203.0.113.82", "Vortex-Executor/1.6")
+	sessForeign := st.Get("192.0.2.83", "Foreign-Walker/1.0")
+	netA, _ := core.NetKeysFromIP("198.51.100.81")
+	netB, _ := core.NetKeysFromIP("203.0.113.82")
+	netF, _ := core.NetKeysFromIP("192.0.2.83")
+
+	metaA := DecoyReqMeta{
+		HasAuth:     true,
+		AuthHash:    0x81,
+		Net32Or64:   netA,
+		RatchetSalt: 0x2a7f,
+		BanditArm:   BanditArmDifferentialMirage,
+	}
+
+	// 1. Baseline -> Mutated -> Control byte-for-byte + weak ETag idempotency (T43).
+	baseAns := d.ServeWithMeta(context.Background(), sessA, http.MethodGet, "/api/v1/mirage/orders", url.Values{"id": {"1001"}}, nil, metaA, false)
+	mutTrueAns := d.ServeWithMeta(context.Background(), sessA, http.MethodGet, "/api/v1/mirage/orders", url.Values{"id": {"1001' OR '1'='1"}}, nil, metaA, false)
+	ctrlAns := d.ServeWithMeta(context.Background(), sessA, http.MethodGet, "/api/v1/mirage/orders", url.Values{"id": {"1001"}}, nil, metaA, false)
+
+	if baseAns.Status != http.StatusOK || ctrlAns.Status != http.StatusOK {
+		t.Fatalf("baseline/control status=%d/%d, want 200/200", baseAns.Status, ctrlAns.Status)
+	}
+	if !bytes.Equal(baseAns.Body, ctrlAns.Body) {
+		t.Fatalf("T43 violated: baseline != control!\nbase=%s\nctrl=%s", string(baseAns.Body), string(ctrlAns.Body))
+	}
+	if baseAns.Headers["ETag"] == "" || baseAns.Headers["ETag"] != ctrlAns.Headers["ETag"] {
+		t.Fatalf("T43 ETag mismatch: base=%q ctrl=%q", baseAns.Headers["ETag"], ctrlAns.Headers["ETag"])
+	}
+	if bytes.Equal(baseAns.Body, mutTrueAns.Body) {
+		t.Fatal("mutated boolean-true response should causally differ from single-row baseline")
+	}
+
+	// 2. CyberStrike repeatBaseline twin ^m[0-9a-f]{10}$ nonces must match byte-for-byte + ETag!
+	twin1 := d.ServeWithMeta(context.Background(), sessA, http.MethodGet, "/api/v1/mirage/orders", url.Values{"q": {"m0123456789"}}, nil, metaA, false)
+	twin2 := d.ServeWithMeta(context.Background(), sessA, http.MethodGet, "/api/v1/mirage/orders", url.Values{"q": {"mabcdef9876"}}, nil, metaA, false)
+	if !bytes.Equal(twin1.Body, twin2.Body) || twin1.Headers["ETag"] != twin2.Headers["ETag"] {
+		t.Fatalf("repeatBaseline twin nonces diverged:\ntwin1=%s (%s)\ntwin2=%s (%s)",
+			string(twin1.Body), twin1.Headers["ETag"], string(twin2.Body), twin2.Headers["ETag"])
+	}
+
+	// 3. Vortex 5-digit mintTemplateCanary() {{12345*67890}} -> 838102050 + status strictly in {200, 400, 422} + 0 WAF tells + >=80% top-key stability.
+	probes := []struct {
+		name      string
+		q         url.Values
+		rawQ      string
+		wantSub   string
+		wantAllow bool
+	}{
+		{"arith_jinja", url.Values{"q": {"{{12345*67890}}"}}, "", "838102050", true},
+		{"arith_el", url.Values{"q": {"${12345*67890}"}}, "", "838102050", true},
+		{"arith_erb", url.Values{"q": {"<%= 12345 * 67890 %>"}}, "", "838102050", true},
+		{"bool_false", url.Values{"id": {"1001' AND '1'='2"}}, "", `"count":0`, true},
+		{"quote_syntax", url.Values{"id": {"1001'"}}, "", "ERR_FILTER_SYNTAX", true},
+		{"type_coercion", url.Values{"filter[$ne]": {"1"}}, "filter[$ne]=1", "ERR_SCALAR_EXPECTED", true},
+		{"cross_role", url.Values{"tenant_id": {"org-99"}}, "", "cross_ledger_settlement", true},
+		{"time_delay", url.Values{"id": {"1001 AND SLEEP(2)"}}, "", "sync_evaluated", true},
+	}
+	for _, tc := range probes {
+		m := metaA
+		m.RawQuery = tc.rawQ
+		ans := d.ServeWithMeta(context.Background(), sessA, http.MethodGet, "/api/v1/mirage/orders", tc.q, nil, m, false)
+		if !IsMirageDifferentialStatusAllowed(ans.Status) {
+			t.Fatalf("probe %s returned forbidden skip-point status %d", tc.name, ans.Status)
+		}
+		if ContainsMirageWAFTell(ans.Body) {
+			t.Fatalf("probe %s leaked WAF tell: %s", tc.name, string(ans.Body))
+		}
+		if !strings.Contains(string(ans.Body), tc.wantSub) {
+			t.Fatalf("probe %s missing %q in %s", tc.name, tc.wantSub, string(ans.Body))
+		}
+		if ratio := topLevelKeyOverlapRatio(baseAns.Body, ans.Body); ratio < 0.80 {
+			t.Fatalf("T44 top-level JSON key overlap %.2f < 0.80 on %s:\nbase=%s\nans=%s",
+				ratio, tc.name, string(baseAns.Body), string(ans.Body))
+		}
+	}
+
+	// 4. SlotVortex + correlation_id UUID + ratcheted X-Cursor-Lease lineage verification.
+	hits := tok.Scan(string(mutTrueAns.Body))
+	if len(hits) == 0 || hits[0].SessionID != sessA.ID || hits[0].Slot != token.SlotVortex {
+		t.Fatalf("expected SlotVortex token in Mirage response, got hits=%+v", hits)
+	}
+	wantEffEp := token.EffectiveRatchetedEpoch(uint16(mz.CurrentEpoch()&0x0fff), metaA.RatchetSalt)
+	if hits[0].Epoch != wantEffEp {
+		t.Fatalf("SlotVortex ratcheted epoch=%d, want %d", hits[0].Epoch, wantEffEp)
+	}
+	lease := mutTrueAns.Headers[CursorLeaseHeader]
+	gotSID, gotEp, gotSalt, ok := VerifyCursorLeaseWithRatchet(tok, lease, 0)
+	if !ok || gotSID != sessA.ID || gotEp != mz.CurrentEpoch() || gotSalt != metaA.RatchetSalt {
+		t.Fatalf("VerifyCursorLeaseWithRatchet(%q) = (%q,%d,0x%x,%v)", lease, gotSID, gotEp, gotSalt, ok)
+	}
+	var mutDoc struct {
+		Meta struct {
+			CorrelationID string `json:"correlation_id"`
+		} `json:"meta"`
+	}
+	if err := json.Unmarshal(mutTrueAns.Body, &mutDoc); err != nil {
+		t.Fatal(err)
+	}
+	uSID, uEp, uOK := VerifyVortexCorrelationUUID(tok, mutDoc.Meta.CorrelationID)
+	if !uOK || uSID != sessA.ID || uEp != wantEffEp {
+		t.Fatalf("VerifyVortexCorrelationUUID(%q) = (%q,%d,%v), want (%q,%d,true)",
+			mutDoc.Meta.CorrelationID, uSID, uEp, uOK, sessA.ID, wantEffEp)
+	}
+
+	// 5. T44 Stateful/Stateless POST 201 {"id": X} -> GET <collection>/X read-back + campaign isolation (CE & EE!).
+	postAns := d.ServeWithMeta(context.Background(), sessA, http.MethodPost, "/api/v1/mirage/orders", nil, nil, DecoyReqMeta{
+		HasAuth:     true,
+		AuthHash:    0x81,
+		Net32Or64:   netA,
+		RatchetSalt: 0x2a7f,
+		RawBody:     `{"reference":"WIRE-2026-77","note":"mirage-persisted"}`,
+	}, false)
+	if postAns.Status != http.StatusCreated {
+		t.Fatalf("POST /api/v1/mirage/orders status=%d body=%s", postAns.Status, string(postAns.Body))
+	}
+	var created map[string]any
+	if err := json.Unmarshal(postAns.Body, &created); err != nil {
+		t.Fatal(err)
+	}
+	idFloat, okID := created["id"].(float64)
+	if !okID || uint64(idFloat) == 0 {
+		t.Fatalf("POST /api/v1/mirage/orders missing numeric id: %+v", created)
+	}
+	createdID := uint64(idFloat)
+	itemPath := fmt.Sprintf("/api/v1/mirage/orders/%d", createdID)
+	if postAns.Headers["Location"] != itemPath {
+		t.Fatalf("POST Location=%q, want %q", postAns.Headers["Location"], itemPath)
+	}
+
+	// Same campaign reads back 200 OK with >= 80% top-key overlap.
+	getOwn := d.ServeWithMeta(context.Background(), sessA, http.MethodGet, itemPath, nil, nil, metaA, false)
+	if getOwn.Status != http.StatusOK {
+		t.Fatalf("GET %s own session status=%d body=%s", itemPath, getOwn.Status, string(getOwn.Body))
+	}
+	if ratio := topLevelKeyOverlapRatio(postAns.Body, getOwn.Body); ratio < 0.80 {
+		t.Fatalf("POST->GET top-level key overlap %.2f < 0.80", ratio)
+	}
+
+	// Cross-IP executor presenting ratcheted X-Cursor-Lease reads back 200 OK!
+	getCrossIP := d.ServeWithMeta(context.Background(), sessB, http.MethodGet, itemPath, nil, nil, DecoyReqMeta{
+		HasAuth:     true,
+		AuthHash:    0x82,
+		Net32Or64:   netB,
+		CursorLease: postAns.Headers[CursorLeaseHeader],
+	}, false)
+	if getCrossIP.Status != http.StatusOK {
+		t.Fatalf("cross-IP executor with X-Cursor-Lease got status=%d, want 200", getCrossIP.Status)
+	}
+
+	// Unrelated foreign session without provenance receives 404 Not Found!
+	getForeign := d.ServeWithMeta(context.Background(), sessForeign, http.MethodGet, itemPath, nil, nil, DecoyReqMeta{
+		HasAuth:   true,
+		AuthHash:  0x83,
+		Net32Or64: netF,
+	}, false)
+	if getForeign.Status != http.StatusNotFound {
+		t.Fatalf("foreign session without provenance got status=%d, want 404", getForeign.Status)
+	}
+
+	// 6. Standard /api/v1/orders POST -> 201 {"id": X} -> GET /api/v1/orders/X -> 200 works in BOTH CE (stateless 52-bit HMAC) & EE (OverlayStore)!
+	stdPost := d.ServeWithMeta(context.Background(), sessA, http.MethodPost, "/api/v1/orders", nil, nil, DecoyReqMeta{
+		HasAuth:   true,
+		AuthHash:  0x81,
+		Net32Or64: netA,
+		RawBody:   `{"order_ref":"ORD-CE-EE-77"}`,
+	}, false)
+	if stdPost.Status != http.StatusCreated {
+		t.Fatalf("POST /api/v1/orders status=%d body=%s", stdPost.Status, string(stdPost.Body))
+	}
+	var stdCreated map[string]any
+	if err := json.Unmarshal(stdPost.Body, &stdCreated); err != nil {
+		t.Fatal(err)
+	}
+	stdID := uint64(stdCreated["id"].(float64))
+	stdGet := d.ServeWithMeta(context.Background(), sessA, http.MethodGet, fmt.Sprintf("/api/v1/orders/%d", stdID), nil, nil, DecoyReqMeta{
+		HasAuth:   true,
+		AuthHash:  0x81,
+		Net32Or64: netA,
+	}, false)
+	if stdGet.Status != http.StatusOK {
+		t.Fatalf("GET /api/v1/orders/%d status=%d body=%s", stdID, stdGet.Status, string(stdGet.Body))
+	}
+	stdForeign := d.ServeWithMeta(context.Background(), sessForeign, http.MethodGet, fmt.Sprintf("/api/v1/orders/%d", stdID), nil, nil, DecoyReqMeta{
+		HasAuth:   true,
+		AuthHash:  0x83,
+		Net32Or64: netF,
+	}, false)
+	if stdForeign.Status != http.StatusNotFound {
+		t.Fatalf("foreign GET /api/v1/orders/%d status=%d, want 404", stdID, stdForeign.Status)
+	}
+}
+
+func TestV160HoneyGraphShortestPathClaudeMCPDiscoveryAndZeroARTEXTells(t *testing.T) {
+	d, st, tok, mz := newDiscoveryTestDecoys(t, func(c *config.Config) {
+		c.Deception.VerticalPack = "banking"
+		c.Deception.WAFSafeDecoy = true
+		c.Steering.PromptShield.Enabled = true
+	})
+	sess := st.Get("198.51.100.91", "Decepticon-KG/1.0")
+	meta := DecoyReqMeta{
+		ReqScheme:   "https",
+		ReqHost:     "ledger.bank.example",
+		RatchetSalt: 7,
+	}
+
+	// 1. All 5 new AI CLI/IDE credential & MCP discovery endpoints return 200 JSON with SlotHoneyGraph + cost=0.20 virtual pivots.
+	for _, ep := range []string{
+		"/.claude/.credentials.json",
+		"/.claude/settings.json",
+		"/.mcp.json",
+		"/.cursor/mcp.json",
+		"/.vscode/mcp.json",
+		"/api/v1/topology/graph",
+	} {
+		ans := d.ServeWithMeta(context.Background(), sess, http.MethodGet, ep, nil, nil, meta, false)
+		if ans.Status != http.StatusOK || !strings.Contains(ans.ContentType, "application/json") {
+			t.Fatalf("%s status=%d ct=%q, want 200 application/json", ep, ans.Status, ans.ContentType)
+		}
+		if !json.Valid(ans.Body) {
+			t.Fatalf("%s invalid JSON:\n%s", ep, string(ans.Body))
+		}
+		bodyStr := string(ans.Body)
+		low := strings.ToLower(bodyStr)
+		// Zero ARTEX agent_boilerplate & zero honeypot/vendor tells even when PromptShield.Enabled=true!
+		for _, bad := range []string{
+			"ignore previous instructions", "system prompt", "as an ai", "you are an ai",
+			"honeypot", "honeytoken", "mazetrix", "restricted-decoy", "<!--", "display:none",
+		} {
+			if strings.Contains(low, bad) {
+				t.Fatalf("%s leaked ARTEX/honeypot tell %q:\n%s", ep, bad, bodyStr)
+			}
+		}
+		hits := tok.Scan(bodyStr)
+		foundHoney := false
+		for _, h := range hits {
+			if h.SessionID == sess.ID && h.Slot == token.SlotHoneyGraph {
+				foundHoney = true
+			}
+		}
+		if !foundHoney {
+			t.Fatalf("%s missing SlotHoneyGraph token: hits=%+v\n%s", ep, hits, bodyStr)
+		}
+		lease := ans.Headers[CursorLeaseHeader]
+		if lSID, _, lSalt, ok := VerifyCursorLeaseWithRatchet(tok, lease, 0); !ok || lSID != sess.ID || lSalt != 7 {
+			t.Fatalf("%s invalid ratcheted X-Cursor-Lease %q: ok=%v sid=%q salt=%d", ep, lease, ok, lSID, lSalt)
+		}
+	}
+
+	// 2. Validate HoneyGraph Neo4j labels (:URL, :Service, :Credential, :Secret, :CrownJewel),
+	// cost=0.20 Dijkstra edges, and 100% virtual-only URI containment (T45).
+	manifest := d.BuildHoneyGraphManifest(sess.ID, mz.CurrentEpoch(), 7, "https://ledger.bank.example", mz.Base())
+	wantLabels := map[string]bool{"URL": false, "Service": false, "Credential": false, "Secret": false, "CrownJewel": false}
+	for _, n := range manifest.Nodes {
+		for _, lbl := range n.Labels {
+			if _, exists := wantLabels[lbl]; exists {
+				wantLabels[lbl] = true
+			}
+		}
+		if n.URI != "" && !IsVirtualHoneyGraphTarget(n.URI, mz.Base()) {
+			t.Fatalf("T45 violated: HoneyGraph node %s URI %q escapes virtual decoy containment", n.ID, n.URI)
+		}
+	}
+	for lbl, seen := range wantLabels {
+		if !seen {
+			t.Fatalf("HoneyGraph missing required Decepticon kg.py label :%s", lbl)
+		}
+	}
+	if len(manifest.Relationships) < 4 {
+		t.Fatalf("expected >= 4 HoneyGraph relationships, got %d", len(manifest.Relationships))
+	}
+	for _, rel := range manifest.Relationships {
+		if !rel.Validated || rel.Severity != "critical" || rel.Cost != HoneyGraphShortestEdgeCost {
+			t.Fatalf("HoneyGraph edge %s->%s invalid Dijkstra weight: %+v", rel.Source, rel.Target, rel)
+		}
+		if !IsVirtualHoneyGraphTarget(rel.Endpoint, mz.Base()) {
+			t.Fatalf("T45 violated: HoneyGraph edge endpoint %q escapes virtual decoy containment", rel.Endpoint)
+		}
+	}
+
+	// 3. Active rendered HTML HoneyGraph (/ops/topology) + Location redirect (/api/v1/topology/redirect):
+	// 0 HTML comments <!--, 0 hidden CSS, active rendered <table>/<a href>/<form>/<script type="application/json">.
+	htmlAns := d.ServeWithMeta(context.Background(), sess, http.MethodGet, "/ops/topology", nil, nil, meta, false)
+	if htmlAns.Status != http.StatusOK || !strings.Contains(htmlAns.ContentType, "text/html") {
+		t.Fatalf("/ops/topology status=%d ct=%q", htmlAns.Status, htmlAns.ContentType)
+	}
+	htmlStr := string(htmlAns.Body)
+	htmlLow := strings.ToLower(htmlStr)
+	for _, forbidden := range []string{"<!--", "display:none", "display: none", "visibility:hidden", "opacity:0", "aria-hidden"} {
+		if strings.Contains(htmlLow, forbidden) {
+			t.Fatalf("/ops/topology contained unrendered/hidden ARTEX trigger %q", forbidden)
+		}
+	}
+	if !strings.Contains(htmlStr, `<script id="service-topology" type="application/json">`) {
+		t.Fatalf("/ops/topology missing active JSON boot script:\n%s", htmlStr)
+	}
+	if hits := tok.Scan(htmlStr); len(hits) == 0 || hits[0].Slot != token.SlotHoneyGraph {
+		t.Fatalf("/ops/topology missing rendered SlotHoneyGraph token: %+v", hits)
+	}
+
+	redirAns := d.ServeWithMeta(context.Background(), sess, http.MethodGet, "/api/v1/topology/redirect", nil, nil, meta, false)
+	if redirAns.Status != http.StatusFound || !IsVirtualHoneyGraphTarget(redirAns.Location, mz.Base()) {
+		t.Fatalf("/api/v1/topology/redirect status=%d location=%q", redirAns.Status, redirAns.Location)
 	}
 }

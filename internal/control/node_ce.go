@@ -362,35 +362,46 @@ func (n *Node) Wrap(dashboard http.Handler) http.Handler {
 				case "/api/hub/stix":
 					now := time.Now().UTC().Format(time.RFC3339)
 					idRef := stixUUID("identity", strings.ToLower(strings.ReplaceAll(version.Product, " ", "-"))+"-node")
+					seenIDs := map[string]bool{idRef: true}
 					objs := []map[string]any{{
 						"type": "identity", "spec_version": "2.1", "id": idRef,
 						"created": now, "modified": now, "name": version.Product + " Node", "identity_class": "system",
 					}}
 					allowNets, sharedNets := n.effectiveExclusionCIDRs()
+					filterActor := strings.TrimSpace(req.URL.Query().Get("actor_id"))
 					seen := map[string]bool{}
-					for _, s := range n.store.Sessions(500) {
-						if s.Level != "deceive" || s.IP == "" || seen[s.IP] || n.isExcludedFromExport(s.IP, allowNets, sharedNets) {
-							continue
+					if filterActor == "" {
+						for _, s := range n.store.Sessions(500) {
+							if s.Level != "deceive" || s.IP == "" || seen[s.IP] || n.isExcludedFromExport(s.IP, allowNets, sharedNets) {
+								continue
+							}
+							parsed := net.ParseIP(s.IP)
+							if parsed == nil {
+								continue
+							}
+							pattern := "[ipv4-addr:value = '" + s.IP + "']"
+							if parsed.To4() == nil {
+								pattern = "[ipv6-addr:value = '" + s.IP + "']"
+							}
+							seen[s.IP] = true
+							indID := stixUUID("indicator", "ip|"+s.IP)
+							seenIDs[indID] = true
+							objs = append(objs, map[string]any{
+								"type": "indicator", "spec_version": "2.1",
+								"id": indID, "created_by_ref": idRef,
+								"created": now, "modified": now, "name": "Trapped Attacker IP: " + s.IP,
+								"indicator_types": []string{"malicious-activity"}, "pattern_type": "stix",
+								"pattern": pattern, "valid_from": now,
+								"labels": []string{"mazetrix", "trapped"},
+							})
 						}
-						parsed := net.ParseIP(s.IP)
-						if parsed == nil {
-							continue
-						}
-						pattern := "[ipv4-addr:value = '" + s.IP + "']"
-						if parsed.To4() == nil {
-							pattern = "[ipv6-addr:value = '" + s.IP + "']"
-						}
-						seen[s.IP] = true
-						objs = append(objs, map[string]any{
-							"type": "indicator", "spec_version": "2.1",
-							"id": stixUUID("indicator", "ip|"+s.IP), "created_by_ref": idRef,
-							"created": now, "modified": now, "name": "Trapped Attacker IP: " + s.IP,
-							"indicator_types": []string{"malicious-activity"}, "pattern_type": "stix",
-							"pattern": pattern, "valid_from": now,
-							"labels": []string{"mazetrix", "trapped"},
-						})
 					}
-					writeJSON(w, map[string]any{"type": "bundle", "id": stixUUID("bundle", now), "objects": objs})
+					for _, obj := range BuildStoreCampaignSTIXObjects(n.store, idRef, filterActor, now, seenIDs, func(ip string) bool {
+						return n.isExcludedFromExport(ip, allowNets, sharedNets)
+					}) {
+						objs = append(objs, obj)
+					}
+					writeSTIXJSON(w, map[string]any{"type": "bundle", "id": stixUUID("bundle", now), "objects": objs})
 				case "/api/hub/evidence":
 					auditFn("evidence_export", "node", "exported standalone forensic bundle")
 					recentAlerts, _, _, _ := n.Alerter.Recent(100)

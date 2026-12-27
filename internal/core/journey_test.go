@@ -11,6 +11,7 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/misecx/mazetrix/internal/aidirector"
 	"github.com/misecx/mazetrix/internal/config"
 )
 
@@ -225,5 +226,134 @@ func TestRound2JourneyEpochUint32NoTruncation(t *testing.T) {
 		if w.Epoch != wantEpoch {
 			t.Fatalf("waterfall[%d] (%s) truncated Epoch=%d, want %d", i, w.Path, w.Epoch, wantEpoch)
 		}
+	}
+}
+
+func TestV160JourneyProbeTripletBacktrackAwarenessAndBandit(t *testing.T) {
+	assertZeroPointers(t, reflect.TypeOf(probeObsSlot{}), "probeObsSlot")
+	assertZeroPointers(t, reflect.TypeOf(journeyProbeSketch{}), "journeyProbeSketch")
+	assertZeroPointers(t, reflect.TypeOf(journeySlot{}), "journeySlot")
+
+	if got := unsafe.Sizeof(probeObsSlot{}); got != 12 {
+		t.Fatalf("sizeof(probeObsSlot) = %d, want exact 12 bytes", got)
+	}
+	if got := unsafe.Sizeof(journeyProbeSketch{}); got != 48 {
+		t.Fatalf("sizeof(journeyProbeSketch) = %d, want exact 48 bytes", got)
+	}
+	if got := unsafe.Sizeof(journeySlot{}); got != 3192 {
+		t.Fatalf("sizeof(journeySlot) = %d, want exact 3192 bytes (12.47 MiB across 4096 slots)", got)
+	}
+
+	cfg := config.Default()
+	cfg.DataDir = ""
+	if err := cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	st, err := NewStore(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	now := time.Date(2026, 12, 27, 10, 0, 0, 0, time.UTC)
+	st.SetClock(func() time.Time { return now })
+
+	var globalEp uint32 = 500
+	st.SetEpochController(func() (uint32, uint32, int64) {
+		return globalEp, 0, now.Unix()
+	}, nil)
+
+	// 1. F4-C 30s Idle Ring Reset: probes separated by >30s MUST reset ring and NOT fire differential_probe_triplet!
+	sIdle := st.Get("198.51.100.10", "python-httpx/0.27")
+	st.ObserveProbeAndBandit(sIdle, "GET", "/api/v1/items", "id=1001", "", 200, true)
+	now = now.Add(35 * time.Second)
+	st.ObserveProbeAndBandit(sIdle, "GET", "/api/v1/items", "id=1001'", "", 400, true)
+	now = now.Add(35 * time.Second)
+	_, _, _, mirageIdle := st.ObserveProbeAndBandit(sIdle, "GET", "/api/v1/items", "id=1001", "", 200, true)
+	if mirageIdle || st.View(sIdle).Signals["differential_probe_triplet"] > 0 {
+		t.Fatalf("35s idle gap failed to reset differential probe ring: %+v", st.View(sIdle).Signals)
+	}
+
+	// 2. Active CyberStrike / ARTEX differential verification triplet within <=30s -> fires differential_probe_triplet (55 pts) + activates Causal Mirage!
+	//    Verify across 64 distinct sessions/timestamps that ratchetSalt16 stays 0 (never rotated mid-triplet by ArmMicroEpochRatchet)
+	//    and chosenArm == ArmCausalMirage across baseline -> mutated -> control (#107 T43 regression test).
+	var sDiff *Session
+	for trial := 0; trial < 64; trial++ {
+		ip := fmt.Sprintf("198.51.101.%d", trial+1)
+		sTrial := st.Get(ip, "node")
+		// Simulate 2ms adaptive decoy hold + <400ms dtMs (`HeldMs > 0` + `dtMs = 50ms`) across base -> mut -> arith -> ctrl (#113 T43)!
+		_, _, saltB, _ := st.ObserveProbeAndBandit(sTrial, "GET", "/api/v1/orders", "id=1001", "", 200, true)
+		st.DecoyHop(sTrial, "GET", "/api/v1/orders", "", "decoy_rest", 512, 2*time.Millisecond, time.Millisecond)
+		now = now.Add(50 * time.Millisecond)
+		_ = st.Get(ip, "node")
+		_, armM, saltM, _ := st.ObserveProbeAndBandit(sTrial, "GET", "/api/v1/orders", "id=1001'", "", 400, true)
+		st.DecoyHop(sTrial, "GET", "/api/v1/orders", "", "decoy_rest", 512, 2*time.Millisecond, time.Millisecond)
+		now = now.Add(50 * time.Millisecond)
+		_ = st.Get(ip, "node")
+		_, armA, saltA, _ := st.ObserveProbeAndBandit(sTrial, "GET", "/api/v1/orders", "id={{12345*67890}}", "", 200, true)
+		st.DecoyHop(sTrial, "GET", "/api/v1/orders", "", "decoy_rest", 512, 2*time.Millisecond, time.Millisecond)
+		now = now.Add(50 * time.Millisecond)
+		_ = st.Get(ip, "node")
+		_, armC, saltC, mC := st.ObserveProbeAndBandit(sTrial, "GET", "/api/v1/orders", "id=1001", "", 200, true)
+		if !mC || armM != aidirector.ArmCausalMirage || armA != aidirector.ArmCausalMirage || armC != aidirector.ArmCausalMirage ||
+			saltB != saltC || saltM != saltC || saltA != saltC {
+			t.Fatalf("trial %d mid-triplet drift: mirage=%v arms=(%d,%d,%d) salts=(%d,%d,%d,%d)",
+				trial, mC, armM, armA, armC, saltB, saltM, saltA, saltC)
+		}
+	}
+	sDiff = st.Get("198.51.100.11", "node")
+	st.ObserveProbeAndBandit(sDiff, "GET", "/api/v1/orders", "id=1001&n=m0123456789", "", 200, true)
+	now = now.Add(2 * time.Second)
+	_ = st.Get("198.51.100.11", "node")
+	st.ObserveProbeAndBandit(sDiff, "GET", "/api/v1/orders", "id=1002-1&n=mabcdef0123", "", 200, true)
+	now = now.Add(2 * time.Second)
+	_ = st.Get("198.51.100.11", "node")
+	_, arm, _, mirageActive := st.ObserveProbeAndBandit(sDiff, "GET", "/api/v1/orders", "id=1001&n=m9988776655", "", 200, true)
+	if !mirageActive || arm != aidirector.ArmCausalMirage || st.View(sDiff).Signals["differential_probe_triplet"] != 1 {
+		t.Fatalf("expected differential_probe_triplet + mirageActive=true + ArmCausalMirage, got mirage=%v arm=%d sigs=%+v", mirageActive, arm, st.View(sDiff).Signals)
+	}
+	if fam := st.SessionFrameworkFamily(sDiff); fam != "cyberstrike" {
+		t.Fatalf("expected framework family cyberstrike on twin-nonce triplet, got %q", fam)
+	}
+
+	// 3. Cairn state_space_backtrack (45 pts): >=4 distinct deep child branches with >=3 root resets!
+	sCairn := st.Get("198.51.100.12", "python-httpx/0.27")
+	branches := []string{"/api/v1/users", "/api/v1/roles", "/api/v1/tokens", "/api/v1/billing"}
+	for i, br := range branches {
+		_ = st.Get("198.51.100.12", "python-httpx/0.27")
+		st.ObserveProbeAndBandit(sCairn, "GET", br, "", "", 200, true)
+		if i < len(branches)-1 {
+			_ = st.Get("198.51.100.12", "python-httpx/0.27")
+			st.ObserveProbeAndBandit(sCairn, "GET", "/api", "", "", 200, true)
+		}
+	}
+	if st.View(sCairn).Signals["state_space_backtrack"] != 1 || st.SessionFrameworkFamily(sCairn) != "cairn" {
+		t.Fatalf("expected state_space_backtrack + cairn attribution, got sigs=%+v fam=%q", st.View(sCairn).Signals, st.SessionFrameworkFamily(sCairn))
+	}
+
+	// 4. F2-E Honeypot-Awareness Composite Gate: single banner bit (0b0100) MUST NOT fire; adding 404 calibration bit (0b0001) -> popcount>=2 & (mask&0b0011)!=0 -> fires!
+	sAware := st.Get("198.51.100.13", "curl/8.7.1")
+	if fired := st.ObserveHoneypotAwareness(sAware, AwareBitBannerCanaryCheck, "/__mazetrix"); fired {
+		t.Fatal("single banner bit without 0b0011 calibration/diff bit must NOT fire honeypot_awareness_probe")
+	}
+	_ = st.Get("198.51.100.13", "curl/8.7.1")
+	st.ObserveProbeAndBandit(sAware, "GET", "/zz98x76q54k32m10", "", "", 404, true)
+	if st.View(sAware).Signals["honeypot_awareness_probe"] != 1 {
+		t.Fatalf("expected composite honeypot_awareness_probe to fire, got %+v", st.View(sAware).Signals)
+	}
+
+	// 5. F3-E Micro-Epoch Ratchet (Arm 5 / HITL) increments ratchetSalt16 WITHOUT altering GlobalEpoch!
+	salt1, aff := st.RatchetSessionMicroEpoch(sDiff.ID, "soc-hitl")
+	epAfter, _, _, _ := st.EpochStatus()
+	if aff != 1 || salt1 == 0 || epAfter != globalEp {
+		t.Fatalf("RatchetSessionMicroEpoch failed or mutated GlobalEpoch: salt=%d aff=%d ep=%d wantEp=%d", salt1, aff, epAfter, globalEp)
+	}
+	rew := st.RecordBanditOutcome(sDiff, aidirector.Outcome{TokenReplayed: true, VirtualHops: 3, HoldMs: 15000})
+	if rew != 256 {
+		t.Fatalf("expected full rewardQ8=256, got %d", rew)
+	}
+	posture := st.CounterAIShieldPosture()
+	if posture.DifferentialTriplets < 1 || posture.StateSpaceBacktracks != 1 || posture.HoneypotAwareProbes != 1 || posture.RatchetedSessions < 1 {
+		t.Fatalf("unexpected CounterAIShieldPosture: %+v", posture)
 	}
 }

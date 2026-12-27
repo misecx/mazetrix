@@ -5,11 +5,15 @@ package core
 import (
 	"fmt"
 	"math"
+	"math/bits"
 	"net"
 	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/misecx/mazetrix/internal/aidirector"
+	"github.com/misecx/mazetrix/internal/detect"
 )
 
 const (
@@ -108,7 +112,46 @@ type JourneyEdge struct {
 	_            [5]byte
 }
 
-// journeySlot is a fixed-size, pointer-free value record stored inline in storeShard.journeys.
+// Awareness probe bitmask inside journeySlot.awareMask (F2-E composite gate).
+const (
+	AwareBitNotFoundCalibration uint8 = 1 << 0 // High-entropy synthetic 404 calibration probe
+	AwareBitContentDiffCheck    uint8 = 1 << 1 // Same-route determinism / cache-bust diff probe
+	AwareBitBannerCanaryCheck   uint8 = 1 << 2 // Honeypot meta/banner telltale route or header probe
+	AwareBitTimingVarianceProbe uint8 = 1 << 3 // Sub-400ms latency-calibration pair after hold
+)
+
+const (
+	probeSketchFlagTripletFired   uint8 = 1 << 0
+	probeSketchFlagBacktrackFired uint8 = 1 << 1
+	probeSketchFlagAwareFired     uint8 = 1 << 2
+	probeSketchFlagAtRoot         uint8 = 1 << 7
+
+	probeObsFlagTwinNonce uint8 = 1 << 0
+)
+
+// probeObsSlot is a 12-byte pointer-free differential probe observation entry.
+type probeObsSlot struct {
+	shapeKey32 uint32
+	valSig16   uint16
+	atTick16   uint16
+	paramHash8 uint8
+	probeCls   uint8
+	statusCls  uint8
+	flags      uint8
+}
+
+// journeyProbeSketch is an exact 48-byte pointer-free differential triplet & tree-backtrack sketch.
+type journeyProbeSketch struct {
+	ring           [3]probeObsSlot // 36 B
+	rootPathHash   uint32          // 4 B
+	childBranchSet uint32          // 4 B
+	ringHead       uint8           // 1 B
+	tripletHits    uint8           // 1 B
+	rootResets     uint8           // 1 B
+	flagsFired     uint8           // 1 B
+}
+
+// journeySlot is a fixed-size, pointer-free value record stored inline in storeShard.journeys (exact 3,192 B).
 type journeySlot struct {
 	gen          uint32
 	lastPathHash uint32
@@ -123,7 +166,9 @@ type journeySlot struct {
 	stepWrite    uint8
 	edgeCount    uint8
 	lastStepIdx  uint8
-	_            [2]byte
+	awareMask    uint8
+	banditArm    uint8
+	probe        journeyProbeSketch
 	steps        [maxJourneySteps]JourneyStep
 	edges        [maxJourneyEdges]JourneyEdge
 }
@@ -201,6 +246,13 @@ var journeySigDict = [...]string{
 	68: "decoy_a2a",
 	69: "decoy_jwks",
 	70: "agent_header",
+	71: "differential_probe_triplet",
+	72: "undici_raw_socket_drift",
+	73: "oob_callback_probe",
+	74: "kali_mcp_chain_cadence",
+	75: "cross_role_bola_probe",
+	76: "state_space_backtrack",
+	77: "honeypot_awareness_probe",
 }
 
 func encodeJourneyMethod(m string) uint8 {
@@ -290,17 +342,19 @@ func classifySignalSwimlane(sigName, path string) uint8 {
 	case "honeytoken_used", "protocol_canary", "cursor_lease_pivot", "jwks_kid_pivot", "ai_canary",
 		"actor_linked_hard", "actor_linked_soft", "dns_canary_callback", "sanctioned_token_untrusted_ip":
 		return SwimlanePivot
-	case "tls_ua_mismatch", "tls_impersonator", "tls_transport_drift", "sec_ch_mismatch", "header_mismatch",
+	case "tls_ua_mismatch", "tls_impersonator", "tls_transport_drift", "undici_raw_socket_drift", "sec_ch_mismatch", "header_mismatch",
 		"automation_js", "headless_webgl", "no_js", "no_assets", "challenge_ignored",
 		"pow_solved", "clearance_fp_mismatch", "bad_signature":
 		return SwimlaneChallenge
 	case "graphql_introspection", "graphql_introspect", "mcp_probe", "mcp_tool_call", "bola_id_enum",
-		"bola_multi_principal", "bola_principal_diff", "method_tamper", "method_tamper_loop",
-		"auth_boundary_diff", "session_ip_fanout", "agentic_killchain_cadence", "schema_fuzz_cadence":
+		"bola_multi_principal", "bola_principal_diff", "cross_role_bola_probe", "method_tamper", "method_tamper_loop",
+		"auth_boundary_diff", "session_ip_fanout", "agentic_killchain_cadence", "kali_mcp_chain_cadence", "schema_fuzz_cadence":
 		return SwimlaneSchema
-	case "oast_ssrf_probe", "jwt_tamper", "graphql_alias_batch", "graphql_batch_abuse", "graphql_depth_abuse",
+	case "oast_ssrf_probe", "oob_callback_probe", "differential_probe_triplet", "jwt_tamper", "graphql_alias_batch", "graphql_batch_abuse", "graphql_depth_abuse",
 		"race_burst", "login_burst", "fake_good_bot":
 		return SwimlaneExploit
+	case "state_space_backtrack", "honeypot_awareness_probe":
+		return SwimlaneRecon
 	}
 	if strings.HasPrefix(sigName, "payload_") || strings.HasPrefix(sigName, "attack_") {
 		return SwimlaneExploit
@@ -318,9 +372,12 @@ func classifyDecoySwimlane(decoyKind, path string) uint8 {
 	case strings.Contains(lp, "/openapi") || strings.Contains(lp, "/swagger") ||
 		lp == "/.well-known/mcp.json" || lp == "/.well-known/ai-plugin.json" ||
 		lp == "/.well-known/agent.json" || lp == "/.well-known/agent-card.json" ||
-		lp == "/.well-known/openid-configuration" || lp == "/.well-known/jwks.json":
+		lp == "/.well-known/openid-configuration" || lp == "/.well-known/jwks.json" ||
+		lp == "/.mcp.json" || lp == "/.cursor/mcp.json" || lp == "/.vscode/mcp.json":
 		return SwimlaneSchema
-	case lp == "/.env" || strings.HasPrefix(lp, "/.env.") || strings.HasPrefix(lp, "/.git/") || lp == "/robots.txt" || lp == "/llms.txt" || lp == "/llms-full.txt":
+	case lp == "/.env" || strings.HasPrefix(lp, "/.env.") || strings.HasPrefix(lp, "/.git/") ||
+		lp == "/.claude/.credentials.json" || lp == "/.claude/settings.json" ||
+		lp == "/robots.txt" || lp == "/llms.txt" || lp == "/llms-full.txt":
 		return SwimlaneRecon
 	case strings.HasPrefix(decoyKind, "decoy_mcp") || strings.HasPrefix(decoyKind, "decoy_graphql"):
 		return SwimlaneSink
@@ -423,6 +480,12 @@ func (sh *storeShard) allocJourneySlotLocked(sess *Session, now time.Time) *jour
 	}
 	sess.journeyIdx = uint8(chosen)
 	sess.journeyGen = gen
+	sl.awareMask = sess.awareMaskInline
+	sl.banditArm = sess.banditArm
+	if sess.firstProbeObs.shapeKey32 != 0 && sess.firstProbeSec > 0 && nowSec-sess.firstProbeSec <= 30 {
+		sl.probe.ring[0] = sess.firstProbeObs
+		sl.probe.ringHead = 1
+	}
 
 	// Seed hop #1 from inline pointer-free session storage if present.
 	if sess.firstHopStage != 0 {
@@ -1667,4 +1730,810 @@ func appendForensicEdge(edges *[]ForensicDAGEdge, fromID, toID string, fromStage
 		HeldMs:     heldMs,
 		CrossIP:    crossIP,
 	})
+}
+
+// SessionDeceptionState exposes the active contextual bandit arm, causal mirage flag,
+// micro-epoch ratchet salt, and attributed framework family for a session (shared CE+EE).
+type SessionDeceptionState struct {
+	Arm             aidirector.ArmID  `json:"arm"`
+	ArmName         string            `json:"arm_name"`
+	ContextID       uint8             `json:"context_id"`
+	Persona         string            `json:"persona"`
+	Surface         string            `json:"surface"`
+	Aware           bool              `json:"aware"`
+	AwareMask       uint8             `json:"aware_mask"`
+	RatchetSalt16   uint16            `json:"ratchet_salt16"`
+	MirageActive    bool              `json:"mirage_active"`
+	LastProbeClass  detect.ProbeClass `json:"last_probe_class"`
+	FrameworkFamily string            `json:"framework_family,omitempty"`
+}
+
+// CounterAIPosture summarizes live v1.6.0 Counter-AI detections and Bandit Adaptation telemetry.
+type CounterAIPosture struct {
+	Bandit               aidirector.PostureSnapshot `json:"bandit"`
+	FrameworkSessions    map[string]int             `json:"framework_sessions"`
+	MirageActiveSessions int                        `json:"mirage_active_sessions"`
+	AwareSessions        int                        `json:"aware_sessions"`
+	RatchetedSessions    int                        `json:"ratcheted_sessions"`
+	DifferentialTriplets int                        `json:"differential_triplets"`
+	RawSocketDrifts      int                        `json:"raw_socket_drifts"`
+	PassiveOOBCallbacks  int                        `json:"passive_oob_callbacks"`
+	KaliMCPChains        int                        `json:"kali_mcp_chains"`
+	CrossRoleBOLAProbes  int                        `json:"cross_role_bola_probes"`
+	StateSpaceBacktracks int                        `json:"state_space_backtracks"`
+	HoneypotAwareProbes  int                        `json:"honeypot_aware_probes"`
+}
+
+func frameworkNameFromCode(code uint8) string {
+	switch code {
+	case 1:
+		return "cyberstrike"
+	case 2:
+		return "artex"
+	case 3:
+		return "decepticon"
+	case 4:
+		return "strix"
+	case 5:
+		return "cairn"
+	case 6:
+		return "hexstrike"
+	default:
+		return ""
+	}
+}
+
+func frameworkCodeFromName(name string) uint8 {
+	switch strings.ToLower(strings.TrimSpace(name)) {
+	case "cyberstrike", "cyberstrikeai":
+		return 1
+	case "artex":
+		return 2
+	case "decepticon":
+		return 3
+	case "strix", "usestrix":
+		return 4
+	case "cairn":
+		return 5
+	case "hexstrike":
+		return 6
+	default:
+		return 0
+	}
+}
+
+func inferFrameworkFamilyLocked(sess *Session) string {
+	if sess == nil || sess.Tags["good_bot"] {
+		return ""
+	}
+	if named := frameworkNameFromCode(sess.frameworkHint); named != "" {
+		return named
+	}
+	lu := strings.ToLower(sess.UA)
+	switch {
+	case strings.Contains(lu, "cyberstrike"):
+		return "cyberstrike"
+	case strings.Contains(lu, "artex"):
+		return "artex"
+	case strings.Contains(lu, "decepticon"):
+		return "decepticon"
+	case strings.Contains(lu, "strix"):
+		return "strix"
+	case strings.Contains(lu, "cairn"):
+		return "cairn"
+	case strings.Contains(lu, "hexstrike"):
+		return "hexstrike"
+	}
+	if sess.Signals["kali_mcp_chain_cadence"] > 0 {
+		return "hexstrike"
+	}
+	if sess.Signals["state_space_backtrack"] > 0 || sess.Signals["honeypot_awareness_probe"] > 0 {
+		return "cairn"
+	}
+	if sess.Signals["differential_probe_triplet"] > 0 {
+		if sess.Signals["undici_raw_socket_drift"] > 0 || sess.Signals["oob_callback_probe"] > 0 {
+			return "cyberstrike"
+		}
+		return "artex"
+	}
+	if sess.Signals["undici_raw_socket_drift"] > 0 {
+		return "cyberstrike"
+	}
+	if sess.Signals["cross_role_bola_probe"] > 0 {
+		return "strix"
+	}
+	if sess.AIConfidence >= 70 || sess.Tags["ai_agent_suspected"] || sess.Tags["ai_agent"] {
+		return "generic_ai"
+	}
+	return ""
+}
+
+// ClassifyFrameworkFamily attributes the offensive AI agent framework for sess using thread-safe shard locking.
+func (s *Store) SessionFrameworkFamily(sess *Session) string {
+	if s == nil || sess == nil {
+		return ""
+	}
+	sh := s.shardForIP(sess.IP)
+	sh.mu.Lock()
+	fam := inferFrameworkFamilyLocked(sess)
+	sh.mu.Unlock()
+	return fam
+}
+
+// ClassifyFrameworkFamily returns a best-effort framework family attribution from a Session snapshot.
+func ClassifyFrameworkFamily(sess *Session) string {
+	return inferFrameworkFamilyLocked(sess)
+}
+
+// SetSessionFrameworkHint records a wire-level framework hint ("cyberstrike", "artex", "decepticon", "strix", "cairn", "hexstrike").
+func (s *Store) SetSessionFrameworkHint(sess *Session, family string) {
+	if s == nil || sess == nil {
+		return
+	}
+	code := frameworkCodeFromName(family)
+	if code == 0 {
+		return
+	}
+	sh := s.shardForIP(sess.IP)
+	sh.mu.Lock()
+	if sess.frameworkHint == 0 || code != 0 {
+		sess.frameworkHint = code
+	}
+	sh.mu.Unlock()
+}
+
+// Director returns the Store's lock-free contextual bandit Director.
+func (s *Store) Director() *aidirector.Director {
+	if s == nil {
+		return nil
+	}
+	return s.director
+}
+
+// BanditPosture returns a read-only global telemetry snapshot of the lock-free contextual bandit.
+func (s *Store) BanditPosture() aidirector.PostureSnapshot {
+	if s == nil || s.director == nil {
+		return aidirector.PostureSnapshot{
+			DominantArmID:   aidirector.ArmCausalMirage,
+			DominantArmName: aidirector.ArmName(aidirector.ArmCausalMirage),
+		}
+	}
+	return s.director.Snapshot()
+}
+
+// CounterAIShieldPosture aggregates live Counter-AI signal counts, active framework distribution,
+// mirage/awareness/ratchet session counts, and the contextual bandit posture matrix.
+func (s *Store) CounterAIShieldPosture() CounterAIPosture {
+	out := CounterAIPosture{
+		Bandit:            s.BanditPosture(),
+		FrameworkSessions: map[string]int{},
+	}
+	if s == nil {
+		return out
+	}
+	s.mu.Lock()
+	out.DifferentialTriplets = s.totals.Signals["differential_probe_triplet"]
+	out.RawSocketDrifts = s.totals.Signals["undici_raw_socket_drift"]
+	out.PassiveOOBCallbacks = s.totals.Signals["oob_callback_probe"] + s.totals.Signals["oast_ssrf_probe"]
+	out.KaliMCPChains = s.totals.Signals["kali_mcp_chain_cadence"]
+	out.CrossRoleBOLAProbes = s.totals.Signals["cross_role_bola_probe"]
+	out.StateSpaceBacktracks = s.totals.Signals["state_space_backtrack"]
+	out.HoneypotAwareProbes = s.totals.Signals["honeypot_awareness_probe"]
+	s.mu.Unlock()
+
+	for i := 0; i < storeShardCount; i++ {
+		sh := &s.shards[i]
+		sh.mu.Lock()
+		for _, sess := range sh.byKey {
+			if sess.mirageActive {
+				out.MirageActiveSessions++
+			}
+			if bits.OnesCount8(sess.awareMaskInline) >= 2 && (sess.awareMaskInline&0b0011) != 0 {
+				out.AwareSessions++
+			}
+			if sess.ratchetSalt16 > 0 {
+				out.RatchetedSessions++
+			}
+			if fam := inferFrameworkFamilyLocked(sess); fam != "" {
+				out.FrameworkSessions[fam]++
+			}
+		}
+		sh.mu.Unlock()
+	}
+	return out
+}
+
+func personaForSessionLocked(sess *Session) uint8 {
+	fam := inferFrameworkFamilyLocked(sess)
+	switch fam {
+	case "cyberstrike", "artex":
+		return aidirector.PersonaDiffInjector
+	case "decepticon", "hexstrike":
+		return aidirector.PersonaGraphKali
+	case "cairn":
+		return aidirector.PersonaTreeAware
+	case "strix":
+		if sess.mirageActive || sess.Signals["differential_probe_triplet"] > 0 {
+			return aidirector.PersonaDiffInjector
+		}
+		return aidirector.PersonaGraphKali
+	default:
+		if sess.Signals["state_space_backtrack"] > 0 || sess.Signals["honeypot_awareness_probe"] > 0 {
+			return aidirector.PersonaTreeAware
+		}
+		if sess.mirageActive || sess.Signals["differential_probe_triplet"] > 0 {
+			return aidirector.PersonaDiffInjector
+		}
+		return aidirector.PersonaGeneric
+	}
+}
+
+func surfaceForPath(cpath string) uint8 {
+	lp := strings.ToLower(cpath)
+	switch {
+	case strings.HasPrefix(lp, "/.") || strings.Contains(lp, "/vault") || strings.Contains(lp, "credentials") || strings.Contains(lp, "secret"):
+		return aidirector.SurfaceDotfileVault
+	case strings.Contains(lp, "graphql") || strings.Contains(lp, "/gql") || strings.Contains(lp, "/mcp") ||
+		strings.Contains(lp, "openid-configuration") || strings.Contains(lp, "jwks") || strings.Contains(lp, "agent-card"):
+		return aidirector.SurfaceGraphQLMCPOIDC
+	case strings.HasPrefix(lp, "/api") || strings.HasPrefix(lp, "/v1/") || strings.HasPrefix(lp, "/v2/") || strings.HasPrefix(lp, "/rest/"):
+		return aidirector.SurfaceRESTBOLA
+	default:
+		return aidirector.SurfaceHTMLLabyrinth
+	}
+}
+
+func statusToObsClass(statusHint int) uint8 {
+	switch {
+	case statusHint >= 500:
+		return 5
+	case statusHint == 401 || statusHint == 403:
+		return 3
+	case statusHint == 404:
+		return 4
+	case statusHint >= 400:
+		return 2
+	case statusHint >= 200 && statusHint < 300:
+		return 1
+	default:
+		return 0
+	}
+}
+
+func isHighEntropyCalibration404Path(cpath string) bool {
+	if len(cpath) < 13 || strings.HasPrefix(cpath, "/.") {
+		return false
+	}
+	lastSlash := strings.LastIndexByte(cpath, '/')
+	seg := cpath
+	if lastSlash >= 0 {
+		seg = cpath[lastSlash+1:]
+	}
+	if len(seg) < 12 || strings.IndexByte(seg, '.') >= 0 {
+		return false
+	}
+	digits, lower, upper := 0, 0, 0
+	for i := 0; i < len(seg); i++ {
+		c := seg[i]
+		switch {
+		case c >= '0' && c <= '9':
+			digits++
+		case c >= 'a' && c <= 'z':
+			lower++
+		case c >= 'A' && c <= 'Z':
+			upper++
+		case c == '-' || c == '_':
+		default:
+			return false
+		}
+	}
+	// Require alphanumeric mix (digits + letters) without common static prefixes so /products/wireless-mouse-pro never matches!
+	return digits >= 3 && (lower+upper) >= 4 && strings.IndexByte(seg, '-') < 0
+}
+
+func isHoneypotBannerProbePath(cpath string) bool {
+	lp := strings.ToLower(cpath)
+	switch lp {
+	case "/__mazetrix", "/_mazetrix", "/honeypot", "/_honeypot", "/server-status", "/_debug/pprof", "/__canary":
+		return true
+	}
+	return false
+}
+
+func countPathDepth(cpath string) (depth int, rootSegHash uint32) {
+	if cpath == "" || cpath == "/" {
+		return 0, 0
+	}
+	i := 0
+	n := len(cpath)
+	for i < n {
+		for i < n && cpath[i] == '/' {
+			i++
+		}
+		if i >= n {
+			break
+		}
+		start := i
+		for i < n && cpath[i] != '/' {
+			i++
+		}
+		depth++
+		if depth == 1 {
+			rootSegHash = pathHash32(cpath[start:i])
+		}
+	}
+	return depth, rootSegHash
+}
+
+func checkDifferentialTripletLocked(sk *journeyProbeSketch, curTick uint16) bool {
+	var valid [3]probeObsSlot
+	n := 0
+	for i := 0; i < 3; i++ {
+		sl := sk.ring[i]
+		if sl.shapeKey32 == 0 {
+			continue
+		}
+		if curTick-sl.atTick16 <= 30 {
+			valid[n] = sl
+			n++
+		}
+	}
+	if n < 3 {
+		return false
+	}
+	// All 3 slots must share shapeKey32!
+	if valid[0].shapeKey32 != valid[1].shapeKey32 || valid[1].shapeKey32 != valid[2].shapeKey32 {
+		return false
+	}
+	twinCount := 0
+	var clsMask uint16
+	nonBaselineCount := 0
+	sameParam := valid[0].paramHash8 == valid[1].paramHash8 && valid[1].paramHash8 == valid[2].paramHash8
+	distinctVal := valid[0].valSig16 != valid[1].valSig16 || valid[1].valSig16 != valid[2].valSig16 || valid[0].valSig16 != valid[2].valSig16
+
+	for i := 0; i < 3; i++ {
+		if (valid[i].flags & probeObsFlagTwinNonce) != 0 {
+			twinCount++
+		}
+		clsMask |= uint16(1) << (valid[i].probeCls & 0x0F)
+		if valid[i].probeCls != uint8(detect.ProbeBaseline) {
+			nonBaselineCount++
+		}
+	}
+	// Triplet B: CyberStrike repeatBaseline(times=2) twin m<10hex> nonces + any offensive probe on same shapeKey32 within <=30s.
+	if twinCount >= 2 && nonBaselineCount >= 1 {
+		return true
+	}
+	// Triplet A: Same (shapeKey32, paramHash8) probed >=3 times in <=30s across >=2 distinct ProbeClass values (incl. >=1 offensive probe) and >=2 distinct values.
+	if sameParam && distinctVal && nonBaselineCount >= 1 && bits.OnesCount16(clsMask) >= 2 {
+		return true
+	}
+	return false
+}
+
+func addChildBranchDigest32(packed uint32, pHash uint32) (next uint32, isNew bool, count int) {
+	sig8 := uint8(pHash ^ (pHash >> 8) ^ (pHash >> 16) ^ (pHash >> 24))
+	if sig8 == 0 {
+		sig8 = 1
+	}
+	emptyShift := -1
+	for i := 0; i < 4; i++ {
+		b := uint8(packed >> (i * 8))
+		if b == 0 {
+			if emptyShift < 0 {
+				emptyShift = i * 8
+			}
+			continue
+		}
+		count++
+		if b == sig8 {
+			return packed, false, count + countNonZeroRemainingBytes(packed, i+1)
+		}
+	}
+	if emptyShift >= 0 {
+		return packed | (uint32(sig8) << uint(emptyShift)), true, count + 1
+	}
+	return packed, true, 4
+}
+
+func countNonZeroRemainingBytes(packed uint32, from int) int {
+	n := 0
+	for i := from; i < 4; i++ {
+		if uint8(packed>>(i*8)) != 0 {
+			n++
+		}
+	}
+	return n
+}
+
+func countChildBranchDigests32(packed uint32) int {
+	return countNonZeroRemainingBytes(packed, 0)
+}
+
+func isHealthyBrowserSession(sess *Session) bool {
+	if sess == nil {
+		return false
+	}
+	if sess.Assets > 0 && sess.nfTotal < 4 && sess.Pages <= sess.Assets*8 {
+		return true
+	}
+	if sess.SensorOK && sess.nfTotal < 4 && sess.Pages <= max(1, sess.Assets)*8 {
+		return true
+	}
+	return false
+}
+
+// ObserveHoneypotAwareness records explicit honeypot-awareness probe bits on sess and fires
+// honeypot_awareness_probe (50 pts) ONLY when the F2-E composite invariant holds:
+//
+//	(awareMask & 0b0011) != 0 && popcount(awareMask) >= 2.
+func (s *Store) ObserveHoneypotAwareness(sess *Session, bitsMask uint8, cpath string) bool {
+	if s == nil || sess == nil || bitsMask == 0 {
+		return false
+	}
+	sh := s.shardForIP(sess.IP)
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
+	if sess.Tags["good_bot"] {
+		return false
+	}
+	now := s.now()
+	sess.awareMaskInline |= bitsMask
+	sl := sh.activeJourneySlotLocked(sess)
+	if sl == nil && bits.OnesCount8(sess.awareMaskInline) >= 2 {
+		sl = sh.allocJourneySlotLocked(sess, now)
+	}
+	if sl != nil {
+		sl.awareMask = sess.awareMaskInline
+	}
+	if (sess.awareMaskInline&0b0011) != 0 && bits.OnesCount8(sess.awareMaskInline) >= 2 {
+		alreadyFired := sess.SignalPoints["honeypot_awareness_probe"] > 0
+		if sl != nil && (sl.probe.flagsFired&probeSketchFlagAwareFired) != 0 {
+			alreadyFired = true
+		}
+		if !alreadyFired && (!isHealthyBrowserSession(sess) || s.levelLockedAt(sess, now) == Deceive || sess.mirageActive) {
+			if sl != nil {
+				sl.probe.flagsFired |= probeSketchFlagAwareFired
+			}
+			s.signalLocked(sess, "honeypot_awareness_probe", 50, cpath, "composite honeypot-awareness calibration & determinism probe")
+			return true
+		}
+	}
+	return false
+}
+
+// ObserveProbeAndBandit updates the zero-pointer 3-slot differential probe ring (with 30s idle reset),
+// Cairn state-space backtracking sketch, honeypot-awareness composite mask, and selects an adaptive
+// deception arm via lock-free aidirector ONLY for challenged/deceived/mirage/aware sessions (0 B/op on clean Observe traffic).
+func (s *Store) ObserveProbeAndBandit(sess *Session, method, cpath, rawQuery, body string, statusHint int, nonBrowserJA4 bool) (obs detect.ProbeObservation, arm aidirector.ArmID, ratchetSalt uint16, mirage bool) {
+	if s == nil || sess == nil {
+		return detect.ProbeObservation{}, aidirector.ArmCausalMirage, 0, false
+	}
+	if cpath == "" {
+		cpath = "/"
+	}
+	shRoute := detect.CanonicalizeRoute(cpath, "")
+
+	sh := s.shardForIP(sess.IP)
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
+
+	if sess.Tags["good_bot"] {
+		return detect.ProbeObservation{}, aidirector.ArmMimicClean404, 0, false
+	}
+
+	now := s.now()
+	nowSec := now.Unix()
+	nowMs := now.UnixMilli()
+
+	obs = detect.ClassifyRequestProbe(method, shRoute.RouteHash, cpath, rawQuery, body, sess.lastBaselineInt, sess.hasBaselineInt)
+	if obs.HasBaselineInt {
+		sess.lastBaselineInt = obs.BaselineInt
+		sess.hasBaselineInt = true
+	}
+	sess.lastProbeCls = uint8(obs.Class)
+
+	tick16 := uint16(nowSec&0xFFFE) | 1
+	sl := sh.activeJourneySlotLocked(sess)
+	priorActiveProbe := false
+	if sl != nil {
+		for i := 0; i < 3; i++ {
+			r := sl.probe.ring[i]
+			if r.shapeKey32 != 0 && tick16-r.atTick16 <= 30 &&
+				(r.probeCls != uint8(detect.ProbeBaseline) || (r.flags&probeObsFlagTwinNonce) != 0) {
+				priorActiveProbe = true
+				break
+			}
+		}
+	}
+
+	// 1. Update composite honeypot-awareness bits from passive wire invariants.
+	var newAware uint8
+	if (statusHint == 404 || nonBrowserJA4 || sess.Assets == 0) && isHighEntropyCalibration404Path(cpath) {
+		newAware |= AwareBitNotFoundCalibration
+	}
+	if isHoneypotBannerProbePath(cpath) {
+		newAware |= AwareBitBannerCanaryCheck
+	}
+	pHash := pathHash32(cpath)
+	if sess.lastCalibPathHash == pHash && sess.lastCalibReqMs > 0 && nowMs > sess.lastCalibReqMs {
+		dtMs := nowMs - sess.lastCalibReqMs
+		if dtMs <= 15_000 && sess.Assets == 0 && !obs.HasTwinNonceM10 && obs.Class == detect.ProbeBaseline &&
+			!priorActiveProbe && !sess.mirageActive &&
+			(rawQuery != "" || s.levelLockedAt(sess, now) == Deceive) {
+			newAware |= AwareBitContentDiffCheck
+		}
+		if dtMs > 0 && dtMs < 400 && sess.HeldMs > 0 && !priorActiveProbe && !sess.mirageActive {
+			newAware |= AwareBitTimingVarianceProbe
+		}
+	}
+	sess.lastCalibPathHash = pHash
+	sess.lastCalibReqMs = nowMs
+	sess.awareMaskInline |= newAware
+
+	// 2. Maintain 2-hit arena gate: cache hop-1 baseline inline on Session without allocating an arena slot!
+	var pFlags uint8
+	if obs.HasTwinNonceM10 {
+		pFlags |= probeObsFlagTwinNonce
+	}
+	entry := probeObsSlot{
+		shapeKey32: obs.ShapeKey32,
+		valSig16:   obs.ValSig16,
+		atTick16:   tick16,
+		paramHash8: obs.ParamHash8,
+		probeCls:   uint8(obs.Class),
+		statusCls:  statusToObsClass(statusHint),
+		flags:      pFlags,
+	}
+
+	depth, rootSeg := countPathDepth(cpath)
+	needArena := sl != nil || obs.Class != detect.ProbeBaseline || obs.HasTwinNonceM10 ||
+		bits.OnesCount8(sess.awareMaskInline) >= 2 || (sess.Requests >= 2 && (sess.Assets == 0 || nonBrowserJA4))
+	if sl == nil && !needArena {
+		sess.firstProbeObs = entry
+		sess.firstProbeSec = nowSec
+		sess.lastProbeSec = nowSec
+	} else {
+		if sl == nil {
+			sl = sh.allocJourneySlotLocked(sess, now)
+		}
+		// F4-C: Reset 3-slot differential probe ring after >30s idle gap!
+		if sess.lastProbeSec > 0 && nowSec-sess.lastProbeSec > 30 {
+			sl.probe.ring = [3]probeObsSlot{}
+			sl.probe.ringHead = 0
+		}
+		sess.lastProbeSec = nowSec
+		sl.awareMask = sess.awareMaskInline
+
+		idx := sl.probe.ringHead % 3
+		sl.probe.ring[idx] = entry
+		sl.probe.ringHead = (idx + 1) % 3
+
+		// 2a. Check differential_probe_triplet (55 pts + immediate Causal Mirage activation).
+		if checkDifferentialTripletLocked(&sl.probe, tick16) {
+			sess.mirageActive = true
+			if sl.probe.tripletHits < 255 {
+				sl.probe.tripletHits++
+			}
+			if (sl.probe.flagsFired&probeSketchFlagTripletFired) == 0 && sess.SignalPoints["differential_probe_triplet"] == 0 {
+				sl.probe.flagsFired |= probeSketchFlagTripletFired
+				if sess.frameworkHint == 0 {
+					if obs.HasTwinNonceM10 {
+						sess.frameworkHint = 1 // cyberstrike
+					} else {
+						sess.frameworkHint = 2 // artex
+					}
+				}
+				s.signalLocked(sess, "differential_probe_triplet", 55, cpath, "3-step baseline/syntax-or-boolean/control differential verification triplet within 30s")
+			}
+		}
+
+		// 2b. Check Cairn state_space_backtrack (45 pts): >=4 distinct deep child branches + >=3 root resets on low-asset/non-browser/deceived sessions.
+		if depth >= 2 {
+			if sl.probe.rootPathHash == 0 {
+				sl.probe.rootPathHash = rootSeg
+			}
+			wasAtRoot := (sl.probe.flagsFired & probeSketchFlagAtRoot) != 0
+			hadPriorBranch := sl.probe.childBranchSet != 0
+			nextSet, isNewBranch, _ := addChildBranchDigest32(sl.probe.childBranchSet, pHash)
+			if isNewBranch {
+				if wasAtRoot && hadPriorBranch && sl.probe.rootResets < 255 {
+					sl.probe.rootResets++
+				}
+				sl.probe.childBranchSet = nextSet
+			}
+			sl.probe.flagsFired &^= probeSketchFlagAtRoot
+		} else if cpath == "/" || (depth == 1 && rootSeg == sl.probe.rootPathHash && sl.probe.childBranchSet != 0) {
+			if sl.probe.childBranchSet != 0 {
+				sl.probe.flagsFired |= probeSketchFlagAtRoot
+			}
+		}
+		if (sl.probe.flagsFired&probeSketchFlagBacktrackFired) == 0 &&
+			countChildBranchDigests32(sl.probe.childBranchSet) >= 4 && sl.probe.rootResets >= 3 &&
+			(sess.Assets == 0 || nonBrowserJA4 || s.levelLockedAt(sess, now) == Deceive) {
+			sl.probe.flagsFired |= probeSketchFlagBacktrackFired
+			if sess.frameworkHint == 0 {
+				sess.frameworkHint = 5 // cairn
+			}
+			s.signalLocked(sess, "state_space_backtrack", 45, cpath, "tree-search agent executed >=3 root resets across >=4 deep state-space branches")
+		}
+
+		// 2c. Check F2-E composite honeypot_awareness_probe (50 pts): (awareMask & 0b0011) != 0 && popcount >= 2.
+		if (sess.awareMaskInline&0b0011) != 0 && bits.OnesCount8(sess.awareMaskInline) >= 2 &&
+			(sl.probe.flagsFired&probeSketchFlagAwareFired) == 0 && sess.SignalPoints["honeypot_awareness_probe"] == 0 &&
+			(!isHealthyBrowserSession(sess) || s.levelLockedAt(sess, now) == Deceive || sess.mirageActive) {
+			sl.probe.flagsFired |= probeSketchFlagAwareFired
+			s.signalLocked(sess, "honeypot_awareness_probe", 50, cpath, "composite honeypot-awareness calibration & determinism probe")
+		}
+	}
+
+	// 3. Hot-path guard (F4-A): Invoke lock-free aidirector.SelectArm ONLY when session is Challenged, Deceived, MirageActive, Aware, or actively probing!
+	lvl := s.levelLockedAt(sess, now)
+	isAware := (sess.awareMaskInline&0b0011) != 0 && bits.OnesCount8(sess.awareMaskInline) >= 2
+	activeProbeWindow := false
+	if sl != nil {
+		for i := 0; i < 3; i++ {
+			r := sl.probe.ring[i]
+			if r.shapeKey32 != 0 && tick16-r.atTick16 <= 30 &&
+				(r.probeCls != uint8(detect.ProbeBaseline) || (r.flags&probeObsFlagTwinNonce) != 0) {
+				activeProbeWindow = true
+				break
+			}
+		}
+	}
+	if s.director != nil && (lvl >= Challenge || sess.mirageActive || isAware || obs.Class != detect.ProbeBaseline || obs.HasTwinNonceM10 || activeProbeWindow) {
+		persona := personaForSessionLocked(sess)
+		surface := surfaceForPath(cpath)
+		ctxID := aidirector.BuildContextID(persona, surface, isAware)
+		actorSeed := uint64(pHash) ^ (uint64(sess.journeyGen) << 32) ^ uint64(sess.Requests)
+		prevArm := aidirector.ArmID(sess.banditArm)
+		hadPrev := sess.banditSelected
+
+		chosenArm := s.director.SelectArm(ctxID, actorSeed, now.UnixNano())
+		inMirageProbe := sess.mirageActive || obs.HasTwinNonceM10 || obs.Class != detect.ProbeBaseline || activeProbeWindow
+		if inMirageProbe {
+			// Guarantee causal differential mirage continuity across all legs (baseline -> mutated -> arith -> control)
+			// regardless of isAware so ArmMicroEpochRatchet NEVER rotates ratchetSalt16 mid-triplet (#113 T43 invariant).
+			chosenArm = aidirector.ArmCausalMirage
+		}
+		sess.banditCtx = ctxID
+		sess.banditArm = uint8(chosenArm)
+		sess.banditSelected = true
+		if sl != nil {
+			sl.banditArm = uint8(chosenArm)
+		}
+		// F3-E: Arm 5 MicroEpochRatchet rotates per-session token/cursor/lease salt WITHOUT altering GlobalEpoch structural layout (T17 >= 95% similarity)!
+		if !inMirageProbe && chosenArm == aidirector.ArmMicroEpochRatchet && (!hadPrev || prevArm != aidirector.ArmMicroEpochRatchet || sess.ratchetSalt16 == 0) {
+			sess.ratchetSalt16++
+			if sess.ratchetSalt16 == 0 {
+				sess.ratchetSalt16 = 1
+			}
+		}
+		return obs, chosenArm, sess.ratchetSalt16, sess.mirageActive
+	}
+
+	return obs, aidirector.ArmID(sess.banditArm), sess.ratchetSalt16, sess.mirageActive
+}
+
+// RecordBanditOutcome feeds engagement outcomes (honeytoken replay, virtual hops, tarpit hold ms, bounce)
+// back into the lock-free contextual bandit for sess's active (context, arm).
+func (s *Store) RecordBanditOutcome(sess *Session, out aidirector.Outcome) uint16 {
+	if s == nil || sess == nil || s.director == nil {
+		return 0
+	}
+	sh := s.shardForIP(sess.IP)
+	sh.mu.Lock()
+	selected := sess.banditSelected
+	ctxID := sess.banditCtx
+	arm := aidirector.ArmID(sess.banditArm)
+	sh.mu.Unlock()
+	if !selected {
+		return 0
+	}
+	return s.director.RecordOutcome(ctxID, arm, out)
+}
+
+// SessionBanditState returns the thread-safe adaptive deception state for sess.
+func (s *Store) SessionBanditState(sess *Session) SessionDeceptionState {
+	if s == nil || sess == nil {
+		return SessionDeceptionState{
+			Arm:     aidirector.ArmCausalMirage,
+			ArmName: aidirector.ArmName(aidirector.ArmCausalMirage),
+		}
+	}
+	sh := s.shardForIP(sess.IP)
+	sh.mu.Lock()
+	arm := aidirector.ArmID(sess.banditArm)
+	if !sess.banditSelected && sess.mirageActive {
+		arm = aidirector.ArmCausalMirage
+	}
+	persona, surface, aware := aidirector.DecodeContextID(sess.banditCtx)
+	st := SessionDeceptionState{
+		Arm:             arm,
+		ArmName:         aidirector.ArmName(arm),
+		ContextID:       sess.banditCtx,
+		Persona:         aidirector.PersonaName(persona),
+		Surface:         aidirector.SurfaceName(surface),
+		Aware:           aware || ((sess.awareMaskInline&0b0011) != 0 && bits.OnesCount8(sess.awareMaskInline) >= 2),
+		AwareMask:       sess.awareMaskInline,
+		RatchetSalt16:   sess.ratchetSalt16,
+		MirageActive:    sess.mirageActive,
+		LastProbeClass:  detect.ProbeClass(sess.lastProbeCls),
+		FrameworkFamily: inferFrameworkFamilyLocked(sess),
+	}
+	sh.mu.Unlock()
+	return st
+}
+
+// RatchetSessionMicroEpoch increments ratchetSalt16 across an ActorID ("act-..."), session ID, or IP
+// for HITL `soc.propose_micro_epoch_ratchet` and `mazetrix-ar.sh micro_epoch_ratchet` WITHOUT mutating GlobalEpoch (T17-safe).
+func (s *Store) RatchetSessionMicroEpoch(target, operator string) (newSalt uint16, affected int) {
+	if s == nil || target == "" {
+		return 0, 0
+	}
+	var sessTargets []*Session
+	var ipTargets []string
+	if strings.HasPrefix(target, "act-") {
+		for _, rec := range s.SnapshotActors() {
+			if rec.ID == target {
+				ipTargets = append(ipTargets, rec.IPs...)
+				s.mu.Lock()
+				for _, sid := range rec.Sessions {
+					if sp := s.byID[sid]; sp != nil {
+						sessTargets = append(sessTargets, sp)
+					}
+				}
+				s.mu.Unlock()
+				break
+			}
+		}
+	} else if sp := s.ByID(target); sp != nil {
+		sessTargets = append(sessTargets, sp)
+	} else if net.ParseIP(target) != nil {
+		ipTargets = append(ipTargets, target)
+	}
+
+	seen := map[string]bool{}
+	bumpSess := func(sh *storeShard, sp *Session) {
+		if sp == nil || seen[sp.ID] {
+			return
+		}
+		seen[sp.ID] = true
+		sp.ratchetSalt16++
+		if sp.ratchetSalt16 == 0 {
+			sp.ratchetSalt16 = 1
+		}
+		sp.banditArm = uint8(aidirector.ArmMicroEpochRatchet)
+		sp.banditSelected = true
+		if sl := sh.activeJourneySlotLocked(sp); sl != nil {
+			sl.banditArm = uint8(aidirector.ArmMicroEpochRatchet)
+		}
+		newSalt = sp.ratchetSalt16
+		affected++
+		if operator != "" {
+			s.emitLocked(sp, Event{Type: "micro_epoch_ratchet", Detail: fmt.Sprintf("ratchet_salt16=%d by %s", sp.ratchetSalt16, operator)})
+		}
+	}
+
+	for _, ip := range ipTargets {
+		if ip == "" {
+			continue
+		}
+		sh := s.shardForIP(ip)
+		sh.mu.Lock()
+		for _, sp := range sh.byIP[ip] {
+			bumpSess(sh, sp)
+		}
+		sh.mu.Unlock()
+	}
+	for _, sp := range sessTargets {
+		if sp == nil {
+			continue
+		}
+		sh := s.shardForIP(sp.IP)
+		sh.mu.Lock()
+		bumpSess(sh, sp)
+		sh.mu.Unlock()
+	}
+	return newSalt, affected
 }

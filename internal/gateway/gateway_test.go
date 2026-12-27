@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"io"
 	"net/http"
@@ -275,11 +276,15 @@ func TestScannerMustPayProofOfWork(t *testing.T) {
 		t.Fatalf("unsolved client got API status %d", resp.StatusCode)
 	}
 	c.headers["Accept"] = "text/html"
-	// Pick a deterministically non-matching nonce for this challenge (P3-1: eliminates 1/2^d flake).
-	sessID := c.view().ID
-	wrongNonce := "wrong"
-	for i := 0; s.gwObj.pow.Check("gate", sessID, m[1], wrongNonce); i++ {
-		wrongNonce = fmt.Sprintf("wrong-%d", i)
+	// Pick a deterministically non-matching nonce (sum[0] == 0xff -> 0 leading zero bits)
+	// without calling Check() with sessID, which would consume m[1] in PoW.used!
+	var wrongNonce string
+	for i := 0; ; i++ {
+		cand := fmt.Sprintf("badnonce-%d", i)
+		if sum := sha256.Sum256([]byte(m[1] + ":" + cand)); sum[0] == 0xff {
+			wrongNonce = cand
+			break
+		}
 	}
 	// A wrong answer does not pass.
 	if resp, _ := c.get("/__mt/pow?c=" + url.QueryEscape(m[1]) + "&n=" + url.QueryEscape(wrongNonce) + "&r=%2Fproducts"); resp.StatusCode != 403 {
