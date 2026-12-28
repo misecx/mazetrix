@@ -79,17 +79,25 @@ func TestSelftestTellsAndProfilesList(t *testing.T) {
 	}
 
 	// Verify `selftest -tells -json` emits strictly valid JSON on stdout with zero stray initConfig text.
+	// Drain rPipe concurrently so Windows's 4 KiB CreatePipe buffer never blocks ~12 KiB JSON writes.
 	origStdout := os.Stdout
 	rPipe, wPipe, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)
 	}
+	var rawBuf bytes.Buffer
+	readDone := make(chan struct{})
+	go func() {
+		_, _ = io.Copy(&rawBuf, rPipe)
+		close(readDone)
+	}()
 	os.Stdout = wPipe
 	runErr := selftestCmd([]string{"-tells", "-json"})
-	_ = wPipe.Close()
 	os.Stdout = origStdout
-	rawJSON, _ := io.ReadAll(rPipe)
+	_ = wPipe.Close()
+	<-readDone
 	_ = rPipe.Close()
+	rawJSON := rawBuf.Bytes()
 	if runErr != nil {
 		t.Fatalf("selftest -tells -json failed: %v\nstdout=%s", runErr, string(rawJSON))
 	}
