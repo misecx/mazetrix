@@ -3,6 +3,14 @@
 All notable changes to Mazetrix Community Edition (GNU AGPL-3.0) are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.6.1] - 2026-12-28
+
+### Fixed
+- **Live Multipart GraphQL `operations` Inspection (`0.00%` Upload FPR Preserved):** `Gateway.inspectRequest` now streams a bounded `64 KiB` `3s`-deadline prefix on `multipart/form-data` requests exclusively into `detect.InspectAgentic` (catching RFC-compliant GraphQL multipart `operations` alias/depth/batch bombs over live HTTP in both Gateway and Sidecar) while keeping generic SQLi/XSS body regexes bypassed on binary/multipart uploads.
+- **Traefik v2/v3 `ForwardAuth` `X-Forwarded-Uri` & `X-Forwarded-Method` Reconstruction:** `sidecar.reconstructRequest` now honors `X-Forwarded-Method` and `X-Forwarded-Uri` from trusted proxy peers when `X-Mazetrix-Orig-*` headers are absent, and `connectors/traefik/mazetrix_forwardauth.yaml` (`mazetrix attach -stack traefik`) forwards both headers out of the box.
+- **Apache `mod_lua` Hook Phase & `ProxyPass /` Decoy Streaming:** Switched `connectors/apache/mazetrix_addon.conf` (`mazetrix attach -stack apache`) from `LuaQuickHandler` + `SetEnv` to `LuaHookTranslateName ... early` + `SetEnvIf` with `r.proxyreq = apache2.PROXYREQ_REVERSE` in `mazetrix_bouncer.lua`, ensuring `r.subprocess_env["MAZETRIX_*"]` is populated before inspection and full `/v1/decoy` bodies stream cleanly ahead of `ProxyPass /`.
+- **Clean `mazetrix selftest -tells -json` Stdout:** Routed internal `T32` `initConfigTo` output to `io.Discard` so `mazetrix selftest -tells -json` emits strictly valid JSON parseable directly by `jq`.
+
 ## [1.6.0] - 2026-12-27
 
 ### Added

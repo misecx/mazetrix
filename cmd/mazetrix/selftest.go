@@ -471,7 +471,7 @@ func runTwelveTellAudit(baseURL, ephemSecret string) ([]TellCheck, error) {
 	if t32Dir, err := os.MkdirTemp("", "mz-selftest-t32-*"); err == nil {
 		defer os.RemoveAll(t32Dir)
 		t32Out := filepath.Join(t32Dir, "mazetrix.json")
-		if err := initConfig([]string{"-mode", "sidecar", "-profile", "monitor", "-out", t32Out}); err == nil {
+		if err := initConfigTo([]string{"-mode", "sidecar", "-profile", "monitor", "-out", t32Out}, io.Discard); err == nil {
 			rawCfg, _ := os.ReadFile(t32Out)
 			rawEnv, _ := os.ReadFile(filepath.Join(t32Dir, "mazetrix.env"))
 			var doc struct {

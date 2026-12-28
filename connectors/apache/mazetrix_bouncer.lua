@@ -63,17 +63,28 @@ local function clean(val)
     return tostring(val):gsub("[\r\n]", "")
 end
 
--- P1-8: Prefer Apache per-request SetEnv (r.subprocess_env) before OS process environment.
+-- P1-8: Prefer Apache per-request SetEnvIf/SetEnv (r.subprocess_env) before OS process environment.
+-- Defensively strip accidental surrounding quotes from `SetEnvIf Request_URI "^" KEY="val"` syntax.
+local function strip_surrounding_quotes(s)
+    if type(s) == "string" and #s >= 2 then
+        local first, last = s:sub(1, 1), s:sub(-1)
+        if (first == '"' and last == '"') or (first == "'" and last == "'") then
+            return s:sub(2, -2)
+        end
+    end
+    return s
+end
+
 local function read_env(r, name, fallback)
     if r and r.subprocess_env then
         local v = r.subprocess_env[name]
         if v and v ~= "" then
-            return v
+            return strip_surrounding_quotes(v)
         end
     end
     local env_v = os.getenv(name)
     if env_v and env_v ~= "" then
-        return env_v
+        return strip_surrounding_quotes(env_v)
     end
     return fallback
 end
@@ -236,6 +247,7 @@ function mazetrix_inspect(r)
     -- directly to local Mazetrix sidecar with full headers & POST body preserved.
     if orig_uri:sub(1, #internal_prefix) == internal_prefix then
         attach_proxy_headers(r, orig_uri, peer_ip, chained_xff, scheme, connector_token, trust_ja4)
+        r.proxyreq = apache2.PROXYREQ_REVERSE or 2
         r.handler = "proxy-server"
         r.filename = "proxy:http://" .. sidecar_host .. ":" .. sidecar_port .. "/v1/decoy" .. orig_uri
         return apache2.OK
@@ -298,6 +310,7 @@ function mazetrix_inspect(r)
 
     -- Forward verified peer metadata and connector token to local Mazetrix deception handler
     attach_proxy_headers(r, orig_uri, peer_ip, chained_xff, scheme, connector_token, trust_ja4)
+    r.proxyreq = apache2.PROXYREQ_REVERSE or 2
     r.handler = "proxy-server"
     r.filename = "proxy:http://" .. sidecar_host .. ":" .. sidecar_port .. "/v1/decoy" .. orig_uri
     return apache2.OK

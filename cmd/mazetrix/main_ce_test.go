@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -75,5 +76,24 @@ func TestSelftestTellsAndProfilesList(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "wordpress") || !strings.Contains(out.String(), "ghost") {
 		t.Fatalf("expected stack profiles in list output:\n%s", out.String())
+	}
+
+	// Verify `selftest -tells -json` emits strictly valid JSON on stdout with zero stray initConfig text.
+	origStdout := os.Stdout
+	rPipe, wPipe, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Stdout = wPipe
+	runErr := selftestCmd([]string{"-tells", "-json"})
+	_ = wPipe.Close()
+	os.Stdout = origStdout
+	rawJSON, _ := io.ReadAll(rPipe)
+	_ = rPipe.Close()
+	if runErr != nil {
+		t.Fatalf("selftest -tells -json failed: %v\nstdout=%s", runErr, string(rawJSON))
+	}
+	if !json.Valid(rawJSON) {
+		t.Fatalf("selftest -tells -json output is not valid JSON:\n%s", string(rawJSON))
 	}
 }

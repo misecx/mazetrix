@@ -9,6 +9,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -20,6 +21,10 @@ import (
 // initConfig writes a clean Mazetrix configuration (Model 1 sidecar OR Model 2 gateway/hub)
 // and a 0600 mazetrix.env file with fresh secrets.
 func initConfig(args []string) error {
+	return initConfigTo(args, os.Stdout)
+}
+
+func initConfigTo(args []string, outW io.Writer) error {
 	fs := flag.NewFlagSet("init", flag.ContinueOnError)
 	mode := fs.String("mode", "gateway", "deployment mode: gateway (Model 2 Standalone), sidecar (Model 1 Add-on), sensor, hub")
 	upstream := fs.String("upstream", "", "address of the real website (required for gateway mode), e.g. http://10.0.0.5:80")
@@ -130,7 +135,8 @@ func initConfig(args []string) error {
 	if err := os.Chmod(envPath, 0o600); err != nil {
 		return err
 	}
-	fmt.Printf(`Wrote %s (mode %s, profile %s, stack %s, upstream_profile %s) and %s (0600 secrets — keep private).
+	if outW != nil {
+		fmt.Fprintf(outW, `Wrote %s (mode %s, profile %s, stack %s, upstream_profile %s) and %s (0600 secrets — keep private).
 
 Next:
   set -a; . %s; set +a
@@ -140,6 +146,7 @@ Next:
 
 Profile %q: %s
 `, *out, *mode, *profile, probe.StackProfile, probe.UpstreamProfile, envPath, envPath, *out, *out, *profile, config.Profiles[*profile])
+	}
 	return nil
 }
 

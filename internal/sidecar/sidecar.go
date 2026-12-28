@@ -734,6 +734,17 @@ func xffEndsWithIP(xff, clientIP string) bool {
 	return false
 }
 
+func parseTrustedForwardedMethod(raw string) string {
+	first, _, _ := strings.Cut(raw, ",")
+	m := strings.ToUpper(strings.TrimSpace(first))
+	switch m {
+	case http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodOptions:
+		return m
+	default:
+		return ""
+	}
+}
+
 // reconstructRequest builds an equivalent http.Request from Thin Connector forwarded headers.
 // F04, F16 & P1-5 fixes: strips untrusted client IP / edge override headers (Incap-Client-IP,
 // Fastly-Client-IP, True-Client-IP, CF-Connecting-IP, CloudFront-Viewer-Address, X-Client-IP,
@@ -742,11 +753,21 @@ func xffEndsWithIP(xff, clientIP string) bool {
 // EdgeProxyCIDRs when set for single-value edge headers). Also avoids double-appending clientIP
 // to X-Forwarded-For when X-Mazetrix-Forwarded-For already ends with it.
 func (s *Server) reconstructRequest(tbl *siteTable, site *siteEntry, r *http.Request, overridePath string) *http.Request {
-	method := r.Header.Get("X-Mazetrix-Orig-Method")
+	trustedPeer := isTrustedForwardedHostPeer(r, tbl)
+	method := strings.TrimSpace(r.Header.Get("X-Mazetrix-Orig-Method"))
+	if method == "" && trustedPeer {
+		method = parseTrustedForwardedMethod(r.Header.Get("X-Forwarded-Method"))
+	}
 	if method == "" {
 		method = r.Method
 	}
-	rawURI := r.Header.Get("X-Mazetrix-Orig-URI")
+	rawURI := strings.TrimSpace(r.Header.Get("X-Mazetrix-Orig-URI"))
+	if rawURI == "" && trustedPeer && (overridePath == "" || overridePath == "/") {
+		if xfu := strings.TrimSpace(r.Header.Get("X-Forwarded-Uri")); xfu != "" {
+			first, _, _ := strings.Cut(xfu, ",")
+			rawURI = strings.TrimSpace(first)
+		}
+	}
 	if rawURI == "" {
 		if overridePath != "" {
 			rawURI = overridePath
@@ -762,7 +783,7 @@ func (s *Server) reconstructRequest(tbl *siteTable, site *siteEntry, r *http.Req
 	}
 	u := parseFastSidecarURI(rawURI)
 	host := strings.TrimSpace(r.Header.Get("X-Mazetrix-Orig-Host"))
-	if host == "" && isTrustedForwardedHostPeer(r, tbl) {
+	if host == "" && trustedPeer {
 		if xfh := strings.TrimSpace(r.Header.Get("X-Forwarded-Host")); xfh != "" {
 			first, _, _ := strings.Cut(xfh, ",")
 			host = strings.TrimSpace(first)

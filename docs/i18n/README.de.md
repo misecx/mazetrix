@@ -49,27 +49,27 @@ Jedes GitHub-Release enthält gehärtete, PGO-optimierte Pakete (`LimitNOFILE=10
 
 ```bash
 # Debian / Ubuntu (.deb — amd64 oder arm64)
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.6.0/mazetrix_1.6.0_linux_amd64.deb
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.6.0/SHA256SUMS
-sha256sum -c --ignore-missing SHA256SUMS && sudo dpkg -i mazetrix_1.6.0_linux_amd64.deb
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.6.1/mazetrix_1.6.1_linux_amd64.deb
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.6.1/SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS && sudo dpkg -i mazetrix_1.6.1_linux_amd64.deb
 
 # RHEL 9 / Rocky 9 / AlmaLinux 9 / Oracle Linux 9 / CentOS Stream 9 (.el9.rpm, GOAMD64=v2)
-sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/download/v1.6.0/mazetrix-1.6.0-1.el9.x86_64.rpm
+sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/download/v1.6.1/mazetrix-1.6.1-1.el9.x86_64.rpm
 
 # RHEL 8 / Rocky 8 / AlmaLinux 8 / Oracle Linux 8 / CentOS 7-8 (.el8.rpm, GOAMD64=v1)
-sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/download/v1.6.0/mazetrix-1.6.0-1.el8.x86_64.rpm
+sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/download/v1.6.1/mazetrix-1.6.1-1.el8.x86_64.rpm
 
 # Alpine Linux (.apk — x86_64 oder aarch64, inkl. /etc/init.d/mazetrix)
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.6.0/mazetrix_1.6.0_linux_x86_64.apk
-sudo apk add --allow-untrusted mazetrix_1.6.0_linux_x86_64.apk
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.6.1/mazetrix_1.6.1_linux_x86_64.apk
+sudo apk add --allow-untrusted mazetrix_1.6.1_linux_x86_64.apk
 ```
 
 Oder installieren Sie das eigenständige statische Binary direkt (`linux/amd64`, `linux/arm64`, `darwin/arm64`, `windows/amd64`):
 
 ```bash
 # Beispiel: Linux x86_64 (auf ARM/Apple Silicon mazetrix-linux-arm64 bzw. mazetrix-darwin-arm64 verwenden)
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.6.0/mazetrix-linux-amd64
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.6.0/SHA256SUMS
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.6.1/mazetrix-linux-amd64
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.6.1/SHA256SUMS
 sha256sum -c --ignore-missing SHA256SUMS && sudo install -m 0755 mazetrix-linux-amd64 /usr/local/bin/mazetrix
 mazetrix selftest -tells
 ```
@@ -95,8 +95,8 @@ Es ist weder Visual Studio noch ein externes SDK erforderlich: Laden Sie zuerst 
 
 ```powershell
 # 1. Vorkompiliertes Windows-Binary herunterladen und SHA-256 prüfen (Windows Server 2016–2025)
-Invoke-WebRequest -Uri "https://github.com/misecx/mazetrix/releases/download/v1.6.0/mazetrix-windows-amd64.exe" -OutFile .\mazetrix-windows-amd64.exe
-Invoke-WebRequest -Uri "https://github.com/misecx/mazetrix/releases/download/v1.6.0/SHA256SUMS" -OutFile .\SHA256SUMS
+Invoke-WebRequest -Uri "https://github.com/misecx/mazetrix/releases/download/v1.6.1/mazetrix-windows-amd64.exe" -OutFile .\mazetrix-windows-amd64.exe
+Invoke-WebRequest -Uri "https://github.com/misecx/mazetrix/releases/download/v1.6.1/SHA256SUMS" -OutFile .\SHA256SUMS
 Get-FileHash .\mazetrix-windows-amd64.exe -Algorithm SHA256
 
 # 2. Mazetrix-Windows-Dienst installieren und Maschinen-Tokens bereitstellen

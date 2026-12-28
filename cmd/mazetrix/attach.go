@@ -415,16 +415,16 @@ location @mazetrix_fallback404 {
 			tokLine,
 			tokLine), "/etc/nginx/snippets/mazetrix_addon.conf", nil
 	case "apache":
-		tokEnv := "# SetEnv MAZETRIX_CONNECTOR_TOKEN \"change-me-connector-token\"\n"
+		tokEnv := "# SetEnvIf Request_URI \"^\" \"MAZETRIX_CONNECTOR_TOKEN=change-me-connector-token\"\n"
 		if connToken != "" {
 			safeTok := strings.NewReplacer("\r", "", "\n", "", `"`, `\"`).Replace(connToken)
-			tokEnv = fmt.Sprintf("SetEnv MAZETRIX_CONNECTOR_TOKEN %q\n", safeTok)
+			tokEnv = fmt.Sprintf("SetEnvIf Request_URI \"^\" \"MAZETRIX_CONNECTOR_TOKEN=%s\"\n", safeTok)
 		}
 		return fmt.Sprintf(`# Reference templates: connectors/apache/mazetrix_addon.conf & connectors/apache/mazetrix_bouncer.lua
-# Note: mazetrix_bouncer.lua reads SetEnv (r.subprocess_env["MAZETRIX_*"]) before OS env vars.
+# Note: SetEnvIf populates r.subprocess_env["MAZETRIX_*"] before LuaHookTranslateName (early).
 ProxyPreserveHost On
-%sSetEnv MAZETRIX_TIMEOUT_MS "%d"
-LuaQuickHandler /etc/apache2/mazetrix_bouncer.lua mazetrix_inspect
+%sSetEnvIf Request_URI "^" "MAZETRIX_TIMEOUT_MS=%d"
+LuaHookTranslateName /etc/apache2/mazetrix_bouncer.lua mazetrix_inspect early
 <IfModule mod_headers.c>
     Header always unset X-Mazetrix-Cache-Trap
     Header always unset X-Mazetrix-Action
@@ -551,6 +551,8 @@ http:
           - "X-Forwarded-For"
           - "X-Forwarded-Proto"
           - "X-Forwarded-Host"
+          - "X-Forwarded-Method"
+          - "X-Forwarded-Uri"
           - "X-Forwarded-Prefix"
           - "Forwarded"
           - "X-Mazetrix-Connector-Token"

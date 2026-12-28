@@ -47,6 +47,8 @@ http:
           - "X-Forwarded-For"
           - "X-Forwarded-Proto"
           - "X-Forwarded-Host"
+          - "X-Forwarded-Method"
+          - "X-Forwarded-Uri"
           - "X-Forwarded-Prefix"
           - "Forwarded"
           - "Incap-Client-IP"

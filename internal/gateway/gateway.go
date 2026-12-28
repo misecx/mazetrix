@@ -1851,6 +1851,13 @@ func (g *Gateway) isAllowlistedAddr(ip string, addr netip.Addr, rn *runtimeNets)
 	return addrInPrefixes(addr, rn.allowedPfx) || g.store.IsDynamicAllowed(ip)
 }
 
+func isMultipartFormData(r *http.Request) bool {
+	if r == nil || r.Body == nil || r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions {
+		return false
+	}
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(r.Header.Get("Content-Type"))), "multipart/form-data")
+}
+
 func skipBodyInspect(r *http.Request) bool {
 	if r.Body == nil || r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions {
 		return true
@@ -1858,10 +1865,27 @@ func skipBodyInspect(r *http.Request) bool {
 	if r.ContentLength > 2<<20 {
 		return true
 	}
-	ct := strings.ToLower(r.Header.Get("Content-Type"))
+	ct := strings.ToLower(strings.TrimSpace(r.Header.Get("Content-Type")))
 	return strings.HasPrefix(ct, "multipart/form-data") ||
 		strings.HasPrefix(ct, "application/octet-stream") ||
 		strings.HasPrefix(ct, "application/grpc")
+}
+
+func readInspectPrefix(w http.ResponseWriter, r *http.Request) string {
+	if w != nil {
+		rc := http.NewResponseController(w)
+		_ = rc.SetReadDeadline(time.Now().Add(3 * time.Second))
+	}
+	buf, _ := io.ReadAll(io.LimitReader(r.Body, maxInspectBody))
+	if w != nil {
+		rc := http.NewResponseController(w)
+		_ = rc.SetReadDeadline(time.Time{})
+	}
+	r.Body = struct {
+		io.Reader
+		io.Closer
+	}{io.MultiReader(bytes.NewReader(buf), r.Body), r.Body}
+	return string(buf)
 }
 
 // DecisionResult summarizes an inspection pass for Model 1 (Add-on Sidecar) and Model 2 (Gateway).
@@ -1978,22 +2002,13 @@ func (g *Gateway) inspectRequest(w http.ResponseWriter, r *http.Request) Decisio
 	assetPath := isAsset(cpath)
 
 	// P0-07 fix: enforce bounded read deadline on body inspection to prevent Slow-POST FD exhaustion.
-	var body string
+	// Keep body == "" for multipart/octet-stream/grpc in generic SQLi/XSS regexes (0.00% binary upload FPR),
+	// while reading up to 64 KiB for multipart/form-data solely into InspectAgentic (GraphQL operations).
+	var body, multipartAgenticBody string
 	if !skipBodyInspect(r) {
-		if w != nil {
-			rc := http.NewResponseController(w)
-			_ = rc.SetReadDeadline(time.Now().Add(3 * time.Second))
-		}
-		buf, _ := io.ReadAll(io.LimitReader(r.Body, maxInspectBody))
-		if w != nil {
-			rc := http.NewResponseController(w)
-			_ = rc.SetReadDeadline(time.Time{})
-		}
-		body = string(buf)
-		r.Body = struct {
-			io.Reader
-			io.Closer
-		}{io.MultiReader(bytes.NewReader(buf), r.Body), r.Body}
+		body = readInspectPrefix(w, r)
+	} else if isMultipartFormData(r) {
+		multipartAgenticBody = readInspectPrefix(w, r)
 	}
 
 	var decoyPts int
@@ -2006,7 +2021,7 @@ func (g *Gateway) inspectRequest(w http.ResponseWriter, r *http.Request) Decisio
 	var batchRes core.CollectBatchResult
 	hasBatchLevel := false
 	if rule == nil || !rule.SkipDetect {
-		batchRes = g.collectFast(sess, r, cpath, body, rule, sharedIP, assetPath, hasDecoyPts || trapPathMatch)
+		batchRes = g.collectFastWithAgenticBody(sess, r, cpath, body, multipartAgenticBody, rule, sharedIP, assetPath, hasDecoyPts || trapPathMatch)
 		hasBatchLevel = true
 	} else if assetPath {
 		g.store.Behavior(sess, false, true)
@@ -2706,6 +2721,10 @@ func (g *Gateway) collect(sess *core.Session, r *http.Request, cpath, body strin
 }
 
 func (g *Gateway) collectFast(sess *core.Session, r *http.Request, cpath, body string, rule *config.RouteRule, sharedIP, assetPath, trapHint bool) core.CollectBatchResult {
+	return g.collectFastWithAgenticBody(sess, r, cpath, body, "", rule, sharedIP, assetPath, trapHint)
+}
+
+func (g *Gateway) collectFastWithAgenticBody(sess *core.Session, r *http.Request, cpath, body, multipartAgenticBody string, rule *config.RouteRule, sharedIP, assetPath, trapHint bool) core.CollectBatchResult {
 	cfg := g.Config()
 	ua := r.UserAgent()
 	gb := g.goodBots(sess)
@@ -2761,6 +2780,9 @@ func (g *Gateway) collectFast(sess *core.Session, r *http.Request, cpath, body s
 
 	// Zero-allocation wire primitives (InspectAgentic: OAST/IMDS vs webhook split, GraphQL, JWT header decode).
 	agenticBody := body
+	if agenticBody == "" {
+		agenticBody = multipartAgenticBody
+	}
 	if opts.SkipBodyInspect {
 		agenticBody = ""
 	}

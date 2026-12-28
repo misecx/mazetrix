@@ -635,3 +635,110 @@ func TestStaticAssetsDoNotCountTowardTheRate(t *testing.T) {
 		t.Fatalf("signals %v", c.view().Signals)
 	}
 }
+
+func TestMultipartGraphQLOperationsBombCaughtWhileBinaryUploadStaysZeroFP(t *testing.T) {
+	var originHits int
+	var gotUploadBytes int
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		originHits++
+		b, _ := io.ReadAll(r.Body)
+		gotUploadBytes = len(b)
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte("REAL_ORIGIN_UPLOAD_OK"))
+	}))
+	defer origin.Close()
+
+	cfg := config.Default()
+	cfg.Upstream = origin.URL
+	cfg.DataDir = ""
+	cfg.Secret = "multipart-graphql-regression-secret-2026"
+	cfg.TrustedProxies = []string{"127.0.0.0/8"}
+	cfg.Detection.VerifyGoodBots = false
+	cfg.Deception.MimicSite = false
+	cfg.Tarpit.Enabled = false
+	if err := cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	st, err := core.NewStore(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	tok := token.New(cfg.Secret)
+	mz := maze.New(cfg, tok, nil)
+	gw, err := New(cfg, st, tok, mz, decoy.New(cfg, tok, mz, st), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	live := httptest.NewServer(gw)
+	defer live.Close()
+
+	// (a) POST /api multipart/form-data 16-alias GraphQL operations bomb -> graphql_alias_batch -> deceive (0 origin hits).
+	var aliases strings.Builder
+	aliases.WriteString(`{"query":"query { `)
+	for i := 0; i < 16; i++ {
+		if i > 0 {
+			aliases.WriteByte(' ')
+		}
+		aliases.WriteString("a" + string(rune('a'+i)) + ": user(id: 1) { id email }")
+	}
+	aliases.WriteString(` }"}`)
+	boundary := "----MzGraphQLBoundary9911"
+	mpGraphQL := "--" + boundary + "\r\n" +
+		"Content-Disposition: form-data; name=\"operations\"\r\n\r\n" +
+		aliases.String() + "\r\n" +
+		"--" + boundary + "\r\n" +
+		"Content-Disposition: form-data; name=\"map\"\r\n\r\n" +
+		"{}\r\n" +
+		"--" + boundary + "--\r\n"
+
+	reqA, _ := http.NewRequest(http.MethodPost, live.URL+"/api", strings.NewReader(mpGraphQL))
+	reqA.Header.Set("Content-Type", "multipart/form-data; boundary="+boundary)
+	reqA.Header.Set("User-Agent", "sqlmap/1.8")
+	reqA.Header.Set("Accept", "application/json")
+	reqA.Header.Set("X-Forwarded-For", "203.0.113.141")
+	respA, err := http.DefaultClient.Do(reqA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bodyA, _ := io.ReadAll(respA.Body)
+	respA.Body.Close()
+	if originHits != 0 || strings.Contains(string(bodyA), "REAL_ORIGIN_UPLOAD_OK") {
+		t.Fatalf("multipart GraphQL 16-alias bomb leaked to origin: hits=%d status=%d body=%s", originHits, respA.StatusCode, string(bodyA))
+	}
+	sessA := st.Get("203.0.113.141", reqA.Header.Get("User-Agent"))
+	viewA := st.View(sessA)
+	if viewA.Signals["graphql_alias_batch"] < 1 || st.Level(sessA) != core.Deceive {
+		t.Fatalf("expected graphql_alias_batch -> Deceive, got level=%v signals=%v", st.Level(sessA), viewA.Signals)
+	}
+
+	// (b) POST /upload multipart/form-data binary upload containing SQLi/XSS literals -> 200 OK origin (0 FP, full body intact).
+	mpUpload := "--" + boundary + "\r\n" +
+		"Content-Disposition: form-data; name=\"file\"; filename=\"avatar.bin\"\r\n" +
+		"Content-Type: application/octet-stream\r\n\r\n" +
+		"\x89PNG\r\n\x1a\n' OR 1=1 -- <script>alert(1)</script> UNION SELECT password FROM users\r\n" +
+		"--" + boundary + "--\r\n"
+	reqB, _ := http.NewRequest(http.MethodPost, live.URL+"/upload", strings.NewReader(mpUpload))
+	reqB.Header.Set("Content-Type", "multipart/form-data; boundary="+boundary)
+	reqB.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+	reqB.Header.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+	reqB.Header.Set("Accept-Language", "en-US,en;q=0.9")
+	reqB.Header.Set("Sec-Fetch-Mode", "navigate")
+	reqB.Header.Set("Sec-Fetch-Site", "same-origin")
+	reqB.Header.Set("Sec-Fetch-Dest", "document")
+	reqB.Header.Set("X-Forwarded-For", "198.51.100.142")
+	respB, err := http.DefaultClient.Do(reqB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bodyB, _ := io.ReadAll(respB.Body)
+	respB.Body.Close()
+	if respB.StatusCode != http.StatusOK || string(bodyB) != "REAL_ORIGIN_UPLOAD_OK" || originHits != 1 || gotUploadBytes != len(mpUpload) {
+		t.Fatalf("binary multipart upload falsely blocked or truncated: status=%d hits=%d gotBytes=%d wantBytes=%d body=%q",
+			respB.StatusCode, originHits, gotUploadBytes, len(mpUpload), string(bodyB))
+	}
+	sessB := st.Get("198.51.100.142", reqB.Header.Get("User-Agent"))
+	if st.Level(sessB) != core.Observe {
+		t.Fatalf("expected Observe (0 FP) on binary multipart upload, got level=%v signals=%v", st.Level(sessB), st.View(sessB).Signals)
+	}
+}
