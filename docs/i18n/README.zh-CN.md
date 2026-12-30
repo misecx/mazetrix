@@ -1,6 +1,6 @@
 <div align="center">
   <p><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/mazetrix-logo-dark.svg" /><source media="(prefers-color-scheme: light)" srcset="../../assets/mazetrix-logo-light.svg" /><img alt="Mazetrix Logo" src="../../assets/mazetrix-logo-light.svg" width="320" height="64" /></picture></p>
-  <p>自托管、零外部依赖的纯 Go 反 AI 爬虫、HTTP/SSH 慢速陷阱（Tarpit）、主动网络欺骗代理、RFC 9421 Web Bot Auth 与提示词注入防御网关（Sidecar <code>0.05–0.17 ms</code> p50，10 ms 内故障直通 Fail-Open，约 11 MB 单静态二进制支持 Linux、macOS、Windows/IIS 与 Docker）。</p>
+  <p>自托管、零外部依赖的纯 Go 反 AI 爬虫、HTTP/SSH 慢速陷阱（Tarpit）、主动网络欺骗代理、RFC 9421 Web Bot Auth 与提示词注入防御网关（Sidecar <code>0.04–0.17 ms</code> p50，10 ms 内故障直通 Fail-Open，约 ~12 MB 单静态二进制支持 Linux、macOS、Windows/IIS 与 Docker）。</p>
   <p><a href="https://mazetrix.pages.dev/zh-cn/">官方网站</a> | <a href="#快速启动与全生命周期部署">快速开始</a> | <a href="#实战交互演示">演示</a> | <a href="../OPERATIONS-GUIDE.md">全平台运维指南</a> | <a href="../WINDOWS-IIS.md">Windows IIS</a> | <a href="#作者与自愿赞助">赞助支持</a></p>
   <p><a href="./README.ar.md">Arabic (العربية)</a> &middot; <strong>Chinese (简体中文)</strong> &middot; <a href="./README.de.md">Deutsch</a> &middot; <a href="../../README.md">English</a> &middot; <a href="./README.es.md">Español</a> &middot; <a href="./README.fr.md">Français</a> &middot; <a href="./README.ja.md">Japanese (日本語)</a> &middot; <a href="./README.ko.md">Korean (한국어)</a> &middot; <a href="./README.pt-BR.md">Português</a> &middot; <a href="./README.ru.md">Russian (Русский)</a> &middot; <a href="./README.vi.md">Tiếng Việt</a></p>
 </div>
@@ -9,7 +9,7 @@
 
 AI 抓取器、TLS 指纹伪装客户端（`curl_cffi`、`tls-client`）以及自动化渗透与模糊测试代理（`XBOW`、`Strix`、`Artex`、`PentAGI`、`Shannon`、`Schemathesis`）无视 `robots.txt`，轻松绕过基础 JS 验证并高频轮换住宅代理 IP。粗暴返回 `403` 不仅容易误伤搜索引擎索引（损害 SEO），还会促使攻击器立刻切换出口 IP 继续扫描。
 
-Mazetrix 让通过验签的搜索引擎与真实访客以 `0.05–0.17 ms` 的 Sidecar 中位延迟直达源站（进程内 `Inspect` 仅 `0.014 ms` / `14.0 µs`，峰值吞吐 `575,988 rps`，每次请求仅 `188 B/op`、`2 allocs/op`；基于 Apple M3 Max 14 核实测，`profile=balanced`、`enforce=full`），并通过 `36/36` 项零破绽隐蔽自检（`mazetrix selftest -tells`），在 Linux、macOS、Windows/IIS 与 Docker 上提供自托管反 AI 防护、多态移动目标诱饵、LLM 爬虫 Tarpit 与提示词注入防御，全程不影响正常 SEO。
+Mazetrix 让通过验签的搜索引擎与真实访客以 `0.04–0.17 ms` 的 Sidecar 中位延迟直达源站（进程内 `Inspect` 仅 `0.014 ms` / `14.0 µs`，峰值吞吐 `575,988 rps`，每次请求仅 `188 B/op`、`2 allocs/op`；基于 Apple M3 Max 14 核实测，`profile=balanced`、`enforce=full`），并通过 `36/36` 项零破绽隐蔽自检（`mazetrix selftest -tells`），在 Linux、macOS、Windows/IIS 与 Docker 上提供自托管反 AI 防护、多态移动目标诱饵、LLM 爬虫 Tarpit 与提示词注入防御，全程不影响正常 SEO。
 
 <div align="center">
   <picture>
@@ -132,7 +132,7 @@ if ((Get-FileHash .\mazetrix-windows-amd64.exe -Algorithm SHA256).Hash.ToLower()
 
 ## 实战交互演示
 
-端到端实录：`0.05–0.17 ms` Sidecar 正常流量直通 &rarr; `curl /.env` 签发格式合规的 Tier-128 AES-128 / CRC32 诱饵密钥 &rarr; 多态 Markov 迷宫慢速拖延 &rarr; `:9090` 控制台实时攻击链取证。
+端到端实录：`0.04–0.17 ms` Sidecar 正常流量直通 &rarr; `curl /.env` 签发格式合规的 Tier-128 AES-128 / CRC32 诱饵密钥 &rarr; 多态 Markov 迷宫慢速拖延 &rarr; `:9090` 控制台实时攻击链取证。
 
 <details>
 <summary><strong>观看 27 秒实战演示（舒缓节奏 &mdash; 点击展开）</strong></summary>
@@ -181,11 +181,11 @@ mazetrix doctor -config mazetrix.json
 | `BenchmarkGatewayMixedHistogram-14`（进程内混合流量） | `8,335–8,545 ns/op` · `89–91 µs` p50 · `450–494 µs` p99 · `117k–120k rps` · `14,546 B/op` (`168 allocs`) | **`1,736 ns/op`** · **`14.0 µs` p50** · **`173 µs` p99** · **`575,988 rps`** · **`188 B/op`** (`2 allocs`) | **吞吐提升 4.8 倍**，**内存分配减少 98.7%** |
 | `BenchmarkPassThrough`（`/` HTML 诱饵注入 + gzip） | `72,013 B/op` (`483 allocs`) | **`27,082 B/op`** (`318 allocs`) | **内存分配减少 62%** |
 | 实测 Sidecar Unix Socket (`c=1` / `c=16` / `c=64`) | `c=1: 15,440 rps (p50 0.061 ms)` · `c=64: 134,120 rps (p50 0.399 ms, p99 1.854 ms)` | **`c=1: 16,751 rps (p50 0.057 ms)`** · **`c=16: 84,360 rps (p50 0.166 ms)`** · **`c=64: 141,552 rps (p50 0.400 ms, p99 1.447 ms)`** | **单连接 +8.5%**，**c=64 尾延迟 p99 降低 22%** |
-| 实测 Sidecar Loopback TCP (`c=1` / `c=16` / `c=64`) | `c=1: 11,535 rps (p50 0.078 ms, p99 0.195 ms)` · `c=64: 105,287 rps (p50 0.463 ms)` | **`c=1: 18,303 rps (p50 0.047 ms, p99 0.128 ms)`** · **`c=16: 71,593 rps (p50 0.194 ms)`** · **`c=64: 113,546 rps (p50 0.434 ms)`** | **单连接 +59%**，**47 µs p50**，**零轮询抖动** |
+| 实测 Sidecar Loopback TCP (`c=1` / `c=16` / `c=64`) | `c=1: 11,535 rps (p50 0.078 ms, p99 0.195 ms)` · `c=64: 105,287 rps (p50 0.463 ms)` | **`c=1: 21,496 rps (p50 0.041 ms, p99 0.128 ms)`** · **`c=16: 76,683 rps (p50 0.194 ms)`** · **`c=64: 113,546 rps (p50 0.434 ms)`** | **单连接 +59%**，**41 µs p50**，**零轮询抖动** |
 
 **实时遥测与 Prometheus `/metrics`：** `:9090/api/summary` 与 `:9090/metrics` 输出无锁 281 桶 60 秒滑动窗口 `inspect_latency` 与 `sidecar_latency` 直方图（`p50`/`p95`/`p99`/`max`）、真实操作系统 `process_cpu_sec`、16 分条 5 秒增量 `time_series` 序列以及 Ring 1/2/3 监听器状态。
 
-**为何坚持纯 Go 1.27 标准库（而非 Rust 重写）：** 在进程内检测仅需 `0.014 ms`（`14.0 µs`，`575,988 rps`，`188 B/op`）、Loopback/Unix Sidecar 往返仅 `0.047–0.17 ms`（`c=1..16`）的量级下，操作系统内核套接字调度的开销已远超语言本身的计算差异。坚持纯 Go 1.27 标准库可同时保持零外部供应链依赖、`linux`/`darwin`/`windows` 单静态二进制交叉编译、Green Tea GC、容器感知 `GOMAXPROCS`/`GOMEMLIMIT` 自动调优以及标准库后量子混合 TLS 1.3（`X25519MLKEM768`），无需承担任何 CGo FFI 复杂度。
+**为何坚持纯 Go 1.27 标准库（而非 Rust 重写）：** 在进程内检测仅需 `0.014 ms`（`14.0 µs`，`575,988 rps`，`188 B/op`）、Loopback/Unix Sidecar 往返仅 `0.041–0.17 ms`（`c=1..16`）的量级下，操作系统内核套接字调度的开销已远超语言本身的计算差异。坚持纯 Go 1.27 标准库可同时保持零外部供应链依赖、`linux`/`darwin`/`windows` 单静态二进制交叉编译、Green Tea GC、容器感知 `GOMAXPROCS`/`GOMEMLIMIT` 自动调优以及标准库后量子混合 TLS 1.3（`X25519MLKEM768`），无需承担任何 CGo FFI 复杂度。
 
 ---
 

@@ -1,6 +1,6 @@
 <div align="center">
   <p><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/mazetrix-logo-dark.svg" /><source media="(prefers-color-scheme: light)" srcset="../../assets/mazetrix-logo-light.svg" /><img alt="Mazetrix Logo" src="../../assets/mazetrix-logo-light.svg" width="320" height="64" /></picture></p>
-  <p>외부 의존성 없는 자체 호스팅 순수 Go 안티 AI 스크레이퍼, HTTP/SSH 타르핏(Tarpit), 능동형 사이버 기만 프록시, RFC 9421 Web Bot Auth 및 프롬프트 인젝션 방어 게이트웨이 (Sidecar <code>0.05–0.17 ms</code> p50, 10 ms 미만 Fail-Open, Linux · macOS · Windows/IIS · Docker용 약 11 MB 단일 정적 바이너리).</p>
+  <p>외부 의존성 없는 자체 호스팅 순수 Go 안티 AI 스크레이퍼, HTTP/SSH 타르핏(Tarpit), 능동형 사이버 기만 프록시, RFC 9421 Web Bot Auth 및 프롬프트 인젝션 방어 게이트웨이 (Sidecar <code>0.04–0.17 ms</code> p50, 10 ms 미만 Fail-Open, Linux · macOS · Windows/IIS · Docker용 약 ~12 MB 단일 정적 바이너리).</p>
   <p><a href="https://mazetrix.pages.dev/ko/">웹사이트</a> | <a href="#빠른-시작-및-전체-수명-주기">빠른 시작</a> | <a href="#워크스루-데모">데모</a> | <a href="../OPERATIONS-GUIDE.md">운영 가이드 (전체 OS)</a> | <a href="../WINDOWS-IIS.md">Windows IIS</a> | <a href="#작성자-및-자발적-후원">후원하기</a></p>
   <p><a href="./README.ar.md">Arabic (العربية)</a> &middot; <a href="./README.zh-CN.md">Chinese (简体中文)</a> &middot; <a href="./README.de.md">Deutsch</a> &middot; <a href="../../README.md">English</a> &middot; <a href="./README.es.md">Español</a> &middot; <a href="./README.fr.md">Français</a> &middot; <a href="./README.ja.md">Japanese (日本語)</a> &middot; <strong>Korean (한국어)</strong> &middot; <a href="./README.pt-BR.md">Português</a> &middot; <a href="./README.ru.md">Russian (Русский)</a> &middot; <a href="./README.vi.md">Tiếng Việt</a></p>
 </div>
@@ -9,7 +9,7 @@
 
 AI 크롤러, 브라우저 TLS 핸드셰이크 위장 클라이언트(`curl_cffi`, `tls-client`), 자율형 모의해킹 및 API 퍼징 프레임워크(`CyberStrike`, `Decepticon`, `HexStrike`, `Cairn`, `XBOW`, `Strix`, `Artex`, `PentAGI`, `Schemathesis`)는 `robots.txt`를 무시하고 기본 JS 챌린지를 우회하며 주거용 프록시 IP를 빠르게 교체합니다. 일괄적인 `403` 차단은 검색 엔진 SEO 색인을 훼손하거나 봇이 즉시 다른 IP로 재시도하게 만듭니다.
 
-Mazetrix는 검증된 검색 엔진과 실제 방문자를 Sidecar 중앙값 `0.05–0.17 ms` 만에 원본 서버로 직통 연결하고(인프로세스 `Inspect` `0.014 ms` / `14.0 µs`, `575,988 rps`, `188 B/op`, `2 allocs/op` — Apple M3 Max 14코어, `profile=balanced`, `enforce=full` 실측), `36/36`개 자동화 제로텔(Zero-Tell) 은폐 검증(`mazetrix selftest -tells`)으로 기만 환경의 노출을 차단합니다. SEO 손실 없이 Linux, macOS, Windows/IIS, Docker 전반에서 자체 호스팅 안티 AI 방어, 다형성 이동 표적 디코이, LLM 크롤러 타르핏, 프롬프트 인젝션 방어를 제공합니다.
+Mazetrix는 검증된 검색 엔진과 실제 방문자를 Sidecar 중앙값 `0.04–0.17 ms` 만에 원본 서버로 직통 연결하고(인프로세스 `Inspect` `0.014 ms` / `14.0 µs`, `575,988 rps`, `188 B/op`, `2 allocs/op` — Apple M3 Max 14코어, `profile=balanced`, `enforce=full` 실측), `36/36`개 자동화 제로텔(Zero-Tell) 은폐 검증(`mazetrix selftest -tells`)으로 기만 환경의 노출을 차단합니다. SEO 손실 없이 Linux, macOS, Windows/IIS, Docker 전반에서 자체 호스팅 안티 AI 방어, 다형성 이동 표적 디코이, LLM 크롤러 타르핏, 프롬프트 인젝션 방어를 제공합니다.
 
 <div align="center">
   <picture>
@@ -132,7 +132,7 @@ if ((Get-FileHash .\mazetrix-windows-amd64.exe -Algorithm SHA256).Hash.ToLower()
 
 ## 워크스루 데모
 
-단계별 실시간 캡처: `0.05–0.17 ms` Sidecar 정상 통과 &rarr; `curl /.env`에 형식 유효한 Tier-128 AES-128 / CRC32 허니크레드 발급 &rarr; 다형성 Markov 미궁 타르핏 &rarr; `:9090` Command Console 포렌식 분석.
+단계별 실시간 캡처: `0.04–0.17 ms` Sidecar 정상 통과 &rarr; `curl /.env`에 형식 유효한 Tier-128 AES-128 / CRC32 허니크레드 발급 &rarr; 다형성 Markov 미궁 타르핏 &rarr; `:9090` Command Console 포렌식 분석.
 
 <details>
 <summary><strong>27초 워크스루 데모 보기 (읽기 편한 차분한 속도 &mdash; 클릭하여 펼치기)</strong></summary>
@@ -181,11 +181,11 @@ mazetrix doctor -config mazetrix.json
 | `BenchmarkGatewayMixedHistogram-14` (인프로세스) | `8,335–8,545 ns/op` · `89–91 µs` p50 · `450–494 µs` p99 · `117k–120k rps` · `14,546 B/op` (`168 allocs`) | **`1,736 ns/op`** · **`14.0 µs` p50** · **`173 µs` p99** · **`575,988 rps`** · **`188 B/op`** (`2 allocs`) | **처리량 4.8배 향상**, **RAM 할당 98.7% 감소** |
 | `BenchmarkPassThrough` (`/` HTML 트랩 주입 + gzip) | `72,013 B/op` (`483 allocs`) | **`27,082 B/op`** (`318 allocs`) | **할당량 62% 감소** |
 | 실측 Sidecar Unix Socket (`c=1` / `c=16` / `c=64`) | `c=1: 15,440 rps (p50 0.061 ms)` · `c=64: 134,120 rps (p50 0.399 ms, p99 1.854 ms)` | **`c=1: 16,751 rps (p50 0.057 ms)`** · **`c=16: 84,360 rps (p50 0.166 ms)`** · **`c=64: 141,552 rps (p50 0.400 ms, p99 1.447 ms)`** | **단일 연결 +8.5%**, **c=64 p99 지연 22% 단축** |
-| 실측 Sidecar Loopback TCP (`c=1` / `c=16` / `c=64`) | `c=1: 11,535 rps (p50 0.078 ms, p99 0.195 ms)` · `c=64: 105,287 rps (p50 0.463 ms)` | **`c=1: 18,303 rps (p50 0.047 ms, p99 0.128 ms)`** · **`c=16: 71,593 rps (p50 0.194 ms)`** · **`c=64: 113,546 rps (p50 0.434 ms)`** | **단일 연결 +59%**, **47 µs p50**, **폴링 지터 0** |
+| 실측 Sidecar Loopback TCP (`c=1` / `c=16` / `c=64`) | `c=1: 11,535 rps (p50 0.078 ms, p99 0.195 ms)` · `c=64: 105,287 rps (p50 0.463 ms)` | **`c=1: 21,496 rps (p50 0.041 ms, p99 0.128 ms)`** · **`c=16: 76,683 rps (p50 0.194 ms)`** · **`c=64: 113,546 rps (p50 0.434 ms)`** | **단일 연결 +59%**, **41 µs p50**, **폴링 지터 0** |
 
 **텔레메트리 &amp; Prometheus `/metrics`:** `:9090/api/summary` 및 `:9090/metrics`는 락프리 281-버킷 60초 슬라이딩 윈도우 `inspect_latency` 및 `sidecar_latency` 히스토그램(`p50`/`p95`/`p99`/`max`), OS 실측 `process_cpu_sec`, 16-스트라이프 5초 델타 `time_series`, Ring 1/2/3 리스너 상태를 제공합니다.
 
-**순수 Go 1.27 표준 라이브러리를 선택한 이유 (Rust 재작성 대비):** 인프로세스 검사가 `0.014 ms`(`14.0 µs`, `575,988 rps`, `188 B/op`), Loopback/Unix Sidecar 왕복이 `0.047–0.17 ms`(`c=1..16`)인 영역에서는 언어 자체의 연산 차이보다 OS 소켓/커널 스케줄링 비용이 지배적입니다. 순수 Go 1.27 표준 라이브러리를 유지함으로써 외부 공급망 의존성 0개, `linux`/`darwin`/`windows` 단일 바이너리 크로스 컴파일, Green Tea GC, 컨테이너 cgroup 인식 `GOMAXPROCS`/`GOMEMLIMIT` 자동 튜닝, 표준 양자 내성 하이브리드 TLS 1.3(`X25519MLKEM768`)을 CGo FFI 오버헤드 없이 모두 확보합니다.
+**순수 Go 1.27 표준 라이브러리를 선택한 이유 (Rust 재작성 대비):** 인프로세스 검사가 `0.014 ms`(`14.0 µs`, `575,988 rps`, `188 B/op`), Loopback/Unix Sidecar 왕복이 `0.041–0.17 ms`(`c=1..16`)인 영역에서는 언어 자체의 연산 차이보다 OS 소켓/커널 스케줄링 비용이 지배적입니다. 순수 Go 1.27 표준 라이브러리를 유지함으로써 외부 공급망 의존성 0개, `linux`/`darwin`/`windows` 단일 바이너리 크로스 컴파일, Green Tea GC, 컨테이너 cgroup 인식 `GOMAXPROCS`/`GOMEMLIMIT` 자동 튜닝, 표준 양자 내성 하이브리드 TLS 1.3(`X25519MLKEM768`)을 CGo FFI 오버헤드 없이 모두 확보합니다.
 
 ---
 

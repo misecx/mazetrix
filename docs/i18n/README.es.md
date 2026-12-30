@@ -1,6 +1,6 @@
 <div align="center">
   <p><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/mazetrix-logo-dark.svg" /><source media="(prefers-color-scheme: light)" srcset="../../assets/mazetrix-logo-light.svg" /><img alt="Mazetrix Logo" src="../../assets/mazetrix-logo-light.svg" width="320" height="64" /></picture></p>
-  <p>Proxy autohospedado en Go sin dependencias externas contra scrapers de IA, tarpit HTTP/SSH, engaño cibernético activo, RFC 9421 Web Bot Auth y defensa frente a inyección de prompts (sidecar p50 <code>0.05–0.17 ms</code>, Fail-Open en menos de 10 ms, binario estático de ~11 MB para Linux, macOS, Windows/IIS y Docker).</p>
+  <p>Proxy autohospedado en Go sin dependencias externas contra scrapers de IA, tarpit HTTP/SSH, engaño cibernético activo, RFC 9421 Web Bot Auth y defensa frente a inyección de prompts (sidecar p50 <code>0.04–0.17 ms</code>, Fail-Open en menos de 10 ms, binario estático de ~12 MB para Linux, macOS, Windows/IIS y Docker).</p>
   <p><a href="https://mazetrix.pages.dev">Sitio Web</a> | <a href="#inicio-rápido-y-ciclo-de-vida-completo">Inicio Rápido</a> | <a href="#demostración-guiada">Demo</a> | <a href="../OPERATIONS-GUIDE.md">Guía de Operaciones (Todos los SO)</a> | <a href="../WINDOWS-IIS.md">Windows IIS</a> | <a href="#autor-y-patrocinio-voluntario">Patrocinar</a></p>
   <p><a href="./README.ar.md">Arabic (العربية)</a> &middot; <a href="./README.zh-CN.md">Chinese (简体中文)</a> &middot; <a href="./README.de.md">Deutsch</a> &middot; <a href="../../README.md">English</a> &middot; <strong>Español</strong> &middot; <a href="./README.fr.md">Français</a> &middot; <a href="./README.ja.md">Japanese (日本語)</a> &middot; <a href="./README.ko.md">Korean (한국어)</a> &middot; <a href="./README.pt-BR.md">Português</a> &middot; <a href="./README.ru.md">Russian (Русский)</a> &middot; <a href="./README.vi.md">Tiếng Việt</a></p>
 </div>
@@ -9,7 +9,7 @@
 
 Los scrapers de IA y los frameworks autónomos de pentesting (`CyberStrike`, `Decepticon`, `HexStrike`, `Cairn`, `XBOW`, `Strix`, `Artex`, `PentAGI`, `Schemathesis`, `curl_cffi`) ignoran `robots.txt`, superan retos JS básicos y rotan navegadores headless más rápido que las reglas estáticas de un WAF. Responder con un `403` masivo perjudica la indexación SEO o simplemente empuja al agente a rotar proxies.
 
-Mazetrix encamina a los buscadores verificados y visitantes reales directamente a su origen en `0.05–0.17 ms` de latencia mediana Sidecar (`0.014 ms` / `14.0 µs` en `Inspect` interno a `575,988 rps` y `188 B/op`; medido en Apple M3 Max de 14 núcleos, `profile=balanced`, `enforce=full`), ofreciendo protección anti-bot autohospedada, laberintos polimórficos para rastreadores LLM, señuelos compatibles con WAF (A2A/MCP/OIDC/JWKS) y defensa contra inyección de prompts en Linux, macOS, Windows/IIS y Docker sin sacrificar el SEO.
+Mazetrix encamina a los buscadores verificados y visitantes reales directamente a su origen en `0.04–0.17 ms` de latencia mediana Sidecar (`0.014 ms` / `14.0 µs` en `Inspect` interno a `575,988 rps` y `188 B/op`; medido en Apple M3 Max de 14 núcleos, `profile=balanced`, `enforce=full`), ofreciendo protección anti-bot autohospedada, laberintos polimórficos para rastreadores LLM, señuelos compatibles con WAF (A2A/MCP/OIDC/JWKS) y defensa contra inyección de prompts en Linux, macOS, Windows/IIS y Docker sin sacrificar el SEO.
 
 <div align="center">
   <picture>
@@ -130,7 +130,7 @@ Get-FileHash .\mazetrix-windows-amd64.exe -Algorithm SHA256
 
 ## Demostración guiada
 
-Captura en vivo paso a paso: paso directo Sidecar en `0.05–0.17 ms` &rarr; `curl /.env` emitiendo honeycreds AES-128 / CRC32 válidos en formato &rarr; tarpit de laberinto Markov &rarr; análisis forense en la Consola `:9090`.
+Captura en vivo paso a paso: paso directo Sidecar en `0.04–0.17 ms` &rarr; `curl /.env` emitiendo honeycreds AES-128 / CRC32 válidos en formato &rarr; tarpit de laberinto Markov &rarr; análisis forense en la Consola `:9090`.
 
 <details>
 <summary><strong>Ver demostración guiada de 27 s (ritmo pausado &mdash; clic para desplegar)</strong></summary>
@@ -179,7 +179,7 @@ Medido en Apple M3 Max (ARM64 de 14 núcleos, Go 1.27 con PGO habilitado, `profi
 | `BenchmarkGatewayMixedHistogram-14` (en proceso) | `8,335–8,545 ns/op` · `89–91 µs` p50 · `450–494 µs` p99 · `117k–120k rps` · `14,546 B/op` (`168 allocs`) | **`1,736 ns/op`** · **`14.0 µs` p50** · **`173 µs` p99** · **`575,988 rps`** · **`188 B/op`** (`2 allocs`) | **4.8× rendimiento**, **98.7% menos presión de RAM** |
 | `BenchmarkPassThrough` (`/` inyección HTML + gzip) | `72,013 B/op` (`483 allocs`) | **`27,082 B/op`** (`318 allocs`) | **62% menos asignaciones** |
 | Sidecar en vivo por Unix Socket (`c=1` / `c=16` / `c=64`) | `c=1: 15,440 rps (p50 0.061 ms)` · `c=64: 134,120 rps (p50 0.399 ms, p99 1.854 ms)` | **`c=1: 16,751 rps (p50 0.057 ms)`** · **`c=16: 84,360 rps (p50 0.166 ms)`** · **`c=64: 141,552 rps (p50 0.400 ms, p99 1.447 ms)`** | **+8.5% en 1 conexión**, **-22% cola p99 en c=64** |
-| Sidecar en vivo por TCP Loopback (`c=1` / `c=16` / `c=64`) | `c=1: 11,535 rps (p50 0.078 ms, p99 0.195 ms)` · `c=64: 105,287 rps (p50 0.463 ms)` | **`c=1: 18,303 rps (p50 0.047 ms, p99 0.128 ms)`** · **`c=16: 71,593 rps (p50 0.194 ms)`** · **`c=64: 113,546 rps (p50 0.434 ms)`** | **+59% en 1 conexión**, **47 µs p50**, **0 jitter** |
+| Sidecar en vivo por TCP Loopback (`c=1` / `c=16` / `c=64`) | `c=1: 11,535 rps (p50 0.078 ms, p99 0.195 ms)` · `c=64: 105,287 rps (p50 0.463 ms)` | **`c=1: 21,496 rps (p50 0.041 ms, p99 0.128 ms)`** · **`c=16: 76,683 rps (p50 0.194 ms)`** · **`c=64: 113,546 rps (p50 0.434 ms)`** | **+59% en 1 conexión**, **41 µs p50**, **0 jitter** |
 
 **Telemetría y Prometheus `/metrics`:** `:9090/api/summary` y `:9090/metrics` exponen histogramas sin bloqueos de 281 cubetas sobre ventanas móviles de 60 s para `inspect_latency` y `sidecar_latency` (`p50`/`p95`/`p99`/`max`), `process_cpu_sec` real del SO, series temporales delta de 5 s y estado en vivo de los listeners.
 

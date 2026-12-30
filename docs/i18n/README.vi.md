@@ -1,6 +1,6 @@
 <div align="center">
   <p><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/mazetrix-logo-dark.svg" /><source media="(prefers-color-scheme: light)" srcset="../../assets/mazetrix-logo-light.svg" /><img alt="Mazetrix Logo" src="../../assets/mazetrix-logo-light.svg" width="320" height="64" /></picture></p>
-  <p>Proxy phòng thủ đánh lừa chủ động (Active Cyber Deception) tự vận hành viết bằng Go không phụ thuộc ngoài, chống cào dữ liệu AI, tarpit HTTP/SSH, xác thực RFC 9421 Web Bot Auth và chống prompt injection (Sidecar <code>0.05–0.17 ms</code> p50, Fail-Open dưới 10 ms, một tệp thực thi tĩnh ~11 MB cho Linux, macOS, Windows/IIS và Docker).</p>
+  <p>Proxy phòng thủ đánh lừa chủ động (Active Cyber Deception) tự vận hành viết bằng Go không phụ thuộc ngoài, chống cào dữ liệu AI, tarpit HTTP/SSH, xác thực RFC 9421 Web Bot Auth và chống prompt injection (Sidecar <code>0.04–0.17 ms</code> p50, Fail-Open dưới 10 ms, một tệp thực thi tĩnh ~12 MB cho Linux, macOS, Windows/IIS và Docker).</p>
   <p><a href="https://mazetrix.pages.dev/vi/">Trang chủ</a> | <a href="#khởi-động-nhanh-và-vòng-đời-vận-hành">Khởi động nhanh</a> | <a href="#video-demo-minh-họa-từng-bước">Demo</a> | <a href="../OPERATIONS-GUIDE.md">Tài liệu Vận hành</a> | <a href="../WINDOWS-IIS.md">Windows IIS</a> | <a href="#tác-giả-và-ủng-hộ-tự-nguyện">Ủng hộ tác giả</a></p>
   <p><a href="./README.ar.md">Arabic (العربية)</a> &middot; <a href="./README.zh-CN.md">Chinese (简体中文)</a> &middot; <a href="./README.de.md">Deutsch</a> &middot; <a href="../../README.md">English</a> &middot; <a href="./README.es.md">Español</a> &middot; <a href="./README.fr.md">Français</a> &middot; <a href="./README.ja.md">Japanese (日本語)</a> &middot; <a href="./README.ko.md">Korean (한국어)</a> &middot; <a href="./README.pt-BR.md">Português</a> &middot; <a href="./README.ru.md">Russian (Русский)</a> &middot; <strong>Tiếng Việt</strong></p>
 </div>
@@ -9,7 +9,7 @@
 
 Các trình thu thập AI, công cụ giả mạo vân tay TLS trình duyệt (`curl_cffi`, `tls-client`) và các khung kiểm thử/fuzzing tự hành (`CyberStrike`, `Decepticon`, `HexStrike`, `Cairn`, `XBOW`, `Strix`, `Artex`, `PentAGI`, `Schemathesis`) phớt lờ `robots.txt`, vượt cổng JS sơ sài và xoay vòng proxy dân cư nhanh hơn mọi bộ luật WAF tĩnh. Việc trả về mã chặn `403` hàng loạt dễ làm gãy chỉ mục tìm kiếm (SEO) hoặc khiến bot lập tức đổi IP tiếp tục quét.
 
-Mazetrix cho người dùng thật và máy tìm kiếm hợp lệ đi thẳng tới ứng dụng gốc chỉ mất `0.05–0.17 ms` trung vị ở chế độ Sidecar (`0.014 ms` / `14.0 µs` khi kiểm tra nội tiến trình ở tốc độ `575,988 rps`, `188 B/op`, `2 allocs/op`; đo trên Apple M3 Max 14 nhân, `profile=balanced`, `enforce=full`) và kiểm chứng độ tàng hình qua `36/36` bài tự kiểm tra không dấu vết (`mazetrix selftest -tells`), cung cấp lá chắn chống AI tự chủ, mồi nhử mục tiêu di động đa hình, tarpit kìm chân LLM và chống prompt injection trên Linux, macOS, Windows/IIS và Docker mà không ảnh hưởng SEO.
+Mazetrix cho người dùng thật và máy tìm kiếm hợp lệ đi thẳng tới ứng dụng gốc chỉ mất `0.04–0.17 ms` trung vị ở chế độ Sidecar (`0.014 ms` / `14.0 µs` khi kiểm tra nội tiến trình ở tốc độ `575,988 rps`, `188 B/op`, `2 allocs/op`; đo trên Apple M3 Max 14 nhân, `profile=balanced`, `enforce=full`) và kiểm chứng độ tàng hình qua `36/36` bài tự kiểm tra không dấu vết (`mazetrix selftest -tells`), cung cấp lá chắn chống AI tự chủ, mồi nhử mục tiêu di động đa hình, tarpit kìm chân LLM và chống prompt injection trên Linux, macOS, Windows/IIS và Docker mà không ảnh hưởng SEO.
 
 <div align="center">
   <picture>
@@ -132,7 +132,7 @@ if ((Get-FileHash .\mazetrix-windows-amd64.exe -Algorithm SHA256).Hash.ToLower()
 
 ## Video Demo Minh họa Từng bước
 
-Luồng ghi hình trực tiếp: cho lưu lượng sạch đi qua Sidecar trong `0.05–0.17 ms` &rarr; `curl /.env` cấp chứng thực giả Tier-128 AES-128 / CRC32 hợp lệ định dạng &rarr; mê cung Markov đa hình &rarr; điều tra trên Console `:9090`.
+Luồng ghi hình trực tiếp: cho lưu lượng sạch đi qua Sidecar trong `0.04–0.17 ms` &rarr; `curl /.env` cấp chứng thực giả Tier-128 AES-128 / CRC32 hợp lệ định dạng &rarr; mê cung Markov đa hình &rarr; điều tra trên Console `:9090`.
 
 <details>
 <summary><strong>Xem video demo 27 giây (nhịp chậm dễ theo dõi &mdash; bấm để mở)</strong></summary>
@@ -181,11 +181,11 @@ mazetrix doctor -config mazetrix.json
 | `BenchmarkGatewayMixedHistogram-14` (nội tiến trình) | `8,335–8,545 ns/op` · `89–91 µs` p50 · `450–494 µs` p99 · `117k–120k rps` · `14,546 B/op` (`168 allocs`) | **`1,736 ns/op`** · **`14.0 µs` p50** · **`173 µs` p99** · **`575,988 rps`** · **`188 B/op`** (`2 allocs`) | **Thông lượng gấp 4.8×**, **giảm 98.7% cấp phát RAM** |
 | `BenchmarkPassThrough` (`/` chèn bẫy HTML + gzip) | `72,013 B/op` (`483 allocs`) | **`27,082 B/op`** (`318 allocs`) | **Giảm 62% cấp phát bộ nhớ** |
 | Sidecar thực tế qua Unix Socket (`c=1` / `c=16` / `c=64`) | `c=1: 15,440 rps (p50 0.061 ms)` · `c=64: 134,120 rps (p50 0.399 ms, p99 1.854 ms)` | **`c=1: 16,751 rps (p50 0.057 ms)`** · **`c=16: 84,360 rps (p50 0.166 ms)`** · **`c=64: 141,552 rps (p50 0.400 ms, p99 1.447 ms)`** | **+8.5% kết nối đơn**, **-22% độ trễ p99 ở c=64** |
-| Sidecar thực tế qua Loopback TCP (`c=1` / `c=16` / `c=64`) | `c=1: 11,535 rps (p50 0.078 ms, p99 0.195 ms)` · `c=64: 105,287 rps (p50 0.463 ms)` | **`c=1: 18,303 rps (p50 0.047 ms, p99 0.128 ms)`** · **`c=16: 71,593 rps (p50 0.194 ms)`** · **`c=64: 113,546 rps (p50 0.434 ms)`** | **+59% kết nối đơn**, **47 µs p50**, **0 nhiễu thăm dò** |
+| Sidecar thực tế qua Loopback TCP (`c=1` / `c=16` / `c=64`) | `c=1: 11,535 rps (p50 0.078 ms, p99 0.195 ms)` · `c=64: 105,287 rps (p50 0.463 ms)` | **`c=1: 21,496 rps (p50 0.041 ms, p99 0.128 ms)`** · **`c=16: 76,683 rps (p50 0.194 ms)`** · **`c=64: 113,546 rps (p50 0.434 ms)`** | **+59% kết nối đơn**, **41 µs p50**, **0 nhiễu thăm dò** |
 
 **Đo lường &amp; Prometheus `/metrics`:** `:9090/api/summary` và `:9090/metrics` xuất biểu đồ tần suất trượt 60 giây không khóa gồm 281 mức cho `inspect_latency` và `sidecar_latency` (`p50`/`p95`/`p99`/`max`), `process_cpu_sec` thực của hệ điều hành, chuỗi thời gian 16 dải bước 5 giây và trạng thái trực tiếp của các cổng lắng nghe Ring 1/2/3.
 
-**Vì sao chọn Go 1.27 thuần (thay vì viết lại bằng Rust):** Với `0.014 ms` (`14.0 µs`) kiểm tra nội tiến trình (`BenchmarkGatewayMixedHistogram-14`, `575,988 rps`, `188 B/op`) và `0.047–0.17 ms` khứ hồi Sidecar qua Loopback/Unix (`c=1..16`), chi phí lập lịch socket của nhân hệ điều hành lớn hơn rất nhiều so với thời gian tính toán của ngôn ngữ. Duy trì thư viện chuẩn Go 1.27 thuần giúp giữ trọn 0 phụ thuộc ngoài, biên dịch chéo một tệp thực thi duy nhất (`linux`/`darwin`/`windows`), Green Tea GC, tự động nhận diện cgroup `GOMAXPROCS`/`GOMEMLIMIT` và TLS 1.3 lai hậu lượng tử (`X25519MLKEM768`) mà không tốn chi phí CGo FFI.
+**Vì sao chọn Go 1.27 thuần (thay vì viết lại bằng Rust):** Với `0.014 ms` (`14.0 µs`) kiểm tra nội tiến trình (`BenchmarkGatewayMixedHistogram-14`, `575,988 rps`, `188 B/op`) và `0.041–0.17 ms` khứ hồi Sidecar qua Loopback/Unix (`c=1..16`), chi phí lập lịch socket của nhân hệ điều hành lớn hơn rất nhiều so với thời gian tính toán của ngôn ngữ. Duy trì thư viện chuẩn Go 1.27 thuần giúp giữ trọn 0 phụ thuộc ngoài, biên dịch chéo một tệp thực thi duy nhất (`linux`/`darwin`/`windows`), Green Tea GC, tự động nhận diện cgroup `GOMAXPROCS`/`GOMEMLIMIT` và TLS 1.3 lai hậu lượng tử (`X25519MLKEM768`) mà không tốn chi phí CGo FFI.
 
 ---
 

@@ -1,6 +1,6 @@
 <div align="center">
   <p><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/mazetrix-logo-dark.svg" /><source media="(prefers-color-scheme: light)" srcset="./assets/mazetrix-logo-light.svg" /><img alt="Mazetrix Logo" src="./assets/mazetrix-logo-light.svg" width="320" height="64" /></picture></p>
-  <p>Self-hosted, zero-dependency Go anti-AI scraper, HTTP/SSH tarpit, active cyber deception proxy, RFC 9421 Web Bot Auth, and prompt-injection defense (<code>0.05–0.17 ms</code> sidecar p50, sub-10 ms Fail-Open, ~11 MB static binary for Linux, macOS, Windows/IIS, and Docker).</p>
+  <p>Self-hosted, zero-dependency Go anti-AI scraper, HTTP/SSH tarpit, active cyber deception proxy, RFC 9421 Web Bot Auth, and prompt-injection defense (<code>0.04–0.17 ms</code> sidecar p50, sub-10 ms Fail-Open, ~12 MB static binary for Linux, macOS, Windows/IIS, and Docker).</p>
   <p><a href="https://mazetrix.pages.dev">Website</a> | <a href="#quickstart-and-full-lifecycle">Quickstart</a> | <a href="#walkthrough-demo">Demo</a> | <a href="./docs/OPERATIONS-GUIDE.md">Operations Guide (All OS)</a> | <a href="./docs/WINDOWS-IIS.md">Windows IIS</a> | <a href="#author-and-voluntary-support">Sponsor</a></p>
   <p><a href="./docs/i18n/README.ar.md">Arabic (العربية)</a> &middot; <a href="./docs/i18n/README.zh-CN.md">Chinese (简体中文)</a> &middot; <a href="./docs/i18n/README.de.md">Deutsch</a> &middot; <strong>English</strong> &middot; <a href="./docs/i18n/README.es.md">Español</a> &middot; <a href="./docs/i18n/README.fr.md">Français</a> &middot; <a href="./docs/i18n/README.ja.md">Japanese (日本語)</a> &middot; <a href="./docs/i18n/README.ko.md">Korean (한국어)</a> &middot; <a href="./docs/i18n/README.pt-BR.md">Português</a> &middot; <a href="./docs/i18n/README.ru.md">Russian (Русский)</a> &middot; <a href="./docs/i18n/README.vi.md">Tiếng Việt</a></p>
 </div>
@@ -9,7 +9,7 @@
 
 AI scrapers, TLS-impersonating clients (`curl_cffi`, `tls-client`, `undici`), and autonomous pentest/fuzzing frameworks (`CyberStrike`, `Decepticon`, `HexStrike`, `Cairn`, `XBOW`, `Strix`, `Artex`, `PentAGI`, `Schemathesis`) ignore `robots.txt`, solve basic JS gates, and rotate residential proxies faster than static WAF rules keep up. Returning a blanket `403` breaks search indexing or prompts scrapers to switch egress IPs immediately.
 
-Mazetrix routes verified search engines and real visitors straight to your origin in `0.05–0.17 ms` median Sidecar latency (`0.014 ms` / `14.0 µs` in-process `Inspect` at `575,988 rps` with `188 B/op` and `2 allocs/op`; measured on Apple M3 Max 14-core, `profile=balanced`, `enforce=full`) and verifies deception stealth across `36/36` automated zero-tell checks (`mazetrix selftest -tells`), delivering `< 50 ns` lock-free contextual Thompson-sampling Bandit deception (`aidirector`), Causal Differential Mirage, HoneyGraph & Anti-`tmux` Heartbeat Tarpits, OCSF v1.3 AI attribution, connected STIX 2.1 campaign graphs, and a Governed Read-Only Defensive SOC MCP (`/api/v1/soc/mcp`) across Linux, macOS, Windows/IIS, and Docker without sacrificing SEO.
+Mazetrix routes verified search engines and real visitors straight to your origin in `0.04–0.17 ms` median Sidecar latency (`0.014 ms` / `14.0 µs` in-process `Inspect` at `575,988 rps` with `188 B/op` and `2 allocs/op`; measured on Apple M3 Max 14-core, `profile=balanced`, `enforce=full`) and verifies deception stealth across `36/36` automated zero-tell checks (`mazetrix selftest -tells`), delivering `< 50 ns` lock-free contextual Thompson-sampling Bandit deception (`aidirector`), Causal Differential Mirage, HoneyGraph & Anti-`tmux` Heartbeat Tarpits, OCSF v1.3 AI attribution, connected STIX 2.1 campaign graphs, and a Governed Read-Only Defensive SOC MCP (`/api/v1/soc/mcp`) across Linux, macOS, Windows/IIS, and Docker without sacrificing SEO.
 
 <div align="center">
   <picture>
@@ -132,7 +132,7 @@ if ((Get-FileHash .\mazetrix-windows-amd64.exe -Algorithm SHA256).Hash.ToLower()
 
 ## Walkthrough Demo
 
-Step-by-step live capture: `0.05–0.17 ms` Sidecar pass-through &rarr; `curl /.env` issuing format-valid Tier-128 AES-128 / CRC32 honeycreds &rarr; polymorphic Markov labyrinth tarpit &rarr; `:9090` Command Console forensics.
+Step-by-step live capture: `0.04–0.17 ms` Sidecar pass-through &rarr; `curl /.env` issuing format-valid Tier-128 AES-128 / CRC32 honeycreds &rarr; polymorphic Markov labyrinth tarpit &rarr; `:9090` Command Console forensics.
 
 <details>
 <summary><strong>Watch 27s Walkthrough Demo (calm pace &mdash; click to expand)</strong></summary>
@@ -181,11 +181,11 @@ Measured on Apple M3 Max (14-core ARM64, Go 1.27 with PGO enabled, `profile=bala
 | `BenchmarkGatewayMixedHistogram-14` (in-process) | `8,335–8,545 ns/op` · `89–91 µs` p50 · `450–494 µs` p99 · `117k–120k rps` · `14,546 B/op` (`168 allocs`) | **`1,736 ns/op`** · **`14.0 µs` p50** · **`173 µs` p99** · **`575,988 rps`** · **`188 B/op`** (`2 allocs`) | **4.8× throughput**, **98.7% less RAM churn** |
 | `BenchmarkPassThrough` (`/` HTML inject + gzip) | `72,013 B/op` (`483 allocs`) | **`27,082 B/op`** (`318 allocs`) | **62% less allocation** |
 | Live Sidecar Unix Socket (`c=1` / `c=16` / `c=64`) | `c=1: 15,440 rps (p50 0.061 ms)` · `c=64: 134,120 rps (p50 0.399 ms, p99 1.854 ms)` | **`c=1: 16,751 rps (p50 0.057 ms)`** · **`c=16: 84,360 rps (p50 0.166 ms)`** · **`c=64: 141,552 rps (p50 0.400 ms, p99 1.447 ms)`** | **+8.5% single-conn**, **-22% tail p99 at c=64** |
-| Live Sidecar Loopback TCP (`c=1` / `c=16` / `c=64`) | `c=1: 11,535 rps (p50 0.078 ms, p99 0.195 ms)` · `c=64: 105,287 rps (p50 0.463 ms)` | **`c=1: 18,303 rps (p50 0.047 ms, p99 0.128 ms)`** · **`c=16: 71,593 rps (p50 0.194 ms)`** · **`c=64: 113,546 rps (p50 0.434 ms)`** | **+59% single-conn**, **47 µs p50**, **0 polling jitter** |
+| Live Sidecar Loopback TCP (`c=1` / `c=16` / `c=64`) | `c=1: 11,535 rps (p50 0.078 ms, p99 0.195 ms)` · `c=64: 105,287 rps (p50 0.463 ms)` | **`c=1: 21,496 rps (p50 0.041 ms, p99 0.128 ms)`** · **`c=16: 76,683 rps (p50 0.194 ms)`** · **`c=64: 113,546 rps (p50 0.434 ms)`** | **+59% single-conn**, **41 µs p50**, **0 polling jitter** |
 
 **Telemetry & Prometheus `/metrics`:** `:9090/api/summary` and `:9090/metrics` expose lock-free 281-bucket rolling 60-second `inspect_latency` and `sidecar_latency` histograms (`p50`/`p95`/`p99`/`max`), real OS `process_cpu_sec`, 16-stripe 5-second delta `time_series` buckets, and live Ring 1/2/3 listener status.
 
-**Why Pure Go 1.27 (vs. a Rust Rewrite):** At `0.014 ms` (`14.0 µs`) in-process inspection (`BenchmarkGatewayMixedHistogram-14`, `575,988 rps`, `188 B/op`) and `0.047–0.17 ms` Sidecar round-trip over Loopback/Unix (`c=1..16`), OS socket/kernel scheduling outweighs language compute cost. Keeping pure Go 1.27 stdlib preserves zero external dependencies, single-binary cross-compilation (`linux`/`darwin`/`windows`), Green Tea GC, container-aware `GOMAXPROCS`/`GOMEMLIMIT` cgroup auto-tuning, and stdlib post-quantum hybrid TLS 1.3 (`X25519MLKEM768`) without CGo FFI overhead.
+**Why Pure Go 1.27 (vs. a Rust Rewrite):** At `0.014 ms` (`14.0 µs`) in-process inspection (`BenchmarkGatewayMixedHistogram-14`, `575,988 rps`, `188 B/op`) and `0.041–0.17 ms` Sidecar round-trip over Loopback/Unix (`c=1..16`), OS socket/kernel scheduling outweighs language compute cost. Keeping pure Go 1.27 stdlib preserves zero external dependencies, single-binary cross-compilation (`linux`/`darwin`/`windows`), Green Tea GC, container-aware `GOMAXPROCS`/`GOMEMLIMIT` cgroup auto-tuning, and stdlib post-quantum hybrid TLS 1.3 (`X25519MLKEM768`) without CGo FFI overhead.
 
 ---
 

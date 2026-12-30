@@ -1,6 +1,6 @@
 <div align="center">
   <p><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/mazetrix-logo-dark.svg" /><source media="(prefers-color-scheme: light)" srcset="../../assets/mazetrix-logo-light.svg" /><img alt="Mazetrix Logo" src="../../assets/mazetrix-logo-light.svg" width="320" height="64" /></picture></p>
-  <p dir="rtl">وكيل خداع سيبراني نشط ذاتي الاستضافة مكتوب بلغة Go دون أي تبعيات خارجية، لمكافحة زاحفات الذكاء الاصطناعي، ومصائد HTTP/SSH البطيئة (Tarpit)، وتوثيق RFC 9421 Web Bot Auth، والحماية من حقن الأوامر (زمن استجابة Sidecar وسيط <code>0.05–0.17 ms</code>، وآلية Fail-Open أقل من 10 ms، وملف تنفيذي ثابت واحد بحجم ~11 MB لأنظمة Linux و macOS و Windows/IIS و Docker).</p>
+  <p dir="rtl">وكيل خداع سيبراني نشط ذاتي الاستضافة مكتوب بلغة Go دون أي تبعيات خارجية، لمكافحة زاحفات الذكاء الاصطناعي، ومصائد HTTP/SSH البطيئة (Tarpit)، وتوثيق RFC 9421 Web Bot Auth، والحماية من حقن الأوامر (زمن استجابة Sidecar وسيط <code>0.04–0.17 ms</code>، وآلية Fail-Open أقل من 10 ms، وملف تنفيذي ثابت واحد بحجم ~12 MB لأنظمة Linux و macOS و Windows/IIS و Docker).</p>
   <p><a href="https://mazetrix.pages.dev/ar/">الموقع الرسمي</a> | <a href="#التشغيل-السريع-ودورة-الحياة-الكاملة">التشغيل السريع</a> | <a href="#عرض-توضيحي-خطوة-بخطوة">العرض التوضيحي</a> | <a href="../OPERATIONS-GUIDE.md">دليل التشغيل الشامل</a> | <a href="../WINDOWS-IIS.md">Windows IIS</a> | <a href="#المؤلف-والدعم-التطوعي">الدعم التطوعي</a></p>
   <p><strong>Arabic (العربية)</strong> &middot; <a href="./README.zh-CN.md">Chinese (简体中文)</a> &middot; <a href="./README.de.md">Deutsch</a> &middot; <a href="../../README.md">English</a> &middot; <a href="./README.es.md">Español</a> &middot; <a href="./README.fr.md">Français</a> &middot; <a href="./README.ja.md">Japanese (日本語)</a> &middot; <a href="./README.ko.md">Korean (한국어)</a> &middot; <a href="./README.pt-BR.md">Português</a> &middot; <a href="./README.ru.md">Russian (Русский)</a> &middot; <a href="./README.vi.md">Tiếng Việt</a></p>
 </div>
@@ -11,7 +11,7 @@
 
 تتجاهل زاحفات الذكاء الاصطناعي، وأدوات انتحال بصمة TLS للمتصفحات (`curl_cffi`، `tls-client`)، وأطر الاختبار والـ Fuzzing المؤتمتة (`XBOW`، `Strix`، `Artex`، `PentAGI`، `Shannon`، `Schemathesis`) ملف `robots.txt`، وتتجاوز بوابات JS البسيطة، وتبدّل عناوين البروكسي السكنية بسرعة تفوق قواعد WAF الثابتة. يؤدي الرد برمز `403` الشامل إلى الإضرار بفهرسة محركات البحث (SEO) أو دفع المهاجمين لتدوير العناوين فوراً.
 
-يمرر Mazetrix محركات البحث الموثقة والزوار الحقيقيين مباشرة إلى الخادم الأصلي بزمن استجابة Sidecar وسيط قدره `0.05–0.17 ms` (وفحص داخلي `Inspect` خلال `0.014 ms` / `14.0 µs` بمعدل `575,988 rps` واستهلاك `188 B/op` و `2 allocs/op` فقط؛ مقاس على معالج Apple M3 Max ذي 14 نواة بوضع `profile=balanced` و `enforce=full`)، ويتحقق من سرية الخداع عبر `36/36` فحصاً آلياً لانعدام البصمات (`mazetrix selftest -tells`)، موفراً حماية ذاتية الاستضافة ضد الذكاء الاصطناعي الهجومي، ومصائد أهداف متحركة متعددة الأشكال، و Tarpit لزاحفات LLM على Linux و macOS و Windows/IIS و Docker دون التضحية بالـ SEO.
+يمرر Mazetrix محركات البحث الموثقة والزوار الحقيقيين مباشرة إلى الخادم الأصلي بزمن استجابة Sidecar وسيط قدره `0.04–0.17 ms` (وفحص داخلي `Inspect` خلال `0.014 ms` / `14.0 µs` بمعدل `575,988 rps` واستهلاك `188 B/op` و `2 allocs/op` فقط؛ مقاس على معالج Apple M3 Max ذي 14 نواة بوضع `profile=balanced` و `enforce=full`)، ويتحقق من سرية الخداع عبر `36/36` فحصاً آلياً لانعدام البصمات (`mazetrix selftest -tells`)، موفراً حماية ذاتية الاستضافة ضد الذكاء الاصطناعي الهجومي، ومصائد أهداف متحركة متعددة الأشكال، و Tarpit لزاحفات LLM على Linux و macOS و Windows/IIS و Docker دون التضحية بالـ SEO.
 
 </div>
 
@@ -162,7 +162,7 @@ if ((Get-FileHash .\mazetrix-windows-amd64.exe -Algorithm SHA256).Hash.ToLower()
 
 ## عرض توضيحي خطوة بخطوة
 
-تسجيل حي متكامل: مرور الزوار الحقيقيين عبر Sidecar خلال `0.05–0.17 ms` &larr; فحص `curl /.env` وإصدار مفاتيح Tier-128 AES-128 / CRC32 وهمية مطابقة للصيغة &larr; متاهة Markov متعددة الأشكال &larr; التحقيق الجنائي على لوحة `:9090`.
+تسجيل حي متكامل: مرور الزوار الحقيقيين عبر Sidecar خلال `0.04–0.17 ms` &larr; فحص `curl /.env` وإصدار مفاتيح Tier-128 AES-128 / CRC32 وهمية مطابقة للصيغة &larr; متاهة Markov متعددة الأشكال &larr; التحقيق الجنائي على لوحة `:9090`.
 
 <details>
 <summary><strong>مشاهدة العرض التوضيحي لمدة 27 ثانية (إيقاع هادئ &mdash; اضغط للفتح)</strong></summary>
@@ -215,11 +215,11 @@ mazetrix doctor -config mazetrix.json
 | `BenchmarkGatewayMixedHistogram-14` (داخل العملية) | `8,335–8,545 ns/op` · `89–91 µs` p50 · `450–494 µs` p99 · `117k–120k rps` · `14,546 B/op` (`168 allocs`) | **`1,736 ns/op`** · **`14.0 µs` p50** · **`173 µs` p99** · **`575,988 rps`** · **`188 B/op`** (`2 allocs`) | **إنتاجية أعلى 4.8×**، **تخصيص ذاكرة أقل 98.7%** |
 | `BenchmarkPassThrough` (حقن فخ HTML على `/` + gzip) | `72,013 B/op` (`483 allocs`) | **`27,082 B/op`** (`318 allocs`) | **تخصيصات أقل بنسبة 62%** |
 | Sidecar حي عبر Unix Socket (`c=1` / `c=16` / `c=64`) | `c=1: 15,440 rps (p50 0.061 ms)` · `c=64: 134,120 rps (p50 0.399 ms, p99 1.854 ms)` | **`c=1: 16,751 rps (p50 0.057 ms)`** · **`c=16: 84,360 rps (p50 0.166 ms)`** · **`c=64: 141,552 rps (p50 0.400 ms, p99 1.447 ms)`** | **+8.5% اتصال فردي**، **-22% زمن p99 عند c=64** |
-| Sidecar حي عبر Loopback TCP (`c=1` / `c=16` / `c=64`) | `c=1: 11,535 rps (p50 0.078 ms, p99 0.195 ms)` · `c=64: 105,287 rps (p50 0.463 ms)` | **`c=1: 18,303 rps (p50 0.047 ms, p99 0.128 ms)`** · **`c=16: 71,593 rps (p50 0.194 ms)`** · **`c=64: 113,546 rps (p50 0.434 ms)`** | **+59% اتصال فردي**، **47 µs p50**، **0 تذبذب** |
+| Sidecar حي عبر Loopback TCP (`c=1` / `c=16` / `c=64`) | `c=1: 11,535 rps (p50 0.078 ms, p99 0.195 ms)` · `c=64: 105,287 rps (p50 0.463 ms)` | **`c=1: 21,496 rps (p50 0.041 ms, p99 0.128 ms)`** · **`c=16: 76,683 rps (p50 0.194 ms)`** · **`c=64: 113,546 rps (p50 0.434 ms)`** | **+59% اتصال فردي**، **41 µs p50**، **0 تذبذب** |
 
 **القياسات و Prometheus `/metrics`:** تعرض الواجهتان `:9090/api/summary` و `:9090/metrics` مدرجات تكرارية بلا أقفال (281 شريحة بنافذة متحركة 60 ثانية) لزمن `inspect_latency` و `sidecar_latency` (`p50`/`p95`/`p99`/`max`)، واستهلاك المعالج الفعلي `process_cpu_sec`، وسلاسل زمنية بفاصل 5 ثوانٍ، وحالة مستمعي الحلقات 1/2/3.
 
-**لماذا مكتبة Go 1.27 القياسية الصافية (بدلاً من إعادة الكتابة بلغة Rust):** عند زمن فحص داخلي يبلغ `0.014 ms` (`14.0 µs` بمعدل `575,988 rps` و `188 B/op`) وزمن رحلة Sidecar يبلغ `0.047–0.17 ms` عبر Loopback/Unix (`c=1..16`)، تفوق تكلفة جدولة مقابس النواة في نظام التشغيل أي فرق حسابي بين اللغات. يتيح الاعتماد الحصري على مكتبة Go 1.27 القياسية الحفاظ على صفر تبعيات خارجية، والترجمة المتقاطعة لملف تنفيذي واحد (`linux`/`darwin`/`windows`)، وجامع القمامة Green Tea GC، والضبط التلقائي لحاويات cgroup (`GOMAXPROCS`/`GOMEMLIMIT`)، وتشفير TLS 1.3 الهجين المقاوم للكم (`X25519MLKEM768`) دون تعقيدات CGo FFI.
+**لماذا مكتبة Go 1.27 القياسية الصافية (بدلاً من إعادة الكتابة بلغة Rust):** عند زمن فحص داخلي يبلغ `0.014 ms` (`14.0 µs` بمعدل `575,988 rps` و `188 B/op`) وزمن رحلة Sidecar يبلغ `0.041–0.17 ms` عبر Loopback/Unix (`c=1..16`)، تفوق تكلفة جدولة مقابس النواة في نظام التشغيل أي فرق حسابي بين اللغات. يتيح الاعتماد الحصري على مكتبة Go 1.27 القياسية الحفاظ على صفر تبعيات خارجية، والترجمة المتقاطعة لملف تنفيذي واحد (`linux`/`darwin`/`windows`)، وجامع القمامة Green Tea GC، والضبط التلقائي لحاويات cgroup (`GOMAXPROCS`/`GOMEMLIMIT`)، وتشفير TLS 1.3 الهجين المقاوم للكم (`X25519MLKEM768`) دون تعقيدات CGo FFI.
 
 ---
 

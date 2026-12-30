@@ -1,6 +1,6 @@
 <div align="center">
   <p><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/mazetrix-logo-dark.svg" /><source media="(prefers-color-scheme: light)" srcset="../../assets/mazetrix-logo-light.svg" /><img alt="Mazetrix Logo" src="../../assets/mazetrix-logo-light.svg" width="320" height="64" /></picture></p>
-  <p>セルフホスト型・外部依存ゼロの純粋 Go 製アンチ AI スクレイパー、HTTP/SSH ターピット、アクティブ・サイバーデセプション・プロキシ、RFC 9421 Web Bot Auth、プロンプトインジェクション防御（Sidecar <code>0.05–0.17 ms</code> p50、10 ms 未満の Fail-Open、Linux / macOS / Windows IIS / Docker 対応の約 11 MB 単一静的バイナリ）。</p>
+  <p>セルフホスト型・外部依存ゼロの純粋 Go 製アンチ AI スクレイパー、HTTP/SSH ターピット、アクティブ・サイバーデセプション・プロキシ、RFC 9421 Web Bot Auth、プロンプトインジェクション防御（Sidecar <code>0.04–0.17 ms</code> p50、10 ms 未満の Fail-Open、Linux / macOS / Windows IIS / Docker 対応の約 ~12 MB 単一静的バイナリ）。</p>
   <p><a href="https://mazetrix.pages.dev/ja/">公式サイト</a> | <a href="#クイックスタートと運用ライフサイクル">クイックスタート</a> | <a href="#ウォークスルーデモ">デモ</a> | <a href="../OPERATIONS-GUIDE.md">運用ガイド（全 OS）</a> | <a href="../WINDOWS-IIS.md">Windows IIS</a> | <a href="#作者と任意スポンサーシップ">スポンサー</a></p>
   <p><a href="./README.ar.md">Arabic (العربية)</a> &middot; <a href="./README.zh-CN.md">Chinese (简体中文)</a> &middot; <a href="./README.de.md">Deutsch</a> &middot; <a href="../../README.md">English</a> &middot; <a href="./README.es.md">Español</a> &middot; <a href="./README.fr.md">Français</a> &middot; <strong>Japanese (日本語)</strong> &middot; <a href="./README.ko.md">Korean (한국어)</a> &middot; <a href="./README.pt-BR.md">Português</a> &middot; <a href="./README.ru.md">Russian (Русский)</a> &middot; <a href="./README.vi.md">Tiếng Việt</a></p>
 </div>
@@ -9,7 +9,7 @@
 
 AI スクレイパー、ブラウザの TLS ハンドシェイクを偽装するクライアント（`curl_cffi`、`tls-client`）、および自律型ペネトレーションテスト／ファジング基盤（`XBOW`、`Strix`、`Artex`、`PentAGI`、`Shannon`、`Schemathesis`）は `robots.txt` を無視し、簡易な JS チャレンジを突破しながら住宅プロキシ IP を高速にローテーションします。画一的に `403` を返すと、検索エンジンのインデックス（SEO）を損なうか、攻撃者に即座に別 IP へ切り替えられてしまいます。
 
-Mazetrix は検証済み検索エンジンと正規訪問者を Sidecar 中央値 `0.05–0.17 ms` でオリジンへ直通させつつ（インプロセス `Inspect` は `0.014 ms` / `14.0 µs`、`575,988 rps`、`188 B/op`、`2 allocs/op` — Apple M3 Max 14 コア、`profile=balanced`、`enforce=full` 実測）、`36/36` 項目の自動ゼロテル（兆候ゼロ）検査（`mazetrix selftest -tells`）によって偽装の秘匿性を保証します。SEO を犠牲にすることなく、Linux、macOS、Windows/IIS、Docker 上でセルフホスト型の対 AI 防御、ポリモーフィック移動目標デコイ、LLM クローラー用ターピット、プロンプトインジェクション対策を提供します。
+Mazetrix は検証済み検索エンジンと正規訪問者を Sidecar 中央値 `0.04–0.17 ms` でオリジンへ直通させつつ（インプロセス `Inspect` は `0.014 ms` / `14.0 µs`、`575,988 rps`、`188 B/op`、`2 allocs/op` — Apple M3 Max 14 コア、`profile=balanced`、`enforce=full` 実測）、`36/36` 項目の自動ゼロテル（兆候ゼロ）検査（`mazetrix selftest -tells`）によって偽装の秘匿性を保証します。SEO を犠牲にすることなく、Linux、macOS、Windows/IIS、Docker 上でセルフホスト型の対 AI 防御、ポリモーフィック移動目標デコイ、LLM クローラー用ターピット、プロンプトインジェクション対策を提供します。
 
 <div align="center">
   <picture>
@@ -132,7 +132,7 @@ if ((Get-FileHash .\mazetrix-windows-amd64.exe -Algorithm SHA256).Hash.ToLower()
 
 ## ウォークスルーデモ
 
-ライブ動作キャプチャ: `0.05–0.17 ms` の Sidecar 正規通過 &rarr; `curl /.env` に対する形式準拠の Tier-128 AES-128 / CRC32 ハニークレデンシャル発行 &rarr; ポリモーフィック Markov 迷宮ターピット &rarr; `:9090` Command Console でのフォレンジック追跡。
+ライブ動作キャプチャ: `0.04–0.17 ms` の Sidecar 正規通過 &rarr; `curl /.env` に対する形式準拠の Tier-128 AES-128 / CRC32 ハニークレデンシャル発行 &rarr; ポリモーフィック Markov 迷宮ターピット &rarr; `:9090` Command Console でのフォレンジック追跡。
 
 <details>
 <summary><strong>27 秒ウォークスルーデモを再生（読みやすい落ち着いた速度 &mdash; クリックで展開）</strong></summary>
@@ -181,11 +181,11 @@ mazetrix doctor -config mazetrix.json
 | `BenchmarkGatewayMixedHistogram-14`（インプロセス） | `8,335–8,545 ns/op` · `89–91 µs` p50 · `450–494 µs` p99 · `117k–120k rps` · `14,546 B/op` (`168 allocs`) | **`1,736 ns/op`** · **`14.0 µs` p50** · **`173 µs` p99** · **`575,988 rps`** · **`188 B/op`** (`2 allocs`) | **スループット 4.8 倍**、**メモリ割当 98.7% 削減** |
 | `BenchmarkPassThrough`（`/` HTML 罠注入 + gzip） | `72,013 B/op` (`483 allocs`) | **`27,082 B/op`** (`318 allocs`) | **アロケーション 62% 削減** |
 | 実測 Sidecar Unix Socket (`c=1` / `c=16` / `c=64`) | `c=1: 15,440 rps (p50 0.061 ms)` · `c=64: 134,120 rps (p50 0.399 ms, p99 1.854 ms)` | **`c=1: 16,751 rps (p50 0.057 ms)`** · **`c=16: 84,360 rps (p50 0.166 ms)`** · **`c=64: 141,552 rps (p50 0.400 ms, p99 1.447 ms)`** | **単一接続 +8.5%**、**c=64 p99 テール遅延 22% 低減** |
-| 実測 Sidecar Loopback TCP (`c=1` / `c=16` / `c=64`) | `c=1: 11,535 rps (p50 0.078 ms, p99 0.195 ms)` · `c=64: 105,287 rps (p50 0.463 ms)` | **`c=1: 18,303 rps (p50 0.047 ms, p99 0.128 ms)`** · **`c=16: 71,593 rps (p50 0.194 ms)`** · **`c=64: 113,546 rps (p50 0.434 ms)`** | **単一接続 +59%**、**47 µs p50**、**ポーリングジッター 0** |
+| 実測 Sidecar Loopback TCP (`c=1` / `c=16` / `c=64`) | `c=1: 11,535 rps (p50 0.078 ms, p99 0.195 ms)` · `c=64: 105,287 rps (p50 0.463 ms)` | **`c=1: 21,496 rps (p50 0.041 ms, p99 0.128 ms)`** · **`c=16: 76,683 rps (p50 0.194 ms)`** · **`c=64: 113,546 rps (p50 0.434 ms)`** | **単一接続 +59%**、**41 µs p50**、**ポーリングジッター 0** |
 
 **テレメトリと Prometheus `/metrics`:** `:9090/api/summary` および `:9090/metrics` は、ロックフリー 281 バケット・直近 60 秒ローリングの `inspect_latency` / `sidecar_latency` ヒストグラム（`p50`/`p95`/`p99`/`max`）、OS 実測 `process_cpu_sec`、16 ストライプ 5 秒粒度 `time_series`、および Ring 1/2/3 リスナー稼働状態を公開します。
 
-**なぜ純粋な Go 1.27 標準ライブラリなのか（Rust 再実装との比較）:** インプロセス検査が `0.014 ms`（`14.0 µs`、`575,988 rps`、`188 B/op`）、Loopback/Unix 経由の Sidecar 往復が `0.047–0.17 ms`（`c=1..16`）という領域では、言語ランタイムの演算差よりも OS カーネルのソケットスケジューリングが大半を占めます。純粋な Go 1.27 標準ライブラリを維持することで、外部サプライチェーン依存ゼロ、`linux`/`darwin`/`windows` 向け単一バイナリ・クロスコンパイル、Green Tea GC、コンテナ cgroup 対応 `GOMAXPROCS`/`GOMEMLIMIT` 自動最適化、そして標準ライブラリの耐量子ハイブリッド TLS 1.3（`X25519MLKEM768`）を CGo FFI のオーバーヘッドなしで両立しています。
+**なぜ純粋な Go 1.27 標準ライブラリなのか（Rust 再実装との比較）:** インプロセス検査が `0.014 ms`（`14.0 µs`、`575,988 rps`、`188 B/op`）、Loopback/Unix 経由の Sidecar 往復が `0.041–0.17 ms`（`c=1..16`）という領域では、言語ランタイムの演算差よりも OS カーネルのソケットスケジューリングが大半を占めます。純粋な Go 1.27 標準ライブラリを維持することで、外部サプライチェーン依存ゼロ、`linux`/`darwin`/`windows` 向け単一バイナリ・クロスコンパイル、Green Tea GC、コンテナ cgroup 対応 `GOMAXPROCS`/`GOMEMLIMIT` 自動最適化、そして標準ライブラリの耐量子ハイブリッド TLS 1.3（`X25519MLKEM768`）を CGo FFI のオーバーヘッドなしで両立しています。
 
 ---
 
