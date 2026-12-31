@@ -36,6 +36,7 @@ func TestV17IsSafeExternalBlockIPAndNodeEDLEvictionResistance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer store.Close()
 	if err := store.AllowIPTTL("203.0.113.15", 30*time.Minute, "partner", "admin"); err != nil {
 		t.Fatal(err)
 	}
