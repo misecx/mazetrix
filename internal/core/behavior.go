@@ -126,6 +126,37 @@ func (s *Store) AssetsFast(sess *Session) int {
 	return int(sess.assetsAtomic.Load())
 }
 
+// PagesFast returns sess.Pages via an atomic shadow without acquiring shard.mu.
+func (s *Store) PagesFast(sess *Session) int {
+	if sess == nil {
+		return 0
+	}
+	return int(sess.pagesAtomic.Load())
+}
+
+// RequestsFast returns sess.Requests via an atomic shadow without acquiring shard.mu.
+func (s *Store) RequestsFast(sess *Session) int64 {
+	if sess == nil {
+		return 0
+	}
+	return sess.reqsAtomic.Load()
+}
+
+// SetRequestMethod records the active HTTP request method code onto sess for accurate JourneyStep attribution.
+func (s *Store) SetRequestMethod(sess *Session, method string) {
+	if s == nil || sess == nil || method == "" {
+		return
+	}
+	code := encodeJourneyMethod(method)
+	if code == 0 {
+		return
+	}
+	sh := s.shardForIP(sess.IP)
+	sh.mu.Lock()
+	sess.lastReqMethod = code
+	sh.mu.Unlock()
+}
+
 // FPFamily returns sess.FPFamily safely via atomic snapshot (falling back to shard.mu if unset).
 func (s *Store) FPFamily(sess *Session) string {
 	if sess == nil {
@@ -157,6 +188,7 @@ func (s *Store) SetFingerprint(sess *Session, fp, family string) bool {
 	}
 	sess.FP, sess.FPFamily = fp, family
 	sess.fpSnap.Store(&[2]string{fp, family})
+	s.checkPromoteDynamicSharedLocked(sh, sess, s.now())
 	return true
 }
 
@@ -167,10 +199,12 @@ func (s *Store) Behavior(sess *Session, page, asset bool) (pages, assets int) {
 	defer sh.mu.Unlock()
 	if page {
 		sess.Pages++
+		sess.pagesAtomic.Store(int32(sess.Pages))
 	}
 	if asset {
 		sess.Assets++
 		sess.assetsAtomic.Store(int32(sess.Assets))
+		s.checkPromoteDynamicSharedLocked(sh, sess, s.now())
 	}
 	return sess.Pages, sess.Assets
 }
@@ -184,6 +218,7 @@ func (s *Store) SensorReport(sess *Session) bool {
 		return false
 	}
 	sess.SensorOK = true
+	s.checkPromoteDynamicSharedLocked(sh, sess, s.now())
 	return true
 }
 

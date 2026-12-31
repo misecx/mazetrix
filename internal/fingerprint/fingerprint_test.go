@@ -753,3 +753,70 @@ func TestRawWireFrameworkQuirksAndZeroFPRGuardrails(t *testing.T) {
 		t.Fatalf("InspectRawWire allocated %.2f allocs/op, want 0", allocs)
 	}
 }
+
+func TestJA4cDigestAndArtexGoMITMProxyHeaderOrderZeroFPR(t *testing.T) {
+	// 1. JA4cDigest remains invariant across cipher/ALPN/SNI mutations by go-mitmproxy.
+	for _, fp := range []string{
+		"t13d1516h2_8daaf6152771_ab7e3b40a677",
+		"t13d1911h1_9dc949149365_ab7e3b40a677",
+		"t12i081100_48251071a934_ab7e3b40a677",
+		"  t13d1516h2_8DAAF6152771_AB7E3B40A677  ",
+	} {
+		if got := JA4cDigest(fp); got != "ab7e3b40a677" {
+			t.Fatalf("JA4cDigest(%q) = %q, want ab7e3b40a677", fp, got)
+		}
+	}
+	for _, bad := range []string{
+		"",
+		"t13d1516h2_8daaf6152771",
+		"t13d1516h2_8daaf6152771_short",
+		"t13d1516h2_8daaf6152771_ab7e3b40zzzz",
+		"t13d1516h2_8daaf6152771_ab7e3b40a677_extra",
+	} {
+		if got := JA4cDigest(bad); got != "" {
+			t.Fatalf("JA4cDigest(%q) = %q, want empty", bad, got)
+		}
+	}
+
+	// 2. go-mitmproxy canonical HTTP/1.1 orders (GET, POST with Content-Length, chunked Transfer-Encoding) -> true!
+	mitmOrders := [][]string{
+		{"Host", "User-Agent", "Accept", "Accept-Encoding", "Accept-Language", "Sec-Fetch-Mode"},
+		{"Host", "User-Agent", "Content-Length", "Accept", "Accept-Encoding", "Content-Type", "Origin", "Sec-Ch-Ua"},
+		{"Host", "User-Agent", "Transfer-Encoding", "Accept", "Accept-Language", "Cache-Control", "Cookie"},
+	}
+	for i, ord := range mitmOrders {
+		if !IsArtexAlphabeticalHTTP1Order(ord) {
+			t.Fatalf("mitmOrders[%d] (%v) expected true, got false", i, ord)
+		}
+	}
+
+	// 3. Standard curl, Chrome, Firefox, Safari, Edge wire header orders -> false (0% FPR)!
+	benignOrders := [][]string{
+		// Standard curl
+		{"Host", "User-Agent", "Accept"},
+		{"Host", "User-Agent", "Accept", "Content-Type", "Content-Length"},
+		// Real Chrome 131 HTTP/1.1 navigation
+		{"Host", "Connection", "sec-ch-ua", "sec-ch-ua-mobile", "sec-ch-ua-platform", "Upgrade-Insecure-Requests", "User-Agent", "Accept", "Sec-Fetch-Site", "Sec-Fetch-Mode", "Sec-Fetch-Dest", "Accept-Encoding", "Accept-Language"},
+		// Real Firefox 133 HTTP/1.1 navigation (Accept-Language precedes Accept-Encoding; Upgrade-Insecure-Requests precedes Sec-Fetch-Dest)
+		{"Host", "User-Agent", "Accept", "Accept-Language", "Accept-Encoding", "Connection", "Upgrade-Insecure-Requests", "Sec-Fetch-Dest", "Sec-Fetch-Mode", "Sec-Fetch-Site"},
+		// Real Safari 18 HTTP/1.1 navigation
+		{"Host", "Accept", "Sec-Fetch-Site", "Cookie", "Sec-Fetch-Dest", "Accept-Language", "Sec-Fetch-Mode", "User-Agent", "Accept-Encoding", "Connection"},
+		// Misplaced Host inside sorted tail
+		{"User-Agent", "Accept", "Accept-Encoding", "Cookie", "Host", "Sec-Fetch-Mode"},
+	}
+	for i, ord := range benignOrders {
+		if IsArtexAlphabeticalHTTP1Order(ord) {
+			t.Fatalf("benignOrders[%d] (%v) triggered false positive!", i, ord)
+		}
+	}
+
+	canonJA4 := "t13d1516h2_8daaf6152771_ab7e3b40a677"
+	allocs := testing.AllocsPerRun(500, func() {
+		_ = JA4cDigest(canonJA4)
+		_ = IsArtexAlphabeticalHTTP1Order(mitmOrders[0])
+		_ = IsArtexAlphabeticalHTTP1Order(benignOrders[2])
+	})
+	if allocs != 0 {
+		t.Fatalf("JA4cDigest + IsArtexAlphabeticalHTTP1Order allocated %.2f allocs/op, want 0", allocs)
+	}
+}

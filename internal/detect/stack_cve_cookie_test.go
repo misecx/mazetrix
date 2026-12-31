@@ -141,7 +141,17 @@ func TestStackCVEDetectors(t *testing.T) {
 		t.Errorf("Spring Cloud Function SpEL header missed: %q", got)
 	}
 
-	// 4. Next.js middleware auth bypass header.
+	// 4. Next.js middleware auth bypass header (CVE-2025-29927 repeated chain fires; single benign proxy hop does NOT).
+	rNextBenign := newReq(http.MethodGet, "/admin")
+	rNextBenign.Header.Set("x-middleware-subrequest", "middleware")
+	if got := names(Inspect(rNextBenign, "", nil)); strings.Contains(got, "payload_stack_cve") {
+		t.Errorf("benign single Next.js x-middleware-subrequest hop triggered false positive: %q", got)
+	}
+	rNextBenignSrc := newReq(http.MethodGet, "/admin")
+	rNextBenignSrc.Header.Set("x-middleware-subrequest", "src/middleware")
+	if got := names(Inspect(rNextBenignSrc, "", nil)); strings.Contains(got, "payload_stack_cve") {
+		t.Errorf("benign single src/middleware x-middleware-subrequest triggered false positive: %q", got)
+	}
 	rNext := newReq(http.MethodGet, "/admin")
 	rNext.Header.Set("x-middleware-subrequest", "middleware:middleware:middleware:middleware:middleware")
 	if got := names(Inspect(rNext, "", nil)); !strings.Contains(got, "payload_stack_cve") {

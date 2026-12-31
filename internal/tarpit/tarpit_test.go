@@ -444,6 +444,19 @@ func TestV160AntiTmuxHeartbeatPromptTailSafeWriteDeadlineAndCohortCap(t *testing
 		if tc.format == DripNDJSONStream && !json.Valid(w.buf.Bytes()) {
 			t.Fatalf("ndjson stream produced invalid final JSON:\n%s", w.buf.String())
 		}
+		if tc.format == DripNDJSONStream {
+			var parsed map[string]any
+			if err := json.Unmarshal(w.buf.Bytes(), &parsed); err != nil {
+				t.Fatalf("ndjson unmarshal failed: %v", err)
+			}
+			// Rule 6: top-level JSON schema keys ("status":"queued", "items":4) must stay intact (never mutated into {"stream":[...]})!
+			if parsed["status"] != "queued" || parsed["items"] != float64(4) {
+				t.Fatalf("ndjson mutated top-level JSON schema keys: %+v", parsed)
+			}
+			if _, hasStreamTell := parsed["stream"]; hasStreamTell {
+				t.Fatalf("ndjson leaked synthetic {\"stream\":[...]} wrapper: %s", w.buf.String())
+			}
+		}
 		if tc.format == DripHTMLChunked && !strings.HasSuffix(strings.TrimSpace(w.buf.String()), "</html>") {
 			t.Fatalf("html stream missing closing </html>:\n%s", w.buf.String())
 		}
@@ -505,5 +518,16 @@ func TestV160AntiTmuxHeartbeatPromptTailSafeWriteDeadlineAndCohortCap(t *testing
 	wg.Wait()
 	if tpSwarm.Active() != 0 || tpSwarm.ActiveForCohort("net:198.51.100.0/24") != 0 {
 		t.Fatalf("slots leaked after swarm cancel: active=%d cohort=%d", tpSwarm.Active(), tpSwarm.ActiveForCohort("net:198.51.100.0/24"))
+	}
+
+	// Rule 6: DripJSONSchemaSafe preserves both JSON object {...} and JSON array [...] schemas intact across chunked drips.
+	wArr := &chunkInspectWriter{hdr: make(http.Header)}
+	_, _, okArr := tp.WriteHeartbeatForIP(context.Background(), wArr, "198.51.100.88", "", DripJSONSchemaSafe, []byte(`[{"id":1001},{"id":1002}]`), 3)
+	if !okArr || !json.Valid(wArr.buf.Bytes()) {
+		t.Fatalf("DripJSONSchemaSafe array produced invalid JSON: ok=%v body=%q", okArr, wArr.buf.String())
+	}
+	var arrOut []map[string]int
+	if err := json.Unmarshal(wArr.buf.Bytes(), &arrOut); err != nil || len(arrOut) != 2 || arrOut[0]["id"] != 1001 {
+		t.Fatalf("DripJSONSchemaSafe array schema altered: err=%v out=%+v", err, arrOut)
 	}
 }

@@ -328,6 +328,12 @@ location = /_mazetrix_auth_request {
 %s    proxy_connect_timeout %dms;
     proxy_send_timeout %dms;
     proxy_read_timeout %dms;
+    proxy_intercept_errors on;
+    error_page 500 502 503 504 = @mazetrix_auth_failopen;
+}
+location @mazetrix_auth_failopen {
+    internal;
+    return 204;
 }
 location ^~ %s/ {
     rewrite ^ /v1/decoy$uri break;

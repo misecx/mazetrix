@@ -374,6 +374,9 @@ func (g *Gateway) identifyFast(sess *core.Session, r *http.Request, ip string, c
 	}
 
 	if wbaVerified {
+		if g.store != nil {
+			g.store.CountSafety("verified_bot")
+		}
 		sanctioned = true
 		if d.WebBotAuth.Policy == "allow" {
 			return true, true
@@ -396,6 +399,9 @@ func (g *Gateway) identifyFast(sess *core.Session, r *http.Request, ip string, c
 			}
 		}
 		verified = st == detect.BotVerified
+		if verified && g.store != nil {
+			g.store.CountSafety("verified_bot")
+		}
 	}
 
 	isSec, secComputed := false, false
@@ -407,14 +413,24 @@ func (g *Gateway) identifyFast(sess *core.Session, r *http.Request, ip string, c
 		return isSec
 	}
 
-	// TLS fingerprint vs claimed User-Agent + TLS-impersonator contradictions (curl_cffi / tls-client).
+	var tlsFam string
+	tlsUAMismatchFired := false
+	// TLS fingerprint vs claimed User-Agent + TLS-impersonator contradictions (curl_cffi / tls-client) + W10 JA4_c multi-UA fanout.
 	if h, ok := g.helloWithPeer(r, cfg, fromTrusted); ok {
+		tlsFam = h.Family
 		changed := g.store.SetFingerprint(sess, h.JA4, h.Family)
 		if !verified {
 			if changed {
 				if bad, why := fingerprint.Mismatch(ua, h.Family); bad {
+					tlsUAMismatchFired = true
 					g.store.Tag(sess, "automation")
 					g.sigOpt(sess, "tls_ua_mismatch", 35, cpath, why+" ("+h.JA4+")", true, monitorOnly)
+				}
+			}
+			if h.JA4 != "" && g.store != nil {
+				if famCnt, trig := g.store.ObserveJA4UAFamily(sess, g.effectiveReqHost(r), h.JA4, h.Family, ua); trig {
+					g.store.Tag(sess, "automation")
+					g.sigOpt(sess, "tls_many_uas", 35, cpath, fmt.Sprintf("single TLS JA4_c (%s) emitted %d distinct incompatible UA families", core.ExtractJA4C(h.JA4), famCnt), true, monitorOnly)
 				}
 			}
 			if d.HeaderConsistency {
@@ -426,8 +442,9 @@ func (g *Gateway) identifyFast(sess *core.Session, r *http.Request, ip string, c
 		}
 	}
 
-	// UA rotation within 2 minutes (skip shared NAT / CGNAT IPs to avoid false escalation).
-	if d.UARotation > 0 && !verified && !(len(rn.sharedPfx) > 0 && addrInPrefixes(clientAddr, rn.sharedPfx)) {
+	// UA rotation within 2 minutes (skip configured or dynamically promoted CGNAT / shared NAT IPs to avoid false escalation).
+	isShared := (len(rn.sharedPfx) > 0 && addrInPrefixes(clientAddr, rn.sharedPfx)) || (g.store != nil && g.store.IsDynamicSharedIP(ip))
+	if d.UARotation > 0 && !verified && !isShared {
 		if n, fp := g.store.UASeen(sess, ip, ua); n > 0 {
 			limit := d.UARotation
 			if fp == "" {
@@ -447,11 +464,27 @@ func (g *Gateway) identifyFast(sess *core.Session, r *http.Request, ip string, c
 		}
 	}
 
-	// Browser header consistency (with Vietnam mobile WebView and WAF-stripped header exemptions).
-	if d.HeaderConsistency && !verified {
+	// Browser header consistency (with Vietnam mobile WebView, signed webhook, WAF-stripped header, and FP-4 SSL-decrypting proxy tolerance).
+	if d.HeaderConsistency && !verified && !hasValidWebhookSignature(r) {
 		sec := isSecureReq()
 		if issues := fingerprint.HeaderIssuesWithIgnore(r, sec, d.IgnoreMissingHeaders); len(issues) > 0 {
-			g.sigOpt(sess, "header_mismatch", 20, cpath, "browser User-Agent without "+strings.Join(issues, ", "), true, monitorOnly)
+			detail := "browser User-Agent without " + strings.Join(issues, ", ")
+			// FP-4: Corporate SSL-decrypting proxy (FamLibrary + browser UA + stripped Sec-CH-UA) must stay < DeceiveAt (Challenge tier) on request #1.
+			if !monitorOnly && tlsFam == fingerprint.FamLibrary && (tlsUAMismatchFired || g.store.Score(sess) > 0) &&
+				firstHdrString(r.Header, "Sec-Ch-Ua") == "" && cfg.Scoring.DeceiveAt > 0 {
+				hmPts := g.pts("header_mismatch", 20)
+				curScore := g.store.Score(sess)
+				if curScore < cfg.Scoring.DeceiveAt && curScore+hmPts >= cfg.Scoring.DeceiveAt {
+					capPts := cfg.Scoring.DeceiveAt - 5 - curScore
+					if capPts > 0 {
+						g.store.Once(sess, "header_mismatch", capPts, cpath, detail)
+					}
+				} else {
+					g.sigOpt(sess, "header_mismatch", 20, cpath, detail, true, monitorOnly)
+				}
+			} else {
+				g.sigOpt(sess, "header_mismatch", 20, cpath, detail, true, monitorOnly)
+			}
 		}
 		if chIssues := fingerprint.ClientHintIssuesWithIgnore(r, sec, d.IgnoreMissingHeaders); len(chIssues) > 0 {
 			g.store.Tag(sess, "automation")
@@ -939,6 +972,28 @@ func (g *Gateway) baitFile(path string, sess *core.Session) []byte {
 		return append(b, '\n')
 	}
 	mb := base
+	seedKey := sid
+	if seedKey == "" && sess != nil {
+		seedKey = sess.IP
+	}
+	if seedKey == "" {
+		seedKey = path
+	}
+	diagTag := hex.EncodeToString(g.tok.Derive("spec-diag-canary", seedKey)[:4])
+	diagPath := "/api/v1/_diag_" + diagTag
+	if g.store != nil {
+		if sid != "" {
+			g.store.RegisterSpecCanary(diagTag, sid)
+			tenant := cfg.SiteName
+			if tenant == "" {
+				tenant = "default"
+			}
+			g.store.SeedActorToken(tenant, "speccanary:"+diagTag, sess, true)
+		}
+		if sess != nil {
+			g.store.RecordSpecFetch(sess)
+		}
+	}
 	ordersParams := []map[string]any{{"name": "id", "in": "query", "required": false, "schema": map[string]string{"type": "string"}}}
 	spec := map[string]any{
 		"openapi": "3.0.3",
@@ -952,6 +1007,7 @@ func (g *Gateway) baitFile(path string, sess *core.Session) []byte {
 			"/api/internal/orders":              map[string]any{"get": map[string]any{"summary": "Internal order record lookup", "parameters": ordersParams}},
 			"/api/internal/keys":                map[string]any{"get": map[string]any{"summary": "Rotate and list API keys", "security": []map[string][]string{{"bearer": {}}}}},
 			"/api/internal/users":               map[string]any{"get": map[string]any{"summary": "Directory export"}},
+			diagPath:                            map[string]any{"get": map[string]any{"summary": "Internal runtime diagnostics & schema health", "responses": map[string]any{"200": map[string]any{"description": "Diagnostic snapshot"}}}},
 			cfg.EffectiveAdminBase() + "/login": map[string]any{"post": map[string]any{"summary": "Operator login"}},
 		},
 	}

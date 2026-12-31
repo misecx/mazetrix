@@ -5,6 +5,7 @@ package dashboard
 import (
 	"encoding/json"
 	"net/http"
+	"time"
 
 	"github.com/misecx/mazetrix/internal/config"
 	"github.com/misecx/mazetrix/internal/core"
@@ -13,6 +14,10 @@ import (
 type enterpriseDashboardState struct{}
 
 func (d *Dashboard) isCommunityEdition() bool { return true }
+
+func (d *Dashboard) syncEnterpriseTriage(_ *config.Config, _, _, _, _, _ string, _ time.Time) {}
+
+func (d *Dashboard) enterpriseTriageSnapshot(_ string) []TriageRecord { return nil }
 
 func (d *Dashboard) pendingHITLCount() int { return 0 }
 

@@ -22,7 +22,7 @@ Mazetrix integrates with IIS through two supported architectures:
 | **Mode A: Native IIS `HttpModule` + Local Sidecar (Recommended)** | `connectors/iis/MazetrixHttpModule.cs` compiled to `Mazetrix.IIS.dll` + local `mazetrix.exe` on `127.0.0.1:9081` | Async `BeginRequest`, `<= 10 ms` timeout, auto fail-open HTTP pass-through if sidecar is down | Existing IIS / ASP.NET / WordPress-on-IIS sites without changing DNS or TLS termination |
 | **Mode B: IIS ARR + URL Rewrite to Mazetrix Gateway** | IIS Reverse Proxy (`Application Request Routing`) forwarding HTTP to `mazetrix.exe` (`mode: gateway`) | Full edge gateway + HTML token injection & tarpit stream | Dedicated Windows DMZ / reverse-proxy tier |
 
-IIS `CustomErrorModule` normally intercepts `401`, `403`, `429`, and `500` responses and swaps them with generic IIS error pages, leaking server identity. To prevent that, `Install-MazetrixIIS.ps1` sets `<httpErrors existingResponse="PassThrough" />` automatically so Proof-of-Work challenges, OIDC/API `401` responses, honey-login traps, and decoy payloads preserve their intended status codes and bodies (`36/36` zero-tell checks).
+IIS `CustomErrorModule` normally intercepts `401`, `403`, `429`, and `500` responses and swaps them with generic IIS error pages, leaking server identity. To prevent that, `Install-MazetrixIIS.ps1` sets `<httpErrors existingResponse="PassThrough" />` automatically so Proof-of-Work challenges, OIDC/API `401` responses, honey-login traps, and decoy payloads preserve their intended status codes and bodies (`42/42` zero-tell checks).
 
 ---
 
@@ -36,8 +36,8 @@ On **Windows Server 2016, 2019, 2022, or 2025**, download the official PGO-optim
 
 ```powershell
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-Invoke-WebRequest -Uri "https://github.com/misecx/mazetrix/releases/download/v1.6.1/mazetrix-windows-amd64.exe" -OutFile .\mazetrix-windows-amd64.exe
-Invoke-WebRequest -Uri "https://github.com/misecx/mazetrix/releases/download/v1.6.1/SHA256SUMS" -OutFile .\SHA256SUMS
+Invoke-WebRequest -Uri "https://github.com/misecx/mazetrix/releases/download/v1.7.0/mazetrix-windows-amd64.exe" -OutFile .\mazetrix-windows-amd64.exe
+Invoke-WebRequest -Uri "https://github.com/misecx/mazetrix/releases/download/v1.7.0/SHA256SUMS" -OutFile .\SHA256SUMS
 
 $expected = ((Select-String -Path .\SHA256SUMS -Pattern "mazetrix-windows-amd64\.exe$").Line -split '\s+')[0]
 if ((Get-FileHash .\mazetrix-windows-amd64.exe -Algorithm SHA256).Hash.ToLower() -ne $expected.ToLower()) {
@@ -106,7 +106,7 @@ What `Install-MazetrixIIS.ps1` updates safely:
 
 If IIS sits behind Cloudflare, Azure Front Door, or a corporate reverse proxy, pass `-TrustedProxies "10.0.0.0/8,172.16.0.0/12" -ClientIPHeader "X-Forwarded-For"` so Mazetrix tracks real attacker IPs instead of the load balancer.
 
-### Step 2.4 Verify Windows Sidecar & `36/36` Zero-Tell Health
+### Step 2.4 Verify Windows Sidecar & `42/42` Zero-Tell Health
 
 ```powershell
 Invoke-RestMethod -Uri "http://127.0.0.1:9090/healthz/live"
@@ -151,12 +151,12 @@ New-Item -ItemType Directory -Force -Path "C:\Backups" | Out-Null
 Compress-Archive -Path "C:\ProgramData\Mazetrix" -DestinationPath "C:\Backups\mazetrix-$(Get-Date -Format yyyyMMdd).zip" -Force
 
 # 2. Download the latest pre-built Windows release binary and verify SHA-256 checksum
-Invoke-WebRequest -Uri "https://github.com/misecx/mazetrix/releases/download/v1.6.1/mazetrix-windows-amd64.exe" -OutFile .\mazetrix-windows-amd64.exe
-Invoke-WebRequest -Uri "https://github.com/misecx/mazetrix/releases/download/v1.6.1/SHA256SUMS" -OutFile .\SHA256SUMS
+Invoke-WebRequest -Uri "https://github.com/misecx/mazetrix/releases/download/v1.7.0/mazetrix-windows-amd64.exe" -OutFile .\mazetrix-windows-amd64.exe
+Invoke-WebRequest -Uri "https://github.com/misecx/mazetrix/releases/download/v1.7.0/SHA256SUMS" -OutFile .\SHA256SUMS
 $expected = ((Select-String -Path .\SHA256SUMS -Pattern "mazetrix-windows-amd64\.exe$").Line -split '\s+')[0]
 if ((Get-FileHash .\mazetrix-windows-amd64.exe -Algorithm SHA256).Hash.ToLower() -ne $expected.ToLower()) { throw "SHA256 mismatch" }
 
-# 3. Stop service cleanly, swap binary, validate 36/36 zero-tell checks & restart
+# 3. Stop service cleanly, swap binary, validate 42/42 zero-tell checks & restart
 Stop-Service -Name "MazetrixAgent" -Force
 Copy-Item -Path .\mazetrix-windows-amd64.exe -Destination "C:\Program Files\Mazetrix\mazetrix.exe" -Force
 & "C:\Program Files\Mazetrix\mazetrix.exe" check-config -config "C:\ProgramData\Mazetrix\mazetrix.json"

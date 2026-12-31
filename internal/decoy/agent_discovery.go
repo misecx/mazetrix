@@ -320,6 +320,9 @@ func (d *Decoys) ServeAgentDiscovery(sess *core.Session, method, p string, meta 
 		}
 		hdrs["Cache-Control"] = "no-store"
 		hdrs["Pragma"] = "no-cache"
+		if ans, badJWT := checkInvalidBearerJWT(meta.RawAuthHeader, hdrs); badJWT {
+			return ans, true
+		}
 		hasAuth := meta.HasAuth || strings.TrimSpace(meta.RawAuthHeader) != "" || strings.Contains(meta.RawBody, "access_token=")
 		if !hasAuth {
 			hdrs["WWW-Authenticate"] = `Bearer realm="restricted"`

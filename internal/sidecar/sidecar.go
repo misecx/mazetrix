@@ -852,6 +852,9 @@ func (s *Server) reconstructRequest(tbl *siteTable, site *siteEntry, r *http.Req
 	if vals := headerSliceFast(r.Header, "X-Mazetrix-Ja4", "X-Mazetrix-JA4"); vals != nil && (trustedUpstreamProxy || cfg.Detection.TrustConnectorJA4) {
 		clone.Header[http.CanonicalHeaderKey(meta.ja4Hdr)] = vals
 	}
+	if vals := headerSliceFast(r.Header, "X-Mazetrix-Header-Order", "x-mazetrix-header-order"); vals != nil {
+		clone.Header["X-Mazetrix-Header-Order"] = vals
+	}
 
 	// When the direct peer connecting to the customer server is itself a trusted external proxy/CDN/WAF,
 	// preserve its real IP in clone.RemoteAddr so Gateway evaluates EdgeProxyCIDRs, fromTrusted, secure,
@@ -1122,21 +1125,50 @@ func (s *Server) handleInspectJSON(w http.ResponseWriter, r *http.Request, tbl *
 	if in.Host != "" {
 		orig.Host = in.Host
 	}
-	if in.IP != "" && net.ParseIP(in.IP) != nil {
-		orig.Header.Set("X-Forwarded-For", in.IP)
+	cfg := site.curConfig(tbl.rootCfg)
+	meta := site.headerMeta(cfg, tbl.rootCfg)
+	ja4Hdr := strings.TrimSpace(cfg.Detection.TLSFingerprintHeader)
+	if ja4Hdr == "" {
+		ja4Hdr = "X-JA4-Fingerprint"
+	}
+	savedXFF := append([]string(nil), orig.Header.Values("X-Forwarded-For")...)
+	savedProto := append([]string(nil), orig.Header.Values("X-Forwarded-Proto")...)
+	savedJA4 := append([]string(nil), orig.Header.Values(ja4Hdr)...)
+
+	// AB-1: Copy untrusted request headers FIRST, scrub all forwarding/fingerprint/internal headers,
+	// and apply connector-authoritative in.IP, in.Scheme, and in.JA4 LAST so attackers can never spoof allowlisted or victim IPs.
+	for k, v := range in.Headers {
+		if hasPrefixFoldASCII(k, "x-mazetrix-") && (!meta.auditEnabled || !equalFoldASCII(k, meta.auditHdrLower)) {
+			continue
+		}
+		orig.Header.Set(k, v)
+	}
+	for _, h := range []string{
+		"X-Forwarded-For", "X-Real-IP", "Forwarded", "CF-Connecting-IP",
+		"True-Client-IP", "X-Client-IP", "Fastly-Client-IP", "Incap-Client-IP",
+		"CloudFront-Viewer-Address", "X-Forwarded-Proto", "X-Forwarded-Host",
+		"X-Forwarded-Uri", "X-Original-URI", "X-JA4-Fingerprint",
+	} {
+		orig.Header.Del(h)
+	}
+	orig.Header.Del(ja4Hdr)
+	for k := range meta.cfgIPHdrs {
+		orig.Header.Del(k)
+	}
+	if ipStr, ok := parsePeerIP(in.IP); ok {
+		orig.Header.Set("X-Forwarded-For", ipStr)
+	} else if len(savedXFF) > 0 {
+		orig.Header["X-Forwarded-For"] = append([]string(nil), savedXFF...)
 	}
 	if in.Scheme != "" {
 		orig.Header.Set("X-Forwarded-Proto", in.Scheme)
+	} else if len(savedProto) > 0 {
+		orig.Header["X-Forwarded-Proto"] = append([]string(nil), savedProto...)
 	}
 	if in.JA4 != "" {
-		hdr := site.curConfig(tbl.rootCfg).Detection.TLSFingerprintHeader
-		if hdr == "" {
-			hdr = "X-JA4-Fingerprint"
-		}
-		orig.Header.Set(hdr, in.JA4)
-	}
-	for k, v := range in.Headers {
-		orig.Header.Set(k, v)
+		orig.Header.Set(ja4Hdr, in.JA4)
+	} else if len(savedJA4) > 0 {
+		orig.Header[http.CanonicalHeaderKey(ja4Hdr)] = append([]string(nil), savedJA4...)
 	}
 	dec := site.eng.Inspect(nil, orig)
 	resp := map[string]any{

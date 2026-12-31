@@ -14,6 +14,8 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"net/netip"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -131,6 +133,12 @@ type Dashboard struct {
 	probeByIP       map[string]int64
 	decoyProbes     atomic.Int64
 	pathPrefix      atomic.Pointer[string]
+
+	triageMu             sync.RWMutex
+	triage               map[string]TriageRecord
+	scorecardMu          sync.Mutex
+	lastScorecardRunNano atomic.Int64
+	banditSampleNs       atomic.Int64
 }
 
 // New constructs the Mazetrix Command Console handler.
@@ -143,6 +151,7 @@ func New(cfg *config.Config, store *core.Store, tp *tarpit.Tarpit) *Dashboard {
 		auth:      NewAuthManager(cfg),
 		lastH:     "0000000000000000000000000000000000000000000000000000000000000000",
 		probeByIP: make(map[string]int64),
+		triage:    make(map[string]TriageRecord),
 	}
 	if cfg != nil {
 		d.SetAdminPathPrefix(cfg.EffectiveAdminPathPrefix())
@@ -801,8 +810,14 @@ func (d *Dashboard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		d.handleForensicActors(w, r, limit(80))
 	case path == "/api/v1/forensics/graph":
 		d.handleForensicGraph(w, r)
-	case path == "/api/v1/forensics/bundle":
+	case path == "/api/v1/forensics/bundle" || path == "/api/v1/forensics/export":
 		d.handleForensicBundle(w, r, principal)
+	case path == "/api/v1/forensics/search":
+		d.handleForensicSearch(w, r)
+	case path == "/api/v1/forensics/triage":
+		d.handleForensicTriage(w, r, principal)
+	case path == "/api/v1/selftest/run":
+		d.handleSelftestRun(w, r, principal)
 	case path == "/api/v1/actions/tactical":
 		d.handleTacticalAction(w, r, principal)
 	case path == "/api/v1/allowlist":
@@ -1121,7 +1136,10 @@ func (d *Dashboard) handleLogout(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d *Dashboard) handleSessionDetail(w http.ResponseWriter, r *http.Request, id string) {
-	store, _, _ := d.pick(r)
+	store, _, cfg := d.pick(r)
+	if cfg == nil {
+		cfg = config.Default()
+	}
 	sess := store.ByID(id)
 	if sess == nil {
 		w.WriteHeader(http.StatusNotFound)
@@ -1129,21 +1147,174 @@ func (d *Dashboard) handleSessionDetail(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	view := store.View(sess)
-	allEvents := store.Events(400)
-	var timeline []core.Event
+
+	sidSet := map[string]bool{id: true}
+	ipSet := map[string]bool{}
+	if view.IP != "" {
+		ipSet[view.IP] = true
+	}
+
+	var g core.ForensicGraph
+	hasGraph := false
+	if view.ActorID != "" {
+		if ag, ok := store.BuildForensicGraph(view.ActorID, lookupMITREForForensics); ok {
+			g, hasGraph = ag, true
+		}
+		for _, it := range store.SnapshotForensicRoster(120) {
+			if it.ID == view.ActorID {
+				for _, ip := range it.IPs {
+					if ip != "" {
+						ipSet[ip] = true
+					}
+				}
+				break
+			}
+		}
+	}
+	if !hasGraph {
+		if sg, ok := store.BuildForensicGraph(id, lookupMITREForForensics); ok {
+			g, hasGraph = sg, true
+		}
+	}
+	if hasGraph {
+		for _, sv := range g.Sessions {
+			if sv.ID != "" {
+				sidSet[sv.ID] = true
+			}
+			if sv.IP != "" {
+				ipSet[sv.IP] = true
+			}
+		}
+		for _, pv := range g.Pivots {
+			if pv.FromSession != "" {
+				sidSet[pv.FromSession] = true
+			}
+			if pv.ToSession != "" {
+				sidSet[pv.ToSession] = true
+			}
+			if pv.FromIP != "" {
+				ipSet[pv.FromIP] = true
+			}
+			if pv.ToIP != "" {
+				ipSet[pv.ToIP] = true
+			}
+		}
+	}
+
+	allEvents := store.Events(500)
+	timeline := make([]core.Event, 0, 32)
 	for _, ev := range allEvents {
-		if ev.Session == id || (view.IP != "" && ev.IP == view.IP) {
+		if sidSet[ev.Session] || (ev.IP != "" && ipSet[ev.IP]) {
 			timeline = append(timeline, ev)
 		}
 	}
+
 	var graphVal any
-	if g, ok := store.BuildForensicGraph(id, lookupMITREForForensics); ok {
+	var ledgerSteps []core.ForensicLedgerStep
+	if hasGraph {
+		ensureForensicLedger(&g, timeline)
+		ledgerSteps = g.Ledger
 		graphVal = g
 	}
+	if ledgerSteps == nil {
+		ledgerSteps = []core.ForensicLedgerStep{}
+	}
+
+	siteID := cfg.EffectiveSiteID()
+	var triageVal any
+	if tr, ok := d.lookupTriageRecord(siteID, view.ActorID, view.ID); ok {
+		if view.TriageStatus == "" {
+			view.TriageStatus = tr.Status
+		}
+		triageVal = tr
+	}
+
+	rawPointsSum := view.RawPointsSum
+	if rawPointsSum == 0 && len(view.SignalPoints) > 0 {
+		for _, pts := range view.SignalPoints {
+			if pts > 0 {
+				rawPointsSum += pts
+			}
+		}
+		view.RawPointsSum = rawPointsSum
+	}
+	deceiveRemainSec := view.DeceiveRemainSec
+	if deceiveRemainSec == 0 && view.Level == "deceive" && sess.IP != "" {
+		trapped := store.TrappedIPs()
+		if until, ok := trapped[sess.IP]; ok {
+			if rem := int64(time.Until(until).Seconds()); rem > 0 {
+				deceiveRemainSec = rem
+				view.DeceiveRemainSec = rem
+			}
+		}
+	}
+	isSharedIP := view.IsSharedIP
+	if !isSharedIP && sess.IP != "" && len(cfg.SharedIPCIDRs) > 0 {
+		if parsedIP := net.ParseIP(sess.IP); parsedIP != nil {
+			for _, rawCIDR := range cfg.SharedIPCIDRs {
+				if _, ipNet, err := net.ParseCIDR(strings.TrimSpace(rawCIDR)); err == nil && ipNet != nil && ipNet.Contains(parsedIP) {
+					isSharedIP = true
+					view.IsSharedIP = true
+					break
+				}
+			}
+		}
+	}
+	hardIPLocked := view.HardIPLocked
+	if !hardIPLocked && sess.IP != "" && view.HasHardSignal && !isSharedIP && !view.DynamicSharedIP && store.IsIPTrappedFast(sess.IP) {
+		hardIPLocked = true
+		view.HardIPLocked = true
+	}
+	chalAt := cfg.Scoring.ChallengeAt
+	if chalAt <= 0 {
+		chalAt = 30
+	}
+	decAt := cfg.Scoring.DeceiveAt
+	if decAt <= 0 {
+		decAt = 60
+	}
+	halfLifeMin := cfg.Scoring.HalfLifeMin
+	if halfLifeMin <= 0 {
+		halfLifeMin = 15
+	}
+
+	siblingIPs := make([]string, 0, len(ipSet))
+	for ip := range ipSet {
+		siblingIPs = append(siblingIPs, ip)
+	}
+	sort.Strings(siblingIPs)
+
+	siblingSessions := make([]string, 0, len(sidSet))
+	for sid := range sidSet {
+		siblingSessions = append(siblingSessions, sid)
+	}
+	sort.Strings(siblingSessions)
+
 	writeJSON(w, map[string]any{
-		"session":  view,
-		"timeline": timeline,
-		"graph":    graphVal,
+		"session":          view,
+		"timeline":         timeline,
+		"graph":            graphVal,
+		"graph_ledger":     ledgerSteps,
+		"sibling_ips":      siblingIPs,
+		"sibling_sessions": siblingSessions,
+		"triage":           triageVal,
+		"verdict_explainer": map[string]any{
+			"score":              view.Score,
+			"level":              view.Level,
+			"raw_points_sum":     rawPointsSum,
+			"decayed_points":     max(0, rawPointsSum-view.Score),
+			"deceive_remain_sec": deceiveRemainSec,
+			"is_shared_ip":       isSharedIP,
+			"dynamic_shared_ip":  view.DynamicSharedIP,
+			"hard_ip_locked":     hardIPLocked,
+			"has_hard_signal":    view.HasHardSignal,
+			"challenge_at":       chalAt,
+			"deceive_at":         decAt,
+			"half_life_min":      halfLifeMin,
+			"tactical_mode":      view.TacticalMode,
+			"bandit_arm":         view.BanditArm,
+			"ratchet_salt16":     view.RatchetSalt16,
+		},
 	})
 }
 
@@ -1257,9 +1428,12 @@ func (d *Dashboard) handleAllowlist(w http.ResponseWriter, r *http.Request, p Pr
 			return
 		}
 		var req struct {
-			CIDR   string `json:"cidr"`
-			TTLMin int    `json:"ttl_min"`
-			Reason string `json:"reason"`
+			CIDR          string `json:"cidr"`
+			TTLMin        int    `json:"ttl_min"`
+			Reason        string `json:"reason"`
+			SessionID     string `json:"session_id,omitempty"`
+			ActorID       string `json:"actor_id,omitempty"`
+			AtomicRelease *bool  `json:"atomic_release,omitempty"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&req); err != nil || req.CIDR == "" {
 			w.WriteHeader(http.StatusBadRequest)
@@ -1275,8 +1449,99 @@ func (d *Dashboard) handleAllowlist(w http.ResponseWriter, r *http.Request, p Pr
 			writeJSON(w, map[string]string{"error": err.Error()})
 			return
 		}
-		d.recordAudit(p, "allowlist_add", req.CIDR, fmt.Sprintf("ttl=%s reason=%s", ttl, req.Reason))
-		writeJSON(w, map[string]any{"status": "added", "cidr": req.CIDR})
+		atomicRelease := req.AtomicRelease == nil || *req.AtomicRelease
+		releasedSessions := 0
+		releasedIPMap := map[string]bool{}
+		if atomicRelease {
+			var pfx netip.Prefix
+			hasPfx := false
+			rawCIDR := strings.TrimSpace(req.CIDR)
+			if parsedPfx, err := netip.ParsePrefix(rawCIDR); err == nil {
+				pfx, hasPfx = parsedPfx, true
+				if parsedPfx.IsSingleIP() {
+					releasedIPMap[parsedPfx.Addr().String()] = true
+				}
+			} else if addr, err := netip.ParseAddr(rawCIDR); err == nil {
+				bits := 128
+				if addr.Is4() {
+					bits = 32
+				}
+				pfx = netip.PrefixFrom(addr, bits)
+				hasPfx = true
+				releasedIPMap[addr.String()] = true
+			}
+
+			seenSID := map[string]bool{}
+			releaseSID := func(sid string) {
+				if sid == "" || seenSID[sid] {
+					return
+				}
+				seenSID[sid] = true
+				if ip, ok := store.ReleaseSession(sid, p.Username); ok {
+					releasedSessions++
+					if ip != "" {
+						releasedIPMap[ip] = true
+					}
+				}
+				_, ips := store.SetTacticalMode(sid, p.Username, core.TacticalNormal, 0)
+				for _, ip := range ips {
+					if ip != "" {
+						releasedIPMap[ip] = true
+					}
+				}
+			}
+
+			if req.SessionID != "" {
+				releaseSID(strings.TrimSpace(req.SessionID))
+			}
+			if req.ActorID != "" {
+				aff, ips := store.SetTacticalMode(strings.TrimSpace(req.ActorID), p.Username, core.TacticalNormal, 0)
+				if aff > releasedSessions {
+					releasedSessions = aff
+				}
+				for _, ip := range ips {
+					if ip != "" {
+						releasedIPMap[ip] = true
+					}
+				}
+			}
+			for _, sv := range store.Sessions(500) {
+				matchIP := false
+				if hasPfx && sv.IP != "" {
+					if addr, err := netip.ParseAddr(sv.IP); err == nil && pfx.Contains(addr) {
+						matchIP = true
+					}
+				}
+				matchActor := req.ActorID != "" && sv.ActorID == strings.TrimSpace(req.ActorID)
+				if matchIP || matchActor {
+					if sv.Level != "observe" || sv.Score > 0 || sv.TacticalMode != "" || sv.HasHardSignal {
+						releaseSID(sv.ID)
+					} else if sv.IP != "" {
+						releasedIPMap[sv.IP] = true
+					}
+				}
+			}
+			for ip := range releasedIPMap {
+				store.UnmarkIP(ip)
+				_, _ = store.SetTacticalMode(ip, p.Username, core.TacticalNormal, 0)
+				if d.hub != nil {
+					d.hub.ReleaseGlobalIP(ip, p.Username)
+				}
+			}
+		}
+		releasedIPs := make([]string, 0, len(releasedIPMap))
+		for ip := range releasedIPMap {
+			releasedIPs = append(releasedIPs, ip)
+		}
+		sort.Strings(releasedIPs)
+		d.recordAudit(p, "allowlist_add", req.CIDR, fmt.Sprintf("ttl=%s atomic_release=%v sessions=%d ips=%d reason=%s", ttl, atomicRelease, releasedSessions, len(releasedIPs), req.Reason))
+		writeJSON(w, map[string]any{
+			"status":            "added",
+			"cidr":              req.CIDR,
+			"atomic_release":    atomicRelease,
+			"released_sessions": releasedSessions,
+			"released_ips":      releasedIPs,
+		})
 	case http.MethodDelete:
 		if !p.CanWrite() {
 			w.WriteHeader(http.StatusForbidden)
@@ -1494,11 +1759,13 @@ func (d *Dashboard) handleConnectorInstall(w http.ResponseWriter, r *http.Reques
 	})
 }
 
-func firstNonEmpty(a, b string) string {
-	if a != "" {
-		return a
+func firstNonEmpty(vals ...string) string {
+	for _, v := range vals {
+		if v != "" {
+			return v
+		}
 	}
-	return b
+	return ""
 }
 
 func writeJSON(w http.ResponseWriter, v any) {

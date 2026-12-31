@@ -236,19 +236,23 @@ func bytesEqualFoldASCII(b []byte, lower string) bool {
 }
 
 // IsArtexAlphabeticalHTTP1Order checks whether raw HTTP/1.1 wire header names match
-// ARTEX go-mitmproxy's deterministic serialization: Host, User-Agent, [Content-Length],
-// followed by >=4 remaining headers in strictly non-decreasing case-folded ASCII order.
+// ARTEX go-mitmproxy's deterministic Go net/http serialization: Host, User-Agent,
+// optional Content-Length / Transfer-Encoding, followed by >=4 remaining headers in
+// strictly non-decreasing case-folded ASCII order (0 B/op, 0 allocs/op).
 func IsArtexAlphabeticalHTTP1Order(wireHeaderNames []string) bool {
 	idx := 0
 	n := len(wireHeaderNames)
-	if idx < n && strings.EqualFold(wireHeaderNames[idx], "Host") {
+	if idx < n && asciiEqualFoldStr(wireHeaderNames[idx], "Host") {
 		idx++
 	}
-	if idx >= n || !strings.EqualFold(wireHeaderNames[idx], "User-Agent") {
+	if idx >= n || !asciiEqualFoldStr(wireHeaderNames[idx], "User-Agent") {
 		return false
 	}
 	idx++
-	if idx < n && strings.EqualFold(wireHeaderNames[idx], "Content-Length") {
+	if idx < n && asciiEqualFoldStr(wireHeaderNames[idx], "Content-Length") {
+		idx++
+	}
+	if idx < n && asciiEqualFoldStr(wireHeaderNames[idx], "Transfer-Encoding") {
 		idx++
 	}
 	tailCount := n - idx
@@ -257,15 +261,18 @@ func IsArtexAlphabeticalHTTP1Order(wireHeaderNames []string) bool {
 	}
 	hasSecOrAccept := false
 	prev := wireHeaderNames[idx]
-	if strings.HasPrefix(strings.ToLower(prev), "accept") || strings.HasPrefix(strings.ToLower(prev), "sec-") {
+	if asciiEqualFoldStr(prev, "Host") {
+		return false
+	}
+	if hasPrefixFoldASCII(prev, "accept") || hasPrefixFoldASCII(prev, "sec-") {
 		hasSecOrAccept = true
 	}
 	for i := idx + 1; i < n; i++ {
 		cur := wireHeaderNames[i]
-		if asciiCompareFold(prev, cur) > 0 {
+		if asciiEqualFoldStr(cur, "Host") || asciiCompareFold(prev, cur) > 0 {
 			return false
 		}
-		if !hasSecOrAccept && (strings.EqualFold(cur, "Accept") || strings.HasPrefix(strings.ToLower(cur), "sec-")) {
+		if !hasSecOrAccept && (hasPrefixFoldASCII(cur, "accept") || hasPrefixFoldASCII(cur, "sec-")) {
 			hasSecOrAccept = true
 		}
 		prev = cur
@@ -645,7 +652,7 @@ func InspectRawWireWithOrder(r *http.Request, h Hello, isHTTPS bool, siteDomains
 
 	// 3. ARTEX go-mitmproxy: collapsed JA4_c == "ab7e3b40a677" + claimed browser UA, or alphabetical HTTP/1.1 wire headers.
 	if Claimed(ua) != "" {
-		hasArtexJA4c := len(h.JA4) == 36 && h.JA4[23] == '_' && asciiEqualFoldStr(h.JA4[24:36], "ab7e3b40a677")
+		hasArtexJA4c := asciiEqualFoldStr(JA4cDigest(h.JA4), "ab7e3b40a677")
 		hasArtexOrder := r.ProtoMajor == 1 && len(wireHeaderOrder) >= 5 && IsArtexAlphabeticalHTTP1Order(wireHeaderOrder)
 		if hasArtexJA4c || (hasArtexOrder && (h.Family == FamLibrary || h.JA4 == "" || hasArtexJA4c)) {
 			rep.ArtexMITMProxy = true

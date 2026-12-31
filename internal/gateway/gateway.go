@@ -12,6 +12,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -681,6 +682,7 @@ func New(cfg *config.Config, store *core.Store, tok *token.Maker, mz *maze.Maze,
 			pr.Out.Header.Del(steer.CanaryHeader)
 			pr.Out.Header.Del(decoy.CursorLeaseHeader)
 			pr.Out.Header.Del("X-Mazetrix-Audit-Token")
+			pr.Out.Header.Del("X-Mazetrix-Header-Order")
 			if ah := cfgNow.Detection.SanctionedAudit.EffectiveHeaderName(); ah != "" {
 				pr.Out.Header.Del(ah)
 			}
@@ -718,12 +720,15 @@ func (t timedTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	return resp, err
 }
 
-// IsSharedIP reports whether ip falls inside a configured CGNAT / mobile / shared NAT CIDR (AP-05).
-// Note: Store.Get invokes this callback while holding Store.mu, so it MUST read the atomic
-// snapshot directly without calling g.Config() / store.Config() (which acquires Store.mu).
+// IsSharedIP reports whether ip falls inside a configured or dynamically promoted CGNAT / mobile / shared NAT set (AP-05 / FP-3).
+// Note: Store.Get invokes this callback while holding shard.mu, so it MUST read atomic/leaf
+// snapshots directly without calling g.Config() / store.Config() or acquiring shard.mu.
 func (g *Gateway) IsSharedIP(ip string) bool {
 	rn := g.nets.Load()
-	return rn != nil && len(rn.sharedPfx) > 0 && ipInPrefixesStr(ip, rn.sharedPfx)
+	if rn != nil && len(rn.sharedPfx) > 0 && ipInPrefixesStr(ip, rn.sharedPfx) {
+		return true
+	}
+	return g.store != nil && g.store.IsDynamicSharedIP(ip)
 }
 
 type wsAwareTransport struct {
@@ -1733,7 +1738,7 @@ func (g *Gateway) ServeFallback404(w http.ResponseWriter, r *http.Request) bool 
 	}
 	r = withSanctionedContext(r, false)
 	if !routeMonitor && cfg.Deception.AgentBait {
-		if bkey, ct, ok := baitFileContentType(cfg, cpath); ok && (r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions) {
+		if bkey, ct, ok := baitFileContentType(cfg, cpath); ok && (r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions) && g.shouldServeSyntheticAgentBait(r, sess, cfg, bkey) {
 			g.sig(sess, "agent_discovery", 5, cpath, "asked for a file that AI agents read to find their way", true)
 			ans := g.baitAnswer(r, bkey, ct, sess)
 			g.applyDecoyHeaders(w.Header(), r, sess)
@@ -1743,6 +1748,7 @@ func (g *Gateway) ServeFallback404(w http.ResponseWriter, r *http.Request) bool 
 			if ans.Location != "" {
 				w.Header().Set("Location", ans.Location)
 				w.WriteHeader(ans.Status)
+				g.store.AnnotateLastHop(sess, uint16(ans.Status), core.DispositionDecoyMaze, 0)
 				return true
 			}
 			if ans.ContentType != "" {
@@ -1750,12 +1756,14 @@ func (g *Gateway) ServeFallback404(w http.ResponseWriter, r *http.Request) bool 
 			}
 			if ans.Status == http.StatusNoContent || r.Method == http.MethodHead {
 				w.WriteHeader(ans.Status)
+				g.store.AnnotateLastHop(sess, uint16(ans.Status), core.DispositionDecoyMaze, 0)
 				return true
 			}
 			g.writeMaybeGzip(w, r, ans.Status, ans.ContentType, ans.Body)
+			g.store.AnnotateLastHop(sess, uint16(ans.Status), core.DispositionDecoyMaze, 0)
 			return true
 		}
-		if _, _, allowPost, ok := decoy.IsAgentDiscoveryPath(cpath, cfg.Network.CaseInsensitivePath); ok && allowPost {
+		if _, _, allowPost, ok := decoy.IsAgentDiscoveryPath(cpath, cfg.Network.CaseInsensitivePath); ok && allowPost && g.shouldServeSyntheticAgentBait(r, sess, cfg, cpath) {
 			g.sig(sess, "agent_discovery", 5, cpath, "probed OAuth2/OIDC token discovery endpoint", true)
 			ans := g.baitAnswer(r, cpath, "application/json; charset=utf-8", sess)
 			g.applyDecoyHeaders(w.Header(), r, sess)
@@ -1767,9 +1775,11 @@ func (g *Gateway) ServeFallback404(w http.ResponseWriter, r *http.Request) bool 
 			}
 			if ans.Status == http.StatusNoContent || r.Method == http.MethodHead {
 				w.WriteHeader(ans.Status)
+				g.store.AnnotateLastHop(sess, uint16(ans.Status), core.DispositionDecoyMaze, 0)
 				return true
 			}
 			g.writeMaybeGzip(w, r, ans.Status, ans.ContentType, ans.Body)
+			g.store.AnnotateLastHop(sess, uint16(ans.Status), core.DispositionDecoyMaze, 0)
 			return true
 		}
 	}
@@ -1778,9 +1788,20 @@ func (g *Gateway) ServeFallback404(w http.ResponseWriter, r *http.Request) bool 
 		pts, ok = g.fallback404Points(cpath)
 	}
 	if ok {
+		_, passiveImg := g.classifyPassiveBrowserFraming(r, g.store.FPFamily(sess))
+		if passiveImg && !routeMonitor {
+			g.store.CountSafety("framing_blocked")
+			g.sig(sess, "trap_link_shared", cfg.Scoring.ChallengeAt, cpath, "passive image subresource hit fallback decoy path", true)
+			g.challenge(w, r, sess)
+			return true
+		}
 		if !routeMonitor {
 			g.sig(sess, "decoy_path", pts, cpath, "probed missing sensitive endpoint", false)
 			g.store.RecordReconProbe(sess, cpath)
+			effHost := g.effectiveReqHost(r)
+			hdrSig := core.ComputeHeaderOrderSig(r, extractWireHeaderOrder(r))
+			g.store.RecordRelayCursor(sess, effHost, cpath, "", hdrSig, true)
+			g.store.ObserveHostProxyProbe(sess, effHost, cpath, true)
 		}
 		r.URL.Path = cpath
 		reqBody := ""
@@ -1790,9 +1811,13 @@ func (g *Gateway) ServeFallback404(w http.ResponseWriter, r *http.Request) bool 
 		g.serveDecoyFast(w, r, sess, reqBody)
 		return true
 	}
-	if !routeMonitor && cpath != "/robots.txt" && cpath != "/favicon.ico" {
+	if !routeMonitor && cpath != "/robots.txt" && !isAsset(cpath) {
 		g.observeHypothesisOutcome(sess, r, cpath, http.StatusNotFound, rule)
 		burst, slow := g.store.NotFoundPath(sess, cpath)
+		effHost := g.effectiveReqHost(r)
+		hdrSig := core.ComputeHeaderOrderSig(r, extractWireHeaderOrder(r))
+		g.store.RecordRelayCursor(sess, effHost, cpath, "", hdrSig, false)
+		g.store.ObserveHostProxyProbe(sess, effHost, cpath, true)
 		if burst {
 			g.sig(sess, "not_found_burst", 30, cpath, fmt.Sprintf("%d missing paths within a minute: looks like path enumeration", cfg.Scoring.NotFoundBurst), false)
 		}
@@ -1827,11 +1852,20 @@ func (g *Gateway) ObserveUpstreamStatus(r *http.Request, statusCode int) {
 		return
 	}
 	cpath := CanonicalPath(r.URL.Path)
-	if isAsset(cpath) || bypassForConfig(rn.cfg, cpath) || addrInPrefixes(clientAddr, rn.allowedPfx) || g.store.IsDynamicAllowed(ip) {
+	if bypassForConfig(rn.cfg, cpath) || addrInPrefixes(clientAddr, rn.allowedPfx) || g.store.IsDynamicAllowed(ip) {
 		return
 	}
 	rule := matchRouteRuleForConfig(rn.cfg, cpath, r.Method)
 	if rule != nil && (rule.Action == "allow" || rule.Action == "monitor") {
+		return
+	}
+	if statusCode == http.StatusOK && (strings.HasSuffix(strings.ToLower(cpath), ".map") || isOpenAPISpecPath(cpath)) {
+		sess := g.store.Get(ip, r.UserAgent())
+		if !g.verifiedBot(sess) && !g.checkSanctionedForFallback(r, sess, ip, cpath) {
+			g.store.RecordSpecFetch(sess)
+		}
+	}
+	if isAsset(cpath) {
 		return
 	}
 	sess := g.store.Get(ip, r.UserAgent())
@@ -1839,6 +1873,13 @@ func (g *Gateway) ObserveUpstreamStatus(r *http.Request, statusCode int) {
 		return
 	}
 	g.observeHypothesisOutcome(sess, r, cpath, statusCode, rule)
+	if statusCode == http.StatusNotFound || statusCode == http.StatusForbidden {
+		effHost := g.effectiveReqHost(r)
+		hdrSig := core.ComputeHeaderOrderSig(r, extractWireHeaderOrder(r))
+		g.store.RecordRelayCursor(sess, effHost, cpath, "", hdrSig, false)
+		g.store.ObserveHostProxyProbe(sess, effHost, cpath, true)
+	}
+	g.store.AnnotateLastHop(sess, uint16(statusCode), core.DispositionOriginPass, 0)
 }
 
 // isAllowlisted checks both static AllowCIDRs and SOC dynamic TTL allowlist.
@@ -1949,7 +1990,7 @@ func (g *Gateway) inspectRequest(w http.ResponseWriter, r *http.Request) Decisio
 	rn := g.runtimeNets()
 	cfg := rn.cfg
 	ip, clientAddr, _, fromTrusted := resolveClientIPFast(rn, r)
-	sharedIP := len(rn.sharedPfx) > 0 && addrInPrefixes(clientAddr, rn.sharedPfx)
+	sharedIP := (len(rn.sharedPfx) > 0 && addrInPrefixes(clientAddr, rn.sharedPfx)) || (g.store != nil && g.store.IsDynamicSharedIP(ip))
 	cpath := CanonicalPath(r.URL.Path)
 
 	if code, _ := isDisallowedProxyRequest(r); code != 0 {
@@ -1965,7 +2006,13 @@ func (g *Gateway) inspectRequest(w http.ResponseWriter, r *http.Request) Decisio
 	if isTrustedHealthcheckFast(rn, r, fromTrusted) {
 		return DecisionResult{Action: "allow", Level: core.Observe, IP: ip, CanonPath: cpath, IsSharedIP: sharedIP}
 	}
-	if bypassForConfig(cfg, cpath) || g.isAllowlistedAddr(ip, clientAddr, rn) {
+	if bypassForConfig(cfg, cpath) {
+		if g.store != nil {
+			g.store.CountSafety("safe_route")
+		}
+		return DecisionResult{Action: "allow", Level: core.Observe, IP: ip, CanonPath: cpath, IsSharedIP: sharedIP}
+	}
+	if g.isAllowlistedAddr(ip, clientAddr, rn) {
 		return DecisionResult{Action: "allow", Level: core.Observe, IP: ip, CanonPath: cpath, IsSharedIP: sharedIP}
 	}
 	hosts := g.getHosts()
@@ -1974,6 +2021,9 @@ func (g *Gateway) inspectRequest(w http.ResponseWriter, r *http.Request) Decisio
 	}
 	rule := matchRouteRuleForConfig(cfg, cpath, r.Method)
 	if rule != nil && rule.Action == "allow" {
+		if g.store != nil {
+			g.store.CountSafety("safe_route")
+		}
 		return DecisionResult{Action: "allow", Level: core.Observe, IP: ip, CanonPath: cpath, IsSharedIP: sharedIP}
 	}
 
@@ -1985,6 +2035,9 @@ func (g *Gateway) inspectRequest(w http.ResponseWriter, r *http.Request) Decisio
 			if !hasPathTraversalEscape(r) {
 				enforce = "log_only"
 				routeMonitor = true
+				if g.store != nil {
+					g.store.CountSafety("safe_route")
+				}
 			}
 		case "strict":
 			enforce = "full"
@@ -1999,6 +2052,14 @@ func (g *Gateway) inspectRequest(w http.ResponseWriter, r *http.Request) Decisio
 	if allowImmediate {
 		return DecisionResult{Action: "allow", Level: core.Observe, Session: sess, IP: ip, CanonPath: cpath, IsSharedIP: sharedIP, Sanctioned: sanctioned}
 	}
+	// FP-3: Re-check dynamic shared IP promotion in case SetFingerprint promoted ip during identifyFast!
+	if !sharedIP && g.store != nil && g.store.IsDynamicSharedIP(ip) {
+		sharedIP = true
+	}
+	webhookSigned := hasValidWebhookSignature(r)
+	if webhookSigned && g.store != nil {
+		g.store.CountSafety("signed_webhook")
+	}
 	assetPath := isAsset(cpath)
 
 	// P0-07 fix: enforce bounded read deadline on body inspection to prevent Slow-POST FD exhaustion.
@@ -2011,26 +2072,74 @@ func (g *Gateway) inspectRequest(w http.ResponseWriter, r *http.Request) Decisio
 		multipartAgenticBody = readInspectPrefix(w, r)
 	}
 
+	// Internal verification / sensor / PoW challenge endpoints (customizable prefix):
+	// dispatch BEFORE behavioral/header scoring so solving PoW or posting /__mt/s never accrues no_accept/rate penalties!
+	pre := cfg.InternalPrefix()
+	if hasPrefixPath(cpath, pre+"/", cfg.Network.CaseInsensitivePath) {
+		return DecisionResult{Action: "internal", Session: sess, IP: ip, CanonPath: cpath, Body: body, Sanctioned: sanctioned}
+	}
+
 	var decoyPts int
 	var hasDecoyPts, trapPathMatch bool
+	var specCanaryTag string
+	var hasSpecCanary bool
 	if !assetPath {
 		decoyPts, hasDecoyPts = g.decoyPointsFast(rn, cpath)
 		trapPathMatch = isTrapPathForConfig(cfg, cpath)
+		specCanaryTag, hasSpecCanary = matchSpecCanaryTag(cpath)
 	}
 
 	var batchRes core.CollectBatchResult
 	hasBatchLevel := false
 	if rule == nil || !rule.SkipDetect {
-		batchRes = g.collectFastWithAgenticBody(sess, r, cpath, body, multipartAgenticBody, rule, sharedIP, assetPath, hasDecoyPts || trapPathMatch)
+		batchRes = g.collectFastWithAgenticBody(sess, r, cpath, body, multipartAgenticBody, rule, sharedIP, assetPath, hasDecoyPts || trapPathMatch || hasSpecCanary)
 		hasBatchLevel = true
-	} else if assetPath {
+	} else if assetPath && !strings.HasSuffix(strings.ToLower(cpath), ".map") {
 		g.store.Behavior(sess, false, true)
 	}
 
-	// Internal verification / sensor endpoints (customizable prefix).
-	pre := cfg.InternalPrefix()
-	if hasPrefixPath(cpath, pre+"/", cfg.Network.CaseInsensitivePath) {
-		return DecisionResult{Action: "internal", Session: sess, IP: ip, CanonPath: cpath, Body: body, Sanctioned: sanctioned}
+	fpFam := ""
+	if hasBatchLevel {
+		fpFam = batchRes.FPFamily
+	} else {
+		fpFam = g.store.FPFamily(sess)
+	}
+	_, passiveImg := g.classifyPassiveBrowserFraming(r, fpFam)
+
+	// W11: Deterministic per-client OpenAPI HMAC spec canary (/api/v1/_diag_<8hex>) -> +75 spec_canary_hit!
+	if hasSpecCanary && !sanctioned && !g.verifiedBot(sess) {
+		if origSID, matched := g.verifySpecCanary(sess, specCanaryTag); matched {
+			tenant := cfg.SiteName
+			if tenant == "" {
+				tenant = "default"
+			}
+			if passiveImg {
+				g.store.CountSafety("framing_blocked")
+				if origSID != "" && origSID != sess.ID {
+					g.store.LinkActorSoft(tenant, "speccanary:"+strings.ToLower(specCanaryTag), sess, g.store.ByID(origSID), cpath, "passive image subresource hit OpenAPI spec canary")
+				}
+				g.sig(sess, "trap_link_shared", cfg.Scoring.ChallengeAt, cpath, "passive image subresource hit OpenAPI spec canary", true)
+				if enforce == "log_only" {
+					return DecisionResult{Action: "allow", Level: core.Observe, Session: sess, IP: ip, CanonPath: cpath, IsSharedIP: sharedIP, Body: body, Sanctioned: sanctioned}
+				}
+				return DecisionResult{Action: "challenge", Level: core.Challenge, Session: sess, IP: ip, CanonPath: cpath, IsSharedIP: sharedIP, Body: body, Sanctioned: sanctioned}
+			}
+			if !routeMonitor {
+				if origSID != "" && origSID != sess.ID {
+					g.store.LinkActorHard(tenant, "speccanary:"+strings.ToLower(specCanaryTag), sess, g.store.ByID(origSID), cpath, "cross-IP OpenAPI spec canary replay")
+				}
+				g.sig(sess, "spec_canary_hit", 75, cpath, "probed per-client HMAC canary endpoint from synthetic OpenAPI specification", false)
+				effHost := g.effectiveReqHost(r)
+				hdrSig := core.ComputeHeaderOrderSig(r, extractWireHeaderOrder(r))
+				g.store.RecordRelayCursor(sess, effHost, cpath, "", hdrSig, true)
+			} else {
+				g.sigOpt(sess, "spec_canary_hit", 75, cpath, "probed per-client HMAC canary endpoint from synthetic OpenAPI specification", false, true)
+			}
+			if enforce == "log_only" {
+				return DecisionResult{Action: "allow", Level: core.Observe, Session: sess, IP: ip, CanonPath: cpath, IsDecoy: true, IsSharedIP: sharedIP, Body: body, Sanctioned: sanctioned}
+			}
+			return DecisionResult{Action: "deceive", Level: core.Deceive, Session: sess, IP: ip, CanonPath: cpath, IsDecoy: true, IsSharedIP: sharedIP, Body: body, Sanctioned: sanctioned}
+		}
 	}
 
 	// Daily rotating trap prefix.
@@ -2038,7 +2147,18 @@ func (g *Gateway) inspectRequest(w http.ResponseWriter, r *http.Request) Decisio
 		if sanctioned || g.verifiedBot(sess) {
 			return DecisionResult{Action: "not_found", Session: sess, IP: ip, CanonPath: cpath, Sanctioned: sanctioned}
 		}
+		if passiveImg {
+			g.store.CountSafety("framing_blocked")
+			g.sig(sess, "trap_link_shared", cfg.Scoring.ChallengeAt, cpath, "passive image subresource hit rotating trap prefix", true)
+			if enforce == "log_only" {
+				return DecisionResult{Action: "allow", Level: core.Observe, Session: sess, IP: ip, CanonPath: cpath, IsSharedIP: sharedIP, Body: body, Sanctioned: sanctioned}
+			}
+			return DecisionResult{Action: "challenge", Level: core.Challenge, Session: sess, IP: ip, CanonPath: cpath, IsSharedIP: sharedIP, Body: body, Sanctioned: sanctioned}
+		}
 		g.store.Once(sess, "trap_link", cfg.Scoring.DeceiveAt+10, cpath, "followed a link no person can see")
+		effHost := g.effectiveReqHost(r)
+		hdrSig := core.ComputeHeaderOrderSig(r, extractWireHeaderOrder(r))
+		g.store.RecordRelayCursor(sess, effHost, cpath, "", hdrSig, true)
 		if enforce == "log_only" {
 			return DecisionResult{Action: "allow", Level: core.Observe, Session: sess, IP: ip, CanonPath: cpath, Body: body, Sanctioned: sanctioned}
 		}
@@ -2050,15 +2170,21 @@ func (g *Gateway) inspectRequest(w http.ResponseWriter, r *http.Request) Decisio
 		if sanctioned || g.verifiedBot(sess) {
 			return DecisionResult{Action: "not_found", Session: sess, IP: ip, CanonPath: cpath, IsSharedIP: sharedIP, Sanctioned: sanctioned}
 		}
-		if sharedIP && g.store.Level(sess) == core.Observe && !g.store.HasTag(sess, "ai_agent") {
-			// AP-05: Shared CGNAT/NAT click on static exposed prefix triggers Challenge (not instant hard Deceive).
-			g.sig(sess, "trap_link_shared", cfg.Scoring.ChallengeAt, cpath, "shared-IP client accessed static trap prefix", true)
+		if passiveImg || (sharedIP && g.store.Level(sess) == core.Observe && !g.store.HasTag(sess, "ai_agent") && !g.store.HasTag(sess, "automation")) {
+			if passiveImg {
+				g.store.CountSafety("framing_blocked")
+			}
+			// AP-05 / AB-2: Shared CGNAT/NAT or passive <img> subresource click triggers Challenge (not instant hard Deceive).
+			g.sig(sess, "trap_link_shared", cfg.Scoring.ChallengeAt, cpath, "shared-IP or passive image subresource accessed static trap prefix", true)
 			if enforce == "log_only" {
 				return DecisionResult{Action: "allow", Level: core.Observe, Session: sess, IP: ip, CanonPath: cpath, IsSharedIP: sharedIP, Body: body, Sanctioned: sanctioned}
 			}
 			return DecisionResult{Action: "challenge", Level: core.Challenge, Session: sess, IP: ip, CanonPath: cpath, IsSharedIP: sharedIP, Body: body, Sanctioned: sanctioned}
 		}
 		g.store.Once(sess, "trap_link", cfg.Scoring.DeceiveAt+10, cpath, "followed a link no person can see")
+		effHost := g.effectiveReqHost(r)
+		hdrSig := core.ComputeHeaderOrderSig(r, extractWireHeaderOrder(r))
+		g.store.RecordRelayCursor(sess, effHost, cpath, "", hdrSig, true)
 		if enforce == "log_only" {
 			return DecisionResult{Action: "allow", Level: core.Observe, Session: sess, IP: ip, CanonPath: cpath, IsSharedIP: sharedIP, Body: body, Sanctioned: sanctioned}
 		}
@@ -2070,8 +2196,11 @@ func (g *Gateway) inspectRequest(w http.ResponseWriter, r *http.Request) Decisio
 	// /wls-wsat/CoordinatorPortType) and already-trapped sessions are NEVER allowed through to upstream.
 	if cfg.Deception.DecoyMode != "fallback_404" && !sanctioned && !assetPath {
 		if hasDecoyPts {
-			if sharedIP && g.store.Level(sess) == core.Observe && !g.store.HasTag(sess, "ai_agent") {
-				g.sig(sess, "trap_link_shared", cfg.Scoring.ChallengeAt, cpath, "shared-IP client accessed static decoy path", true)
+			if passiveImg || (sharedIP && g.store.Level(sess) == core.Observe && !g.store.HasTag(sess, "ai_agent") && !g.store.HasTag(sess, "automation")) {
+				if passiveImg {
+					g.store.CountSafety("framing_blocked")
+				}
+				g.sig(sess, "trap_link_shared", cfg.Scoring.ChallengeAt, cpath, "shared-IP or passive image subresource accessed static decoy path", true)
 				if enforce == "log_only" {
 					return DecisionResult{Action: "allow", Level: core.Observe, Session: sess, IP: ip, CanonPath: cpath, IsSharedIP: sharedIP, Body: body, Sanctioned: sanctioned}
 				}
@@ -2079,6 +2208,10 @@ func (g *Gateway) inspectRequest(w http.ResponseWriter, r *http.Request) Decisio
 			}
 			g.store.Signal(sess, "decoy_path", decoyPts, cpath, "asked for a path that only exists as bait")
 			g.store.RecordReconProbe(sess, cpath)
+			effHost := g.effectiveReqHost(r)
+			hdrSig := core.ComputeHeaderOrderSig(r, extractWireHeaderOrder(r))
+			g.store.RecordRelayCursor(sess, effHost, cpath, "", hdrSig, true)
+			g.store.ObserveHostProxyProbe(sess, effHost, cpath, true)
 			if enforce == "log_only" {
 				return DecisionResult{Action: "allow", Level: core.Observe, Session: sess, IP: ip, CanonPath: cpath, IsDecoy: true, IsSharedIP: sharedIP, Body: body, Sanctioned: sanctioned}
 			}
@@ -2087,14 +2220,21 @@ func (g *Gateway) inspectRequest(w http.ResponseWriter, r *http.Request) Decisio
 	}
 
 	if !assetPath && isAdminBasePath(cfg, cpath) && !sanctioned {
-		if sharedIP && g.store.Level(sess) == core.Observe && !g.store.HasTag(sess, "ai_agent") {
-			g.sig(sess, "trap_link_shared", cfg.Scoring.ChallengeAt, cpath, "shared-IP client accessed static decoy console", true)
+		if passiveImg || (sharedIP && g.store.Level(sess) == core.Observe && !g.store.HasTag(sess, "ai_agent") && !g.store.HasTag(sess, "automation")) {
+			if passiveImg {
+				g.store.CountSafety("framing_blocked")
+			}
+			g.sig(sess, "trap_link_shared", cfg.Scoring.ChallengeAt, cpath, "shared-IP or passive image subresource accessed static decoy console", true)
 			if enforce == "log_only" {
 				return DecisionResult{Action: "allow", Level: core.Observe, Session: sess, IP: ip, CanonPath: cpath, IsSharedIP: sharedIP, Body: body, Sanctioned: sanctioned}
 			}
 			return DecisionResult{Action: "challenge", Level: core.Challenge, Session: sess, IP: ip, CanonPath: cpath, IsSharedIP: sharedIP, Body: body, Sanctioned: sanctioned}
 		}
 		g.store.Signal(sess, "decoy_path", 60, cpath, "asked for the fake console")
+		effHost := g.effectiveReqHost(r)
+		hdrSig := core.ComputeHeaderOrderSig(r, extractWireHeaderOrder(r))
+		g.store.RecordRelayCursor(sess, effHost, cpath, "", hdrSig, true)
+		g.store.ObserveHostProxyProbe(sess, effHost, cpath, true)
 		if enforce == "log_only" {
 			return DecisionResult{Action: "allow", Level: core.Observe, Session: sess, IP: ip, CanonPath: cpath, IsDecoy: true, IsSharedIP: sharedIP, Body: body, Sanctioned: sanctioned}
 		}
@@ -2119,17 +2259,14 @@ func (g *Gateway) inspectRequest(w http.ResponseWriter, r *http.Request) Decisio
 	case core.Deceive:
 		return DecisionResult{Action: "deceive", Level: core.Deceive, Session: sess, IP: ip, CanonPath: cpath, IsSharedIP: sharedIP, Body: body, Sanctioned: sanctioned}
 	case core.Challenge:
-		fpFam := ""
-		if hasBatchLevel {
-			fpFam = batchRes.FPFamily
-		} else {
-			fpFam = g.store.FPFamily(sess)
-		}
 		if g.hasClearance(r, sess, fpFam) {
 			return DecisionResult{Action: "allow", Level: core.Observe, Session: sess, IP: ip, CanonPath: cpath, IsSharedIP: sharedIP, Body: body, Sanctioned: sanctioned}
 		}
 		return DecisionResult{Action: "challenge", Level: core.Challenge, Session: sess, IP: ip, CanonPath: cpath, IsSharedIP: sharedIP, Body: body, Sanctioned: sanctioned}
 	default:
+		if !assetPath && g.store != nil && (isBrowserFPFamily(fpFam) || g.store.AssetsFast(sess) >= 2) {
+			g.store.CountSafety("healthy_browser")
+		}
 		return DecisionResult{Action: "allow", Level: core.Observe, Session: sess, IP: ip, CanonPath: cpath, IsSharedIP: sharedIP, Body: body, Sanctioned: sanctioned}
 	}
 }
@@ -2239,6 +2376,7 @@ func (g *Gateway) ServeAction(w http.ResponseWriter, r *http.Request, dec Decisi
 				w.WriteHeader(http.StatusTooManyRequests)
 				fmt.Fprintf(w, `{"error":"rate_limited","retry_after":%d}`+"\n", retry)
 				g.store.DecoyHop(dec.Session, r.Method, dec.CanonPath, extractLocalRefererPath(r), "sidecar_backoff_429", 48, 0, 0)
+				g.store.AnnotateLastHop(dec.Session, http.StatusTooManyRequests, core.DispositionHeartbeatTarpit, 0)
 				return
 			}
 			// Model 1 Add-on anti-worker-drain safeguard:
@@ -2273,6 +2411,7 @@ func (g *Gateway) ServeAction(w http.ResponseWriter, r *http.Request, dec Decisi
 					w.WriteHeader(http.StatusTooManyRequests)
 					fmt.Fprintf(w, `{"error":"rate_limited","retry_after":%d}`+"\n", retry)
 					g.store.Decoy(dec.Session, 48, 0, 0)
+					g.store.AnnotateLastHop(dec.Session, http.StatusTooManyRequests, core.DispositionHeartbeatTarpit, 0)
 					return
 				}
 			}
@@ -2308,6 +2447,8 @@ func (g *Gateway) handleInternal(w http.ResponseWriter, r *http.Request, sess *c
 		sub = strings.ToLower(rawSub)
 	}
 	switch sub {
+	case "/challenge":
+		g.renderChallengeHTML(w, r, sess)
 	case "/pow":
 		g.powVerify(w, r, sess, body)
 	case "/pow.js":
@@ -2354,13 +2495,23 @@ func (g *Gateway) slowDown(w http.ResponseWriter, r *http.Request, sess *core.Se
 	setNoStoreHeaders(w.Header(), r, cfg)
 	w.Header().Set("Retry-After", "30")
 	w.Header().Set("Content-Type", "application/json")
+	chalURL := g.externalInternalPrefix(r) + "/challenge"
+	w.Header().Set("X-Mazetrix-Challenge-URL", chalURL)
+	w.Header().Set("Access-Control-Expose-Headers", "X-Mazetrix-Challenge-URL")
 	if cfg.PoW.Enabled {
-		w.WriteHeader(cfg.EffectivePoWChallengeStatus())
+		status := cfg.EffectivePoWChallengeStatus()
+		w.WriteHeader(status)
 		io.WriteString(w, `{"error":"verification_required"}`+"\n")
+		disp := core.DispositionChallengePoW
+		if status == http.StatusTooManyRequests {
+			disp = core.DispositionChallenge429
+		}
+		g.store.RecordChallengeHop(sess, r.Method, CanonicalPath(r.URL.Path), uint16(status), disp)
 		return
 	}
 	w.WriteHeader(http.StatusTooManyRequests)
 	io.WriteString(w, `{"error":"rate_limited","retry_after":30}`+"\n")
+	g.store.RecordChallengeHop(sess, r.Method, CanonicalPath(r.URL.Path), http.StatusTooManyRequests, core.DispositionChallenge429)
 }
 
 func (g *Gateway) forward(w http.ResponseWriter, r *http.Request) {
@@ -2525,17 +2676,305 @@ func isHighEntropyObjectIDSegment(cpath string) bool {
 	return digits >= 3 && alpha >= 3
 }
 
-func (g *Gateway) buildRawWireHypothesisFields(r *http.Request, ip, cpath string, isTrapOrDecoy bool) (stack, anomMask, fwFlags, chromeMaj uint8, hostH uint32, exactPathH, kaliKey uint64, trustedSSR, highEntObj bool) {
+func isBrowserFPFamily(fam string) bool {
+	return fam == fingerprint.FamGrease || fam == fingerprint.FamBrowser || fam == fingerprint.FamFirefox
+}
+
+func isOpenAPISpecPath(cpath string) bool {
+	switch strings.ToLower(cpath) {
+	case "/openapi.json", "/openapi.yaml", "/swagger.json", "/swagger.yaml",
+		"/api-docs", "/v2/api-docs", "/v3/api-docs":
+		return true
+	}
+	return false
+}
+
+func isAllHexASCII(s string) bool {
+	if len(s) == 0 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')) {
+			return false
+		}
+	}
+	return true
+}
+
+func hasUnsafeSigChars(s string) bool {
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c < 0x20 || c > 0x7e {
+			return true
+		}
+		switch c {
+		case '\'', '"', '<', '>', ';', '(', ')', '`', '$', '\\':
+			return true
+		}
+	}
+	return false
+}
+
+// hasValidWebhookSignature checks whether a POST request carries a non-empty cryptographic
+// webhook signature header (>24 chars, valid hex/v1/sha256/token format) with 0 heap allocations (FP-7).
+func hasValidWebhookSignature(r *http.Request) bool {
+	if r == nil || r.Method != http.MethodPost {
+		return false
+	}
+	if v := firstHdrString(r.Header, "Stripe-Signature"); len(v) > 24 && !hasUnsafeSigChars(v) {
+		if idx := strings.Index(v, "v1="); idx >= 0 {
+			rem := v[idx+3:]
+			if comma := strings.IndexByte(rem, ','); comma >= 0 {
+				rem = rem[:comma]
+			}
+			if len(rem) >= 32 && isAllHexASCII(rem) {
+				return true
+			}
+		}
+	}
+	if v := firstHdrString(r.Header, "X-Hub-Signature-256"); len(v) >= 71 && strings.HasPrefix(v, "sha256=") && isAllHexASCII(v[7:]) {
+		return true
+	}
+	if v := firstHdrString(r.Header, "Svix-Signature"); len(v) > 24 && strings.HasPrefix(v, "v1,") && !hasUnsafeSigChars(v) {
+		if len(strings.TrimSpace(v[3:])) >= 24 {
+			return true
+		}
+	}
+	for _, hn := range [2]string{"X-Zalopay-Mac", "X-Webhook-Signature"} {
+		if v := firstHdrString(r.Header, hn); len(v) > 24 && !hasUnsafeSigChars(v) && strings.IndexByte(v, ' ') < 0 {
+			sigPart := v
+			if strings.HasPrefix(sigPart, "sha256=") {
+				sigPart = sigPart[7:]
+			} else if strings.HasPrefix(sigPart, "v1=") {
+				sigPart = sigPart[3:]
+			}
+			if len(sigPart) >= 24 {
+				return true
+			}
+		}
+	}
+	if v := firstHdrString(r.Header, "X-Gitlab-Token"); len(v) > 24 && !hasUnsafeSigChars(v) && strings.IndexByte(v, ' ') < 0 {
+		return true
+	}
+	return false
+}
+
+func extractWireHeaderOrder(r *http.Request) []string {
+	if r == nil {
+		return nil
+	}
+	raw := firstHdrString(r.Header, "X-Mazetrix-Header-Order")
+	if raw == "" {
+		return nil
+	}
+	parts := strings.Split(raw, ",")
+	out := parts[:0]
+	for _, p := range parts {
+		if t := strings.TrimSpace(p); t != "" {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+func matchSpecCanaryTag(cpath string) (string, bool) {
+	const pfx = "/api/v1/_diag_"
+	if len(cpath) != len(pfx)+8 || !strings.HasPrefix(cpath, pfx) {
+		return "", false
+	}
+	tag := cpath[len(pfx):]
+	if !isAllHexASCII(tag) {
+		return "", false
+	}
+	return tag, true
+}
+
+func (g *Gateway) verifySpecCanary(sess *core.Session, tag8 string) (string, bool) {
+	if tag8 == "" || g.tok == nil {
+		return "", false
+	}
+	lowTag := tag8
+	if hasASCIIUpper(tag8) {
+		lowTag = strings.ToLower(tag8)
+	}
+	if sess != nil && sess.ID != "" {
+		own := hex.EncodeToString(g.tok.Derive("spec-diag-canary", sess.ID)[:4])
+		if own == lowTag {
+			return sess.ID, true
+		}
+	}
+	if g.store != nil {
+		if origSID, ok := g.store.LookupSpecCanary(lowTag); ok {
+			return origSID, true
+		}
+	}
+	return "", false
+}
+
+func stripPortOnlyASCII(hostPort string) string {
+	if hostPort == "" {
+		return ""
+	}
+	if hostPort[0] == '[' {
+		if rb := strings.IndexByte(hostPort, ']'); rb > 1 {
+			return hostPort[1:rb]
+		}
+	}
+	if colon := strings.IndexByte(hostPort, ':'); colon >= 0 && strings.IndexByte(hostPort[colon+1:], ':') < 0 {
+		return hostPort[:colon]
+	}
+	return hostPort
+}
+
+func hasExternalCrossHostReferer(r *http.Request, effHost string, siteHosts []string) bool {
+	if r == nil {
+		return false
+	}
+	ref := firstHdrString(r.Header, "Referer")
+	if ref == "" || ref[0] == '/' {
+		return false
+	}
+	idx := strings.Index(ref, "://")
+	if idx <= 0 {
+		return false
+	}
+	rem := ref[idx+3:]
+	if slash := strings.IndexByte(rem, '/'); slash >= 0 {
+		rem = rem[:slash]
+	}
+	if q := strings.IndexByte(rem, '?'); q >= 0 {
+		rem = rem[:q]
+	}
+	refHost := stripPortOnlyASCII(rem)
+	if refHost == "" {
+		return false
+	}
+	targetHost := stripPortOnlyASCII(effHost)
+	if targetHost != "" && strings.EqualFold(refHost, targetHost) {
+		return false
+	}
+	if len(siteHosts) > 0 && hostMatchesConfigured(refHost, siteHosts) {
+		return false
+	}
+	return true
+}
+
+// classifyPassiveBrowserFraming identifies cross-site passive browser GET navigations and <img>
+// subresource loads with browser TLS and zero custom auth/canary headers (AB-2 anti-weaponization guard).
+func (g *Gateway) classifyPassiveBrowserFraming(r *http.Request, fpFam string) (passiveNav, passiveImg bool) {
+	if r == nil || r.Method != http.MethodGet || !isBrowserFPFamily(fpFam) {
+		return false, false
+	}
+	for _, hn := range [10]string{
+		"Authorization",
+		"Proxy-Authorization",
+		"X-Api-Key",
+		"X-Auth-Token",
+		"X-Access-Token",
+		"X-Id-Token",
+		"X-Jwt-Assertion",
+		decoy.CursorLeaseHeader,
+		steer.CanaryHeader,
+		"X-Requested-With",
+	} {
+		if firstHdrString(r.Header, hn) != "" {
+			return false, false
+		}
+	}
+	if decoy.ExtractProtocolCanary(r.Header) != "" {
+		return false, false
+	}
+	sfMode := firstHdrString(r.Header, "Sec-Fetch-Mode")
+	sfDest := firstHdrString(r.Header, "Sec-Fetch-Dest")
+	if strings.EqualFold(sfMode, "cors") || strings.EqualFold(sfDest, "empty") {
+		return false, false
+	}
+	isImg := strings.EqualFold(sfDest, "image")
+	isPassive := isImg ||
+		strings.EqualFold(sfMode, "navigate") ||
+		strings.EqualFold(sfMode, "no-cors") ||
+		strings.EqualFold(sfDest, "document") ||
+		hasExternalCrossHostReferer(r, g.effectiveReqHost(r), g.getHosts())
+	if !isPassive {
+		return false, false
+	}
+	return true, isImg
+}
+
+// shouldServeSyntheticAgentBait prevents overwriting genuine upstream 404s with synthetic 200 OK
+// OpenAPI/OIDC specs for 0-point clean human browser developers while trapping non-browser TLS and elevated sessions (FP-6).
+func (g *Gateway) shouldServeSyntheticAgentBait(r *http.Request, sess *core.Session, cfg *config.Config, bkey string) bool {
+	lb := strings.ToLower(bkey)
+	if lb == "/llms.txt" || lb == "/llms-full.txt" {
+		return true
+	}
+	if sess == nil || g.store == nil || cfg == nil {
+		return true
+	}
+	halfChal := cfg.Scoring.ChallengeAt / 2
+	if halfChal <= 0 {
+		halfChal = 15
+	}
+	if g.store.Score(sess) >= halfChal {
+		return true
+	}
+	fpFam := g.store.FPFamily(sess)
+	if fpFam == fingerprint.FamLibrary || fpFam == fingerprint.FamAutomation {
+		return true
+	}
+	if isBrowserFPFamily(fpFam) || g.store.AssetsFast(sess) > 0 ||
+		firstHdrString(r.Header, "Sec-Fetch-Mode") != "" ||
+		firstHdrString(r.Header, "Sec-Ch-Ua") != "" {
+		return false
+	}
+	return true
+}
+
+func (g *Gateway) dispositionForDecoy(sess *core.Session, ans decoyAnswer, tarpitted bool) (uint8, uint8) {
+	var arm uint8
+	if g.store != nil && sess != nil {
+		arm = uint8(g.store.SessionBanditState(sess).Arm)
+	}
+	switch {
+	case tarpitted:
+		return core.DispositionHeartbeatTarpit, arm
+	case ans.Kind == "decoy_mimic_404":
+		return core.DispositionClean404Mimic, arm
+	case strings.Contains(ans.Kind, "mirage"):
+		return core.DispositionCausalMirage, arm
+	default:
+		return core.DispositionDecoyMaze, arm
+	}
+}
+
+func (g *Gateway) buildRawWireHypothesisFields(sess *core.Session, r *http.Request, ip, cpath string, isTrapOrDecoy, isAPIRoute bool) (stack, anomMask, fwFlags, chromeMaj uint8, hostH uint32, exactPathH, kaliKey uint64, trustedSSR, highEntObj bool) {
 	rn := g.runtimeNets()
 	_, _, _, fromTrusted := resolveClientIPFast(rn, r)
 	isHTTPS := g.secureWithPeer(r, rn, fromTrusted)
 	h, _ := g.helloWithPeer(r, rn.cfg, fromTrusted)
-	rep := fingerprint.InspectRawWire(r, h, isHTTPS, g.getHosts())
+	rep := fingerprint.InspectRawWireWithOrder(r, h, isHTTPS, g.getHosts(), extractWireHeaderOrder(r))
 	stack = uint8(rep.Stack)
 	anomMask = rep.AnomMask
 	chromeMaj = rep.ChromeMajor
 	if rep.CyberStrikeBackendFetch {
-		fwFlags |= core.HypFlagCyberStrikeFetch
+		rawQ := ""
+		if r != nil && r.URL != nil {
+			rawQ = r.URL.RawQuery
+		}
+		// FP-4: Corporate SSL-decrypting proxies (FamLibrary + browser UA + stripped Sec-CH-UA)
+		// must not trigger +55 undici_raw_socket_drift on clean HTML GET page navigations unless corroborated.
+		corroborated := rep.Stack == fingerprint.StackRawSocket ||
+			rep.Stack == fingerprint.StackNodeUndici ||
+			rep.AnomMask != 0 ||
+			isTrapOrDecoy ||
+			isAPIRoute ||
+			!wantsHTML(r) ||
+			hasCandidateProbeMarkers(rawQ, "") ||
+			(sess != nil && g.store != nil && g.store.PagesFast(sess) >= 4 && g.store.AssetsFast(sess) == 0)
+		if corroborated {
+			fwFlags |= core.HypFlagCyberStrikeFetch
+		}
 	}
 	if rep.ArtexMITMProxy {
 		fwFlags |= core.HypFlagArtexMITM
@@ -2547,7 +2986,6 @@ func (g *Gateway) buildRawWireHypothesisFields(r *http.Request, ip, cpath string
 	kaliKey, hostH, exactPathH, _ = core.KaliScopeAndHostKeys(ip, effHost, cpath)
 	trustedSSR = isTrustedSSRInternalRequest(r, fromTrusted)
 	highEntObj = isHighEntropyObjectIDSegment(cpath)
-	_ = isTrapOrDecoy
 	return
 }
 
@@ -2669,8 +3107,8 @@ func (g *Gateway) observeHypothesisOutcome(sess *core.Session, r *http.Request, 
 	if shape.RouteHash == 0 {
 		return
 	}
-	authHash, authKind, cookieAuthHash, mzSIDHash, net32or64, net24or48 := core.ExtractAuthAndNetKeysEx(r, sess.IP, cfg.Deception.Persona.SessionCookieName, 0)
-	tStack, anomMask, fwFlags, chromeMaj, hostH, exactPathH, kaliKey, trustedSSR, highEntObj := g.buildRawWireHypothesisFields(r, sess.IP, cpath, false)
+	authHash, authKind, cookieAuthHash, mzSIDHash, net32or64, net24or48 := core.ExtractAuthAndNetKeysEx(r, sess.IP, cfg.Deception.Persona.SessionCookieName, hyp.Seed())
+	tStack, anomMask, fwFlags, chromeMaj, hostH, exactPathH, kaliKey, trustedSSR, highEntObj := g.buildRawWireHypothesisFields(sess, r, sess.IP, cpath, false, shape.IsAPI)
 	hypIn := core.HypothesisInput{
 		NowNs:            g.store.ClockNow().UnixNano(),
 		Method:           r.Method,
@@ -2682,6 +3120,7 @@ func (g *Gateway) observeHypothesisOutcome(sess *core.Session, r *http.Request, 
 		SkipRateLimit:    rule != nil && rule.SkipRateLimit,
 		IsSharedIP:       g.IsSharedIP(sess.IP),
 		Assets:           g.store.AssetsFast(sess),
+		Requests:         g.store.RequestsFast(sess),
 		AuthHash:         authHash,
 		AuthKind:         authKind,
 		CookieAuthHash:   cookieAuthHash,
@@ -2734,12 +3173,15 @@ func (g *Gateway) collectFastWithAgenticBody(sess *core.Session, r *http.Request
 	skipRate := rule != nil && rule.SkipRateLimit
 
 	isTrap := !good && !assetPath && trapHint
+	isSourceMap := assetPath && strings.HasSuffix(strings.ToLower(cpath), ".map")
+	webhookSigned := hasValidWebhookSignature(r)
 
 	batch := core.CollectBatchParams{
+		Method:             r.Method,
 		Path:               cpath,
 		Accept:             firstHdrString(r.Header, "Accept"),
 		UA:                 ua,
-		RecordAsset:        assetPath,
+		RecordAsset:        assetPath && !isSourceMap,
 		IsAsset:            assetPath,
 		IsTrap:             isTrap,
 		GoodBot:            good,
@@ -2755,14 +3197,22 @@ func (g *Gateway) collectFastWithAgenticBody(sess *core.Session, r *http.Request
 	}
 
 	opts := inspectOptionsForRule(rule)
-	for _, f := range detect.InspectWithOptions(r, body, gb, opts) {
+	inspectBody := body
+	if webhookSigned {
+		// FP-7: Signed webhooks bypass generic body SQLi/XSS regexes & library_ua penalties while keeping URL/header & OAST checks active.
+		inspectBody = ""
+	}
+	for _, f := range detect.InspectWithOptions(r, inspectBody, gb, opts) {
+		if webhookSigned && (f.Name == "library_ua" || f.Name == "unusual_ua" || f.Name == "no_accept") {
+			continue
+		}
 		if f.Tag != "" {
 			batch.AddTag(f.Tag)
 		}
 		pts := g.pts(f.Name, f.Points)
 		var expClass, oastDom, pocSHA string
 		if !monitorOnly && pts > 0 && strings.HasPrefix(f.Name, "payload_") {
-			fp := detect.ExtractForensicPoC(r, cpath, body, f.Name, "", cfg.Detection.SanctionedAudit.EffectiveHeaderName())
+			fp := detect.ExtractForensicPoC(r, cpath, inspectBody, f.Name, "", cfg.Detection.SanctionedAudit.EffectiveHeaderName())
 			expClass, oastDom, pocSHA = fp.ExploitClass, fp.OASTDomain, fp.PoCSHA256
 		}
 		batch.AddSignal(core.CollectSignal{
@@ -2792,6 +3242,20 @@ func (g *Gateway) collectFastWithAgenticBody(sess *core.Session, r *http.Request
 		RouteAllow:                rule != nil && rule.Action == "allow",
 		SkipPayloadClasses:        opts.SkipPayloadClasses,
 	})
+	if !monitorOnly {
+		if harness, hit := decoy.InspectShibbolethRedaction(r); hit {
+			g.store.SetHarnessFamily(sess, harness)
+			batch.AddTag("ai_agent")
+			batch.AddSignal(core.CollectSignal{
+				Name:         "shibboleth_harness",
+				Points:       g.pts("shibboleth_harness", 85),
+				Once:         true,
+				Path:         cpath,
+				Detail:       "secret-redaction shibboleth tripwire matched harness=" + harness,
+				ExploitClass: "shibboleth_tripwire",
+			})
+		}
+	}
 	for i := 0; i < agenticRes.Count; i++ {
 		af := agenticRes.Findings[i]
 		if af.Tag != "" {
@@ -2825,12 +3289,12 @@ func (g *Gateway) collectFastWithAgenticBody(sess *core.Session, r *http.Request
 			if r.URL != nil && r.URL.RawQuery != "" {
 				shape = detect.AugmentRouteShapeWithQuery(shape, r.URL.RawQuery)
 			}
-			authHash, authKind, cookieAuthHash, mzSIDHash, net32or64, net24or48 := core.ExtractAuthAndNetKeysEx(r, sess.IP, cfg.Deception.Persona.SessionCookieName, 0)
+			authHash, authKind, cookieAuthHash, mzSIDHash, net32or64, net24or48 := core.ExtractAuthAndNetKeysEx(r, sess.IP, cfg.Deception.Persona.SessionCookieName, hyp.Seed())
 			bodyHash := uint64(0)
 			if body != "" && (r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodPatch || r.Method == http.MethodDelete) {
 				bodyHash = core.HashBody64(body)
 			}
-			tStack, anomMask, fwFlags, chromeMaj, hostH, exactPathH, kaliKey, trustedSSR, highEntObj := g.buildRawWireHypothesisFields(r, sess.IP, cpath, isTrap)
+			tStack, anomMask, fwFlags, chromeMaj, hostH, exactPathH, kaliKey, trustedSSR, highEntObj := g.buildRawWireHypothesisFields(sess, r, sess.IP, cpath, isTrap, shape.IsAPI)
 			hypRes := hyp.ObserveRequest(core.HypothesisInput{
 				NowNs:            g.store.ClockNow().UnixNano(),
 				Method:           r.Method,
@@ -2844,6 +3308,7 @@ func (g *Gateway) collectFastWithAgenticBody(sess *core.Session, r *http.Request
 				SkipRateLimit:    skipRate,
 				IsSharedIP:       sharedIP,
 				Assets:           g.store.AssetsFast(sess),
+				Requests:         g.store.RequestsFast(sess) + 1,
 				BodyHash:         bodyHash,
 				AuthHash:         authHash,
 				AuthKind:         authKind,
@@ -2913,9 +3378,11 @@ func (g *Gateway) collectFastWithAgenticBody(sess *core.Session, r *http.Request
 
 	// AI Canary check (zero-alloc guard when neither trace header nor query param is present).
 	var cands [8]string
+	var candFromHdr [8]bool
 	candN := 0
 	if v := firstHdrString(r.Header, steer.CanaryHeader); v != "" {
 		cands[candN] = v
+		candFromHdr[candN] = true
 		candN++
 	}
 	if rawQuery != "" && strings.Contains(rawQuery, steer.CanaryParam+"=") {
@@ -2930,6 +3397,7 @@ func (g *Gateway) collectFastWithAgenticBody(sess *core.Session, r *http.Request
 			rotHdr, rotParam := steer.CanaryNames(cfg.Secret, ts, cfg.Deception.Polymorphic.RotatePeriodDays)
 			if v := firstHdrString(r.Header, rotHdr); v != "" && candN < len(cands) {
 				cands[candN] = v
+				candFromHdr[candN] = true
 				candN++
 			}
 			if rawQuery != "" && strings.Contains(rawQuery, rotParam+"=") && candN < len(cands) {
@@ -2942,12 +3410,14 @@ func (g *Gateway) collectFastWithAgenticBody(sess *core.Session, r *http.Request
 	}
 
 	canaryHit := false
+	canaryViaHdr := false
 	var canarySrc string
 	if candN > 0 {
 		code := g.maze.CanaryCode(sess.ID)
 		for i := 0; i < candN; i++ {
 			if cands[i] == code {
 				canaryHit = true
+				canaryViaHdr = candFromHdr[i]
 				break
 			}
 		}
@@ -2956,11 +3426,13 @@ func (g *Gateway) collectFastWithAgenticBody(sess *core.Session, r *http.Request
 				cv := cands[i]
 				if origSID, ok := steer.VerifyCanary(cfg.Secret, cv); ok {
 					canaryHit = true
+					canaryViaHdr = candFromHdr[i]
 					canarySrc = origSID
 					break
 				}
 				if origSID, ok := g.tok.Verify("canary", cv); ok {
 					canaryHit = true
+					canaryViaHdr = candFromHdr[i]
 					canarySrc = origSID
 					break
 				}
@@ -2971,6 +3443,26 @@ func (g *Gateway) collectFastWithAgenticBody(sess *core.Session, r *http.Request
 	tenant := cfg.SiteName
 	if tenant == "" {
 		tenant = "default"
+	}
+	passiveNav, passiveImg := g.classifyPassiveBrowserFraming(r, batchRes.FPFamily)
+
+	// W9: Cookie-less Wordlist-Cursor & Prefix Relay Handoff across rotating proxy /24s (0 allocs on clean pages!).
+	// AB-2 anti-weaponization: never record or join passive cross-site browser navigations / <img> subresources.
+	if !good && !assetPath && !isSafeRoute && !monitorOnly && !passiveNav && !passiveImg && g.store != nil {
+		needRelayCheck := g.store.RequestsFast(sess) <= 4 && core.ReconWordlistIndex(cpath) >= 0
+		needRelayRec := batchRes.Level >= core.Challenge || isTrap
+		if needRelayCheck || needRelayRec {
+			effHost := g.effectiveReqHost(r)
+			hdrSig := core.ComputeHeaderOrderSig(r, extractWireHeaderOrder(r))
+			if g.store.RequestsFast(sess) <= 4 {
+				if _, linked := g.store.CheckRelayHandoff(sess, tenant, effHost, cpath, "", hdrSig); linked {
+					batchRes.Level = g.store.Level(sess)
+				}
+			}
+			if batchRes.Level >= core.Challenge || isTrap {
+				g.store.RecordRelayCursor(sess, effHost, cpath, "", hdrSig, true)
+			}
+		}
 	}
 
 	// C2/C3: Verified decoy _csrf_token replayed across sessions/IPs forms a hard tenant-scoped Actor link.
@@ -2997,7 +3489,14 @@ func (g *Gateway) collectFastWithAgenticBody(sess *core.Session, r *http.Request
 	}
 
 	if canaryHit {
-		if g.store.Tag(sess, "ai_agent") {
+		if !canaryViaHdr && passiveNav {
+			// AB-2: Downgrade cross-site passive browser GET query canary (?mz_ref=) to soft PoW-escapable session signal.
+			g.store.CountSafety("framing_blocked")
+			if canarySrc != "" && canarySrc != sess.ID {
+				g.store.LinkActorSoft(tenant, "canary:"+canarySrc, sess, g.store.ByID(canarySrc), cpath, "passive browser GET framing guard: cross-site query canary")
+			}
+			batchRes.Level = g.store.Once(sess, "framing_canary_query", cfg.Scoring.ChallengeAt, cpath, "passive browser GET query canary downgraded from hard trap")
+		} else if g.store.Tag(sess, "ai_agent") {
 			detail := "followed an instruction hidden in a decoy: the client is driven by a language model"
 			if canarySrc != "" && canarySrc != sess.ID {
 				detail += fmt.Sprintf(" (cross-IP canary issued to session %s)", canarySrc)
@@ -3014,11 +3513,19 @@ func (g *Gateway) collectFastWithAgenticBody(sess *core.Session, r *http.Request
 		pcanQ = r.URL.Query().Get("api_version")
 	}
 	if pcanHdr != "" || pcanQ != "" {
-		for _, pv := range [2]string{pcanHdr, pcanQ} {
+		for idx, pv := range [2]string{pcanHdr, pcanQ} {
 			if pv == "" {
 				continue
 			}
 			if origSID, ok := decoy.VerifyProtocolCanary(g.tok, pv); ok {
+				if idx == 1 && pcanHdr == "" && passiveNav {
+					g.store.CountSafety("framing_blocked")
+					if origSID != "" && origSID != sess.ID {
+						g.store.LinkActorSoft(tenant, "pcan:"+origSID, sess, g.store.ByID(origSID), cpath, "passive browser GET framing guard: query protocol canary")
+					}
+					batchRes.Level = g.store.Once(sess, "framing_canary_query", cfg.Scoring.ChallengeAt, cpath, "passive browser GET protocol canary query downgraded")
+					break
+				}
 				g.store.Tag(sess, "ai_agent")
 				g.store.Tag(sess, "honeytoken_user")
 				detail := fmt.Sprintf("presented decoy protocol version bound to session %s", origSID)
@@ -3043,11 +3550,19 @@ func (g *Gateway) collectFastWithAgenticBody(sess *core.Session, r *http.Request
 		leaseQ = r.URL.Query().Get(decoy.CursorLeaseParam)
 	}
 	if leaseHdr != "" || leaseQ != "" {
-		for _, lv := range [2]string{leaseHdr, leaseQ} {
+		for idx, lv := range [2]string{leaseHdr, leaseQ} {
 			if lv == "" {
 				continue
 			}
 			if origSID, _, ok := decoy.VerifyCursorLease(g.tok, lv); ok {
+				if idx == 1 && leaseHdr == "" && passiveNav {
+					g.store.CountSafety("framing_blocked")
+					if origSID != "" && origSID != sess.ID {
+						g.store.LinkActorSoft(tenant, "lease:"+origSID, sess, g.store.ByID(origSID), cpath, "passive browser GET framing guard: query cursor_lease")
+					}
+					batchRes.Level = g.store.Once(sess, "framing_canary_query", cfg.Scoring.ChallengeAt, cpath, "passive browser GET cursor_lease query downgraded")
+					break
+				}
 				g.store.Tag(sess, "ai_agent")
 				g.store.Tag(sess, "honeytoken_user")
 				detail := fmt.Sprintf("presented decoy cursor_lease bound to session %s", origSID)
@@ -3092,6 +3607,7 @@ func (g *Gateway) collectFastWithAgenticBody(sess *core.Session, r *http.Request
 		}
 		var kidSID, kidVal string
 		kidMatched := false
+		kidQueryOnly := false
 		for _, hn := range [9]string{
 			"Authorization",
 			"Proxy-Authorization",
@@ -3113,30 +3629,39 @@ func (g *Gateway) collectFastWithAgenticBody(sess *core.Session, r *http.Request
 				break
 			}
 		}
-		if !kidMatched && len(rawQuery) >= 25 {
-			if sid, kv, ok := checkJWKSKid(rawQuery); ok {
-				kidSID, kidVal, kidMatched = sid, kv, true
-			}
-		}
 		if !kidMatched && len(body) >= 25 {
 			if sid, kv, ok := checkJWKSKid(body); ok {
 				kidSID, kidVal, kidMatched = sid, kv, true
 			}
 		}
-		if kidMatched {
-			g.store.Tag(sess, "ai_agent")
-			g.store.Tag(sess, "honeytoken_user")
-			detail := fmt.Sprintf("presented JWT with decoy JWKS kid %s bound to session %s", kidVal, kidSID)
-			if src := g.store.ByID(kidSID); src != nil && src != sess {
-				detail += fmt.Sprintf(" (first issued to %s)", g.store.View(src).IP)
-				g.store.Note(src, "jwks_kid_reused", cpath, "decoy JWKS kid reused by session "+sess.ID)
-				g.store.LinkActorHard(tenant, "jwks:"+kidSID, sess, src, cpath, "cross-IP JWKS kid-confusion pivot")
-				g.store.RecordBanditOutcome(src, aidirector.Outcome{TokenReplayed: true, VirtualHops: 1})
-			} else if kidSID != sess.ID {
-				g.store.LinkActorHard(tenant, "jwks:"+kidSID, sess, nil, cpath, "cross-IP JWKS kid-confusion pivot")
+		if !kidMatched && len(rawQuery) >= 25 {
+			if sid, kv, ok := checkJWKSKid(rawQuery); ok {
+				kidSID, kidVal, kidMatched = sid, kv, true
+				kidQueryOnly = true
 			}
-			g.store.RecordBanditOutcome(sess, aidirector.Outcome{TokenReplayed: true, VirtualHops: 1})
-			batchRes.Level = g.store.Once(sess, "jwks_kid_pivot", g.pts("jwks_kid_pivot", cfg.Scoring.DeceiveAt+20), cpath, detail)
+		}
+		if kidMatched {
+			if kidQueryOnly && passiveNav {
+				g.store.CountSafety("framing_blocked")
+				if kidSID != "" && kidSID != sess.ID {
+					g.store.LinkActorSoft(tenant, "jwks:"+kidSID, sess, g.store.ByID(kidSID), cpath, "passive browser GET framing guard: query JWKS kid")
+				}
+				batchRes.Level = g.store.Once(sess, "framing_canary_query", cfg.Scoring.ChallengeAt, cpath, "passive browser GET query JWKS kid downgraded")
+			} else {
+				g.store.Tag(sess, "ai_agent")
+				g.store.Tag(sess, "honeytoken_user")
+				detail := fmt.Sprintf("presented JWT with decoy JWKS kid %s bound to session %s", kidVal, kidSID)
+				if src := g.store.ByID(kidSID); src != nil && src != sess {
+					detail += fmt.Sprintf(" (first issued to %s)", g.store.View(src).IP)
+					g.store.Note(src, "jwks_kid_reused", cpath, "decoy JWKS kid reused by session "+sess.ID)
+					g.store.LinkActorHard(tenant, "jwks:"+kidSID, sess, src, cpath, "cross-IP JWKS kid-confusion pivot")
+					g.store.RecordBanditOutcome(src, aidirector.Outcome{TokenReplayed: true, VirtualHops: 1})
+				} else if kidSID != sess.ID {
+					g.store.LinkActorHard(tenant, "jwks:"+kidSID, sess, nil, cpath, "cross-IP JWKS kid-confusion pivot")
+				}
+				g.store.RecordBanditOutcome(sess, aidirector.Outcome{TokenReplayed: true, VirtualHops: 1})
+				batchRes.Level = g.store.Once(sess, "jwks_kid_pivot", g.pts("jwks_kid_pivot", cfg.Scoring.DeceiveAt+20), cpath, detail)
+			}
 		}
 	}
 
@@ -3153,37 +3678,29 @@ func (g *Gateway) collectFastWithAgenticBody(sess *core.Session, r *http.Request
 		"Cookie",
 		"X-Amz-Security-Token",
 	}
-	mayHaveToken := g.tok.MayContainToken(rawQuery) || g.tok.MayContainToken(body)
+	queryMayHaveToken := g.tok.MayContainToken(rawQuery)
+	bodyMayHaveToken := g.tok.MayContainToken(body)
+	hdrMayHaveToken := false
 	hasBasicAuth := false
-	if !mayHaveToken {
-		for _, hn := range tokenScanHeaders {
-			for _, v := range r.Header[hn] {
-				if hn == "Authorization" && len(v) >= 6 && strings.EqualFold(v[:6], "Basic ") {
-					hasBasicAuth = true
-					mayHaveToken = true
-					break
-				}
-				if g.tok.MayContainToken(v) {
-					mayHaveToken = true
-					break
-				}
+	for _, hn := range tokenScanHeaders {
+		for _, v := range r.Header[hn] {
+			if hn == "Authorization" && len(v) >= 6 && strings.EqualFold(v[:6], "Basic ") {
+				hasBasicAuth = true
+				hdrMayHaveToken = true
+				break
 			}
-			if mayHaveToken {
+			if g.tok.MayContainToken(v) {
+				hdrMayHaveToken = true
 				break
 			}
 		}
-	} else {
-		for _, v := range r.Header["Authorization"] {
-			if len(v) >= 6 && strings.EqualFold(v[:6], "Basic ") {
-				hasBasicAuth = true
-				break
-			}
+		if hdrMayHaveToken && hasBasicAuth {
+			break
 		}
 	}
+	mayHaveToken := queryMayHaveToken || bodyMayHaveToken || hdrMayHaveToken
 	if mayHaveToken {
 		var hb strings.Builder
-		hb.WriteString(rawQuery)
-		hb.WriteByte('\n')
 		for _, hn := range tokenScanHeaders {
 			for _, v := range r.Header[hn] {
 				hb.WriteString(v)
@@ -3199,12 +3716,36 @@ func (g *Gateway) collectFastWithAgenticBody(sess *core.Session, r *http.Request
 				hb.WriteString(pass)
 			}
 		}
-		hay := hb.String()
-		decHay := detect.TolerantUnescape(hay)
-		if decHay != hay {
-			hay += "\n" + decHay
+		nonQueryHay := hb.String()
+		decNonQuery := detect.TolerantUnescape(nonQueryHay)
+		if decNonQuery != nonQueryHay {
+			nonQueryHay += "\n" + decNonQuery
 		}
-		for _, h := range g.tok.Scan(hay) {
+		nonQueryHits := g.tok.Scan(nonQueryHay)
+		queryOnly := len(nonQueryHits) == 0
+		hits := nonQueryHits
+		if queryMayHaveToken {
+			qHay := rawQuery
+			if decQ := detect.TolerantUnescape(rawQuery); decQ != rawQuery {
+				qHay += "\n" + decQ
+			}
+			qHits := g.tok.Scan(qHay)
+			if queryOnly {
+				hits = qHits
+			} else if len(qHits) > 0 {
+				hits = append(hits, qHits...)
+			}
+		}
+		for _, h := range hits {
+			if queryOnly && passiveNav {
+				// AB-2: Cross-site passive browser GET (?q=<honeytoken>) downgraded to soft PoW-escapable session signal.
+				g.store.CountSafety("framing_blocked")
+				if h.SessionID != "" && h.SessionID != sess.ID {
+					g.store.LinkActorSoft(tenant, "tok:"+h.SessionID, sess, g.store.ByID(h.SessionID), cpath, "passive browser GET framing guard: query honeytoken")
+				}
+				batchRes.Level = g.store.Once(sess, "framing_honeytoken_query", cfg.Scoring.ChallengeAt, cpath, "passive browser GET query honeytoken downgraded from hard trap")
+				continue
+			}
 			g.store.Count("honeytoken")
 			g.store.Tag(sess, "honeytoken_user")
 			detail := fmt.Sprintf("%s token issued to session %s", h.Kind, h.SessionID)
@@ -3306,18 +3847,42 @@ func (g *Gateway) challenge(w http.ResponseWriter, r *http.Request, sess *core.S
 	}
 	setNoStoreHeaders(w.Header(), r, cfg)
 	status := cfg.EffectivePoWChallengeStatus()
+	disp := core.DispositionChallengePoW
+	if status == http.StatusTooManyRequests {
+		disp = core.DispositionChallenge429
+	}
 	if !wantsHTML(r) {
+		chalURL := g.externalInternalPrefix(r) + "/challenge"
+		w.Header().Set("X-Mazetrix-Challenge-URL", chalURL)
+		w.Header().Set("Access-Control-Expose-Headers", "X-Mazetrix-Challenge-URL")
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(status)
 		io.WriteString(w, `{"error":"verification_required"}`+"\n")
+		g.store.RecordChallengeHop(sess, r.Method, CanonicalPath(r.URL.Path), uint16(status), disp)
 		return
 	}
+	g.writeChallengePage(w, r, sess, status)
+	g.store.RecordChallengeHop(sess, r.Method, CanonicalPath(r.URL.Path), uint16(status), disp)
+}
+
+func (g *Gateway) renderChallengeHTML(w http.ResponseWriter, r *http.Request, sess *core.Session) {
+	cfg := g.Config()
+	setNoStoreHeaders(w.Header(), r, cfg)
+	g.writeChallengePage(w, r, sess, http.StatusOK)
+}
+
+func (g *Gateway) writeChallengePage(w http.ResponseWriter, r *http.Request, sess *core.Session, status int) {
+	cfg := g.Config()
 	d := g.difficulty(sess)
 	ch := g.pow.Issue("gate", sess.ID, d)
 	pre := cfg.InternalPrefix()
 	fp := g.forwardedPrefix(r)
 	extPre := fp + pre
-	ret := safeReturn(r.URL.RequestURI(), pre)
+	rawRet := r.URL.RequestURI()
+	if qRet := r.URL.Query().Get("r"); qRet != "" {
+		rawRet = qRet
+	}
+	ret := safeReturn(rawRet, pre)
 	if fp != "" && !strings.HasPrefix(ret, fp+"/") && ret != fp {
 		if ret == "/" {
 			ret = fp + "/"
@@ -3706,7 +4271,11 @@ func (g *Gateway) renderDecoyAnswerWithMode(r *http.Request, sess *core.Session,
 		if clientIP == "" {
 			clientIP = g.ClientIP(r)
 		}
-		authHash, authKind, _, net32or64, _ := core.ExtractAuthAndNetKeys(r, clientIP, cfg.Deception.Persona.SessionCookieName, 0)
+		var hypSeed uint64
+		if g.store != nil && g.store.Hypothesis() != nil {
+			hypSeed = g.store.Hypothesis().Seed()
+		}
+		authHash, authKind, _, net32or64, _ := core.ExtractAuthAndNetKeys(r, clientIP, cfg.Deception.Persona.SessionCookieName, hypSeed)
 		pcan := decoy.ExtractProtocolCanary(r.Header)
 		if pcan == "" && r.URL != nil && strings.Contains(r.URL.RawQuery, "api_version=") {
 			pcan = r.URL.Query().Get("api_version")
@@ -3905,6 +4474,7 @@ func (g *Gateway) serveCoolDown(w http.ResponseWriter, r *http.Request, sess *co
 	g.writeMaybeGzip(w, r, status, contentType, body)
 	if sess != nil {
 		g.store.Decoy(sess, int64(len(body)), 0, 0)
+		g.store.AnnotateLastHop(sess, uint16(status), core.DispositionCoolDown503, 0)
 	}
 }
 
@@ -3915,9 +4485,11 @@ func (g *Gateway) serveUpstream404(w http.ResponseWriter, r *http.Request, sess 
 	if code, ct, body, ok := g.mimic.notFound(); ok {
 		h.Set("Content-Type", ct)
 		g.writeMaybeGzip(w, r, code, ct, body)
+		g.store.AnnotateLastHop(sess, uint16(code), core.DispositionClean404Mimic, 0)
 		return
 	}
 	http.NotFound(w, r)
+	g.store.AnnotateLastHop(sess, http.StatusNotFound, core.DispositionClean404Mimic, 0)
 }
 
 func isCompressibleCT(ct string) bool {
@@ -4106,10 +4678,12 @@ func (g *Gateway) serveDecoyFast(w http.ResponseWriter, r *http.Request, sess *c
 		h.Set(k, v)
 	}
 	refPath := extractLocalRefererPath(r)
+	disp, arm := g.dispositionForDecoy(sess, ans, false)
 	if ans.Location != "" {
 		h.Set("Location", ans.Location)
 		w.WriteHeader(ans.Status)
 		g.store.DecoyHop(sess, r.Method, p, refPath, ans.Kind, 0, 0, gen)
+		g.store.AnnotateLastHop(sess, uint16(ans.Status), disp, arm)
 		return
 	}
 	if ans.ContentType != "" {
@@ -4121,15 +4695,18 @@ func (g *Gateway) serveDecoyFast(w http.ResponseWriter, r *http.Request, sess *c
 			w.WriteHeader(ans.Status)
 			n, _ := w.Write(chunk)
 			g.store.DecoyHop(sess, r.Method, p, refPath, ans.Kind, int64(n), 0, gen)
+			g.store.AnnotateLastHop(sess, uint16(ans.Status), disp, arm)
 			return
 		}
 		n := g.writeMaybeGzip(w, r, ans.Status, ans.ContentType, ans.Body)
 		g.store.DecoyHop(sess, r.Method, p, refPath, ans.Kind, n, 0, gen)
+		g.store.AnnotateLastHop(sess, uint16(ans.Status), disp, arm)
 		g.store.RecordBanditOutcome(sess, aidirector.Outcome{VirtualHops: 1})
 		return
 	}
 	w.WriteHeader(ans.Status)
 	g.store.DecoyHop(sess, r.Method, p, refPath, ans.Kind, 0, 0, gen)
+	g.store.AnnotateLastHop(sess, uint16(ans.Status), disp, arm)
 }
 
 func (g *Gateway) serveDecoy(w http.ResponseWriter, r *http.Request, sess *core.Session, body string) {
@@ -4194,7 +4771,9 @@ func (g *Gateway) serveDecoy(w http.ResponseWriter, r *http.Request, sess *core.
 	if ans.Location != "" {
 		h.Set("Location", ans.Location)
 		w.WriteHeader(ans.Status)
+		disp, arm := g.dispositionForDecoy(sess, ans, false)
 		g.store.DecoyHop(sess, r.Method, p, refPath, ans.Kind, 0, 0, gen)
+		g.store.AnnotateLastHop(sess, uint16(ans.Status), disp, arm)
 		return
 	}
 	if ans.ContentType != "" {
@@ -4202,13 +4781,17 @@ func (g *Gateway) serveDecoy(w http.ResponseWriter, r *http.Request, sess *core.
 	}
 	if r.Method == http.MethodHead {
 		w.WriteHeader(ans.Status)
+		disp, arm := g.dispositionForDecoy(sess, ans, false)
 		g.store.DecoyHop(sess, r.Method, p, refPath, ans.Kind, 0, 0, gen)
+		g.store.AnnotateLastHop(sess, uint16(ans.Status), disp, arm)
 		return
 	}
 	if ans.Stream != nil {
 		w.WriteHeader(ans.Status)
 		held, n := g.tarpit.StreamForIP(r.Context(), w, sess.IP, ans.Stream)
+		disp, arm := g.dispositionForDecoy(sess, ans, true)
 		g.store.DecoyHop(sess, r.Method, p, refPath, ans.Kind, n, held, gen)
+		g.store.AnnotateLastHop(sess, uint16(ans.Status), disp, arm)
 		g.store.RecordBanditOutcome(sess, aidirector.Outcome{VirtualHops: 1, HoldMs: held.Milliseconds()})
 		return
 	}
@@ -4217,7 +4800,9 @@ func (g *Gateway) serveDecoy(w http.ResponseWriter, r *http.Request, sess *core.
 		if df, okHB := isStreamingHeartbeatEligibleRequest(r, p, ans); okHB {
 			cohortKey := g.cohortKeyForTarpit(sess, sess.IP)
 			if held, n, acq := g.tarpit.WriteHeartbeatForIP(r.Context(), w, sess.IP, cohortKey, df, ans.Body, 8); acq {
+				disp, arm := g.dispositionForDecoy(sess, ans, true)
 				g.store.DecoyHop(sess, r.Method, p, refPath, ans.Kind, n, held, gen)
+				g.store.AnnotateLastHop(sess, uint16(ans.Status), disp, arm)
 				g.store.RecordBanditOutcome(sess, aidirector.Outcome{VirtualHops: 1, HoldMs: held.Milliseconds()})
 				return
 			}
@@ -4234,13 +4819,17 @@ func (g *Gateway) serveDecoy(w http.ResponseWriter, r *http.Request, sess *core.
 		case <-time.After(jitter):
 		}
 		n := g.writeMaybeGzip(w, r, ans.Status, ans.ContentType, ans.Body)
+		disp, arm := g.dispositionForDecoy(sess, ans, false)
 		g.store.DecoyHop(sess, r.Method, p, refPath, ans.Kind, n, jitter, gen)
+		g.store.AnnotateLastHop(sess, uint16(ans.Status), disp, arm)
 		g.store.RecordBanditOutcome(sess, aidirector.Outcome{VirtualHops: 1})
 		return
 	}
 	w.WriteHeader(ans.Status)
 	held, n := g.tarpit.WriteForIP(r.Context(), w, sess.IP, ans.Body)
+	disp, arm := g.dispositionForDecoy(sess, ans, true)
 	g.store.DecoyHop(sess, r.Method, p, refPath, ans.Kind, n, held, gen)
+	g.store.AnnotateLastHop(sess, uint16(ans.Status), disp, arm)
 	g.store.RecordBanditOutcome(sess, aidirector.Outcome{VirtualHops: 1, HoldMs: held.Milliseconds()})
 }
 
@@ -4360,7 +4949,13 @@ func (g *Gateway) modifyResponse(resp *http.Response) error {
 		}
 	}
 
-	if !exempt && !routeAllow && !routeMonitor && !isAsset(cpath) {
+	if !exempt && !routeAllow && !routeMonitor && resp.StatusCode == http.StatusOK &&
+		(strings.HasSuffix(strings.ToLower(cpath), ".map") || isOpenAPISpecPath(cpath)) {
+		g.store.RecordSpecFetch(sess)
+	}
+
+	assetResp := isAsset(cpath)
+	if !exempt && !routeAllow && !routeMonitor && !assetResp {
 		if (resp.StatusCode >= 200 && resp.StatusCode < 300) ||
 			resp.StatusCode == http.StatusBadRequest ||
 			resp.StatusCode == http.StatusUnauthorized ||
@@ -4373,11 +4968,10 @@ func (g *Gateway) modifyResponse(resp *http.Response) error {
 		}
 	}
 
-	// P0-04 & GAP-A8: Do not inject AgentBait in global/per-route monitor mode or for exempt clients.
-	// T13 / Round-2 parity: compress AgentBait answers using the exact writeMaybeGzip predicate so
-	// Observe-level and Deceive-level responses have identical Content-Encoding: gzip & Server parity!
+	// P0-04 & GAP-A8 & FP-6: Do not inject AgentBait in global/per-route monitor mode, for exempt clients,
+	// or for 0-point clean browser developers hitting /openapi.json or OIDC discovery on upstream 404.
 	if resp.StatusCode == http.StatusNotFound && cfg.Deception.AgentBait && cfg.Scoring.Enforce != "log_only" && !routeMonitor && !routeAllow && !exempt {
-		if bkey, ct, ok := baitFileContentType(cfg, cpath); ok && (r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions) {
+		if bkey, ct, ok := baitFileContentType(cfg, cpath); ok && (r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions) && g.shouldServeSyntheticAgentBait(r, sess, cfg, bkey) {
 			if cfg.Deception.MimicSite && g.mimic != nil {
 				_ = g.mimic.get()
 			}
@@ -4396,6 +4990,7 @@ func (g *Gateway) modifyResponse(resp *http.Response) error {
 				resp.Body = io.NopCloser(bytes.NewReader(nil))
 				resp.ContentLength = 0
 				resp.Header = hdr
+				g.store.AnnotateLastHop(sess, uint16(ans.Status), core.DispositionDecoyMaze, 0)
 				return nil
 			}
 			if ans.ContentType != "" {
@@ -4411,9 +5006,10 @@ func (g *Gateway) modifyResponse(resp *http.Response) error {
 				hdr.Set("Content-Length", strconv.Itoa(len(outBody)))
 			}
 			resp.Header = hdr
+			g.store.AnnotateLastHop(sess, uint16(ans.Status), core.DispositionDecoyMaze, 0)
 			return nil
 		}
-		if _, _, allowPost, ok := decoy.IsAgentDiscoveryPath(cpath, cfg.Network.CaseInsensitivePath); ok && allowPost {
+		if _, _, allowPost, ok := decoy.IsAgentDiscoveryPath(cpath, cfg.Network.CaseInsensitivePath); ok && allowPost && g.shouldServeSyntheticAgentBait(r, sess, cfg, cpath) {
 			if cfg.Deception.MimicSite && g.mimic != nil {
 				_ = g.mimic.get()
 			}
@@ -4432,6 +5028,7 @@ func (g *Gateway) modifyResponse(resp *http.Response) error {
 				resp.Body = io.NopCloser(bytes.NewReader(nil))
 				resp.ContentLength = 0
 				resp.Header = hdr
+				g.store.AnnotateLastHop(sess, uint16(ans.Status), core.DispositionDecoyMaze, 0)
 				return nil
 			}
 			if ans.ContentType != "" {
@@ -4447,6 +5044,7 @@ func (g *Gateway) modifyResponse(resp *http.Response) error {
 				hdr.Set("Content-Length", strconv.Itoa(len(outBody)))
 			}
 			resp.Header = hdr
+			g.store.AnnotateLastHop(sess, uint16(ans.Status), core.DispositionDecoyMaze, 0)
 			return nil
 		}
 	}
@@ -4463,9 +5061,13 @@ func (g *Gateway) modifyResponse(resp *http.Response) error {
 		}
 		if matched {
 			ip := g.ClientIP(r)
-			if g.IsSharedIP(ip) && g.store.Level(sess) == core.Observe && !g.store.HasTag(sess, "ai_agent") {
-				// AP-12: Shared-IP first hit on static decoy/404 is gated to Challenge (never instant Deceive).
-				g.sig(sess, "trap_link_shared", cfg.Scoring.ChallengeAt, cpath, "shared-IP client accessed static decoy path", true)
+			_, passiveImg := g.classifyPassiveBrowserFraming(r, g.store.FPFamily(sess))
+			if passiveImg || (g.IsSharedIP(ip) && g.store.Level(sess) == core.Observe && !g.store.HasTag(sess, "ai_agent") && !g.store.HasTag(sess, "automation")) {
+				if passiveImg {
+					g.store.CountSafety("framing_blocked")
+				}
+				// AP-12 / AB-2: Shared-IP or passive <img> subresource first hit on static decoy/404 is gated to Challenge (never instant Deceive).
+				g.sig(sess, "trap_link_shared", cfg.Scoring.ChallengeAt, cpath, "shared-IP or passive image subresource accessed static decoy path", true)
 				mw := &memResponseWriter{h: make(http.Header), code: http.StatusOK}
 				g.challenge(mw, r, sess)
 				resp.Body.Close()
@@ -4480,6 +5082,10 @@ func (g *Gateway) modifyResponse(resp *http.Response) error {
 			}
 			g.sig(sess, "decoy_path", pts, cpath, "probed missing sensitive endpoint", false)
 			g.store.RecordReconProbe(sess, cpath)
+			effHost := g.effectiveReqHost(r)
+			hdrSig := core.ComputeHeaderOrderSig(r, extractWireHeaderOrder(r))
+			g.store.RecordRelayCursor(sess, effHost, cpath, "", hdrSig, true)
+			g.store.ObserveHostProxyProbe(sess, effHost, cpath, true)
 			r.URL.Path = cpath
 			reqBody := ""
 			if m := getReqMeta(r); m != nil {
@@ -4510,16 +5116,20 @@ func (g *Gateway) modifyResponse(resp *http.Response) error {
 			if ans.ContentType != "" {
 				hdr.Set("Content-Type", ans.ContentType)
 			}
+			refPath := extractLocalRefererPath(r)
+			disp, arm := g.dispositionForDecoy(sess, ans, false)
 			if ans.Status == http.StatusNoContent || ans.Status == http.StatusNotModified || r.Method == http.MethodHead {
 				resp.Body = io.NopCloser(bytes.NewReader(nil))
 				resp.ContentLength = 0
-				g.store.Decoy(sess, 0, 0, gen)
+				g.store.DecoyHop(sess, r.Method, cpath, refPath, ans.Kind, 0, 0, gen)
+				g.store.AnnotateLastHop(sess, uint16(ans.Status), disp, arm)
 			} else {
 				outBody := g.maybeGzipDecoyBytes(r, hdr, ans.Status, ans.ContentType, body, respWasGzip)
 				resp.Body = io.NopCloser(bytes.NewReader(outBody))
 				resp.ContentLength = int64(len(outBody))
 				hdr.Set("Content-Length", strconv.Itoa(len(outBody)))
-				g.store.Decoy(sess, int64(len(outBody)), 0, gen)
+				g.store.DecoyHop(sess, r.Method, cpath, refPath, ans.Kind, int64(len(outBody)), 0, gen)
+				g.store.AnnotateLastHop(sess, uint16(ans.Status), disp, arm)
 			}
 			resp.Header = hdr
 			return nil
@@ -4547,14 +5157,26 @@ func (g *Gateway) modifyResponse(resp *http.Response) error {
 		}
 	}
 
-	if !exempt && !routeMonitor && resp.StatusCode == http.StatusNotFound && cpath != "/robots.txt" && cpath != "/favicon.ico" {
+	if !exempt && !routeMonitor && resp.StatusCode == http.StatusNotFound && cpath != "/robots.txt" && !assetResp {
 		burst, slow := g.store.NotFoundPath(sess, cpath)
+		effHost := g.effectiveReqHost(r)
+		hdrSig := core.ComputeHeaderOrderSig(r, extractWireHeaderOrder(r))
+		g.store.RecordRelayCursor(sess, effHost, cpath, "", hdrSig, false)
+		g.store.ObserveHostProxyProbe(sess, effHost, cpath, true)
 		if burst {
 			g.sig(sess, "not_found_burst", 30, cpath, fmt.Sprintf("%d missing paths within a minute: looks like path enumeration", cfg.Scoring.NotFoundBurst), false)
 		}
 		if slow {
 			g.sig(sess, "slow_enum", 45, cpath, "sustained low-and-slow missing-path enumeration over 10m", false)
 		}
+	} else if !exempt && !routeMonitor && resp.StatusCode == http.StatusForbidden && !assetResp {
+		effHost := g.effectiveReqHost(r)
+		hdrSig := core.ComputeHeaderOrderSig(r, extractWireHeaderOrder(r))
+		g.store.RecordRelayCursor(sess, effHost, cpath, "", hdrSig, false)
+		g.store.ObserveHostProxyProbe(sess, effHost, cpath, true)
+	}
+	if !assetResp {
+		g.store.AnnotateLastHop(sess, uint16(resp.StatusCode), core.DispositionOriginPass, 0)
 	}
 	// Verified search-engine crawlers MUST receive Disallow: <dailyPrefix>/ in robots.txt so they avoid hidden links,
 	// whereas first-party WebBotAuth agents and SanctionedAudit CI scanners receive the genuine upstream robots.txt untouched.

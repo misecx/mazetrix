@@ -5,7 +5,7 @@
   <p><a href="./README.ar.md">Arabic (العربية)</a> &middot; <a href="./README.zh-CN.md">Chinese (简体中文)</a> &middot; <a href="./README.de.md">Deutsch</a> &middot; <a href="../../README.md">English</a> &middot; <a href="./README.es.md">Español</a> &middot; <strong>Français</strong> &middot; <a href="./README.ja.md">Japanese (日本語)</a> &middot; <a href="./README.ko.md">Korean (한국어)</a> &middot; <a href="./README.pt-BR.md">Português</a> &middot; <a href="./README.ru.md">Russian (Русский)</a> &middot; <a href="./README.vi.md">Tiếng Việt</a></p>
 </div>
 
-[![Go Version](https://img.shields.io/badge/Go-1.27%2B-00ADD8?style=flat-square&logo=go)](../../go.mod) [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue?style=flat-square)](../../LICENSE) [![Zero Dependencies](https://img.shields.io/badge/Dependencies-0%20external-success?style=flat-square)](../../go.mod) [![RFC 9421](https://img.shields.io/badge/Web%20Bot%20Auth-RFC%209421-orange?style=flat-square)](#5-piliers-anti-ia) [![Sidecar p50](https://img.shields.io/badge/Sidecar%20p50-0.05%E2%80%930.17%20ms-informational?style=flat-square)](#benchmarks-de-performance-vérifiés) [![Zero-Tell](https://img.shields.io/badge/Zero--Tell-36%2F36%20checks-success?style=flat-square)](#démarrage-rapide-et-cycle-de-vie-complet) [![Agentic Defense](https://img.shields.io/badge/Pentest%20Agents-CyberStrike%20%7C%20Decepticon%20%7C%20HexStrike%20%7C%20Cairn%20%7C%20XBOW%20%7C%20Strix%20%7C%20Artex-critical?style=flat-square)](#5-piliers-anti-ia)
+[![Go Version](https://img.shields.io/badge/Go-1.27%2B-00ADD8?style=flat-square&logo=go)](../../go.mod) [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue?style=flat-square)](../../LICENSE) [![Zero Dependencies](https://img.shields.io/badge/Dependencies-0%20external-success?style=flat-square)](../../go.mod) [![RFC 9421](https://img.shields.io/badge/Web%20Bot%20Auth-RFC%209421-orange?style=flat-square)](#5-piliers-anti-ia) [![Sidecar p50](https://img.shields.io/badge/Sidecar%20p50-0.05%E2%80%930.17%20ms-informational?style=flat-square)](#benchmarks-de-performance-vérifiés) [![Zero-Tell](https://img.shields.io/badge/Zero--Tell-42%2F42%20checks-success?style=flat-square)](#démarrage-rapide-et-cycle-de-vie-complet) [![Agentic Defense](https://img.shields.io/badge/Pentest%20Agents-CyberStrike%20%7C%20Decepticon%20%7C%20HexStrike%20%7C%20Cairn%20%7C%20XBOW%20%7C%20Strix%20%7C%20Artex-critical?style=flat-square)](#5-piliers-anti-ia)
 
 Les scrapers IA et les frameworks autonomes de pentest (`CyberStrike`, `Decepticon`, `HexStrike`, `Cairn`, `XBOW`, `Strix`, `Artex`, `PentAGI`, `Schemathesis`, `curl_cffi`) ignorent `robots.txt`, franchissent les défis JS élémentaires et font tourner des navigateurs headless plus vite que les règles WAF statiques. Renvoyer un `403` global dégrade l'indexation SEO ou incite simplement l'agent à changer de proxy.
 
@@ -49,27 +49,27 @@ Chaque publication GitHub Release fournit des paquets durcis et optimisés par P
 
 ```bash
 # Debian / Ubuntu (.deb — amd64 ou arm64)
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.6.1/mazetrix_1.6.1_linux_amd64.deb
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.6.1/SHA256SUMS
-sha256sum -c --ignore-missing SHA256SUMS && sudo dpkg -i mazetrix_1.6.1_linux_amd64.deb
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.7.0/mazetrix_1.7.0_linux_amd64.deb
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.7.0/SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS && sudo dpkg -i mazetrix_1.7.0_linux_amd64.deb
 
 # RHEL 9 / Rocky 9 / AlmaLinux 9 / Oracle Linux 9 / CentOS Stream 9 (.el9.rpm, GOAMD64=v2)
-sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/download/v1.6.1/mazetrix-1.6.1-1.el9.x86_64.rpm
+sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/download/v1.7.0/mazetrix-1.7.0-1.el9.x86_64.rpm
 
 # RHEL 8 / Rocky 8 / AlmaLinux 8 / Oracle Linux 8 / CentOS 7-8 (.el8.rpm, GOAMD64=v1)
-sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/download/v1.6.1/mazetrix-1.6.1-1.el8.x86_64.rpm
+sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/download/v1.7.0/mazetrix-1.7.0-1.el8.x86_64.rpm
 
 # Alpine Linux (.apk — x86_64 ou aarch64, inclut /etc/init.d/mazetrix)
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.6.1/mazetrix_1.6.1_linux_x86_64.apk
-sudo apk add --allow-untrusted mazetrix_1.6.1_linux_x86_64.apk
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.7.0/mazetrix_1.7.0_linux_x86_64.apk
+sudo apk add --allow-untrusted mazetrix_1.7.0_linux_x86_64.apk
 ```
 
 Ou installez directement le binaire statique autonome (`linux/amd64`, `linux/arm64`, `darwin/arm64`, `windows/amd64`) :
 
 ```bash
 # Exemple : Linux x86_64 (utilisez mazetrix-linux-arm64 ou mazetrix-darwin-arm64 sur ARM/Apple Silicon)
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.6.1/mazetrix-linux-amd64
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.6.1/SHA256SUMS
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.7.0/mazetrix-linux-amd64
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.7.0/SHA256SUMS
 sha256sum -c --ignore-missing SHA256SUMS && sudo install -m 0755 mazetrix-linux-amd64 /usr/local/bin/mazetrix
 mazetrix selftest -tells
 ```
@@ -83,7 +83,7 @@ set -a; . ./mazetrix.env; set +a
 mazetrix run -config mazetrix.json
 ```
 
-Vérifiez la furtivité à tout moment face aux **33** contrôles automatisés d'indices de honeypot (`36/36`) :
+Vérifiez la furtivité à tout moment face aux **42** contrôles automatisés d'indices de honeypot (`42/42`) :
 
 ```bash
 mazetrix selftest -tells
@@ -95,8 +95,8 @@ Aucun Visual Studio ni SDK externe n'est requis : téléchargez d'abord le binai
 
 ```powershell
 # 1. Télécharger le binaire Windows précompilé et vérifier le SHA-256 (Windows Server 2016–2025)
-Invoke-WebRequest -Uri "https://github.com/misecx/mazetrix/releases/download/v1.6.1/mazetrix-windows-amd64.exe" -OutFile .\mazetrix-windows-amd64.exe
-Invoke-WebRequest -Uri "https://github.com/misecx/mazetrix/releases/download/v1.6.1/SHA256SUMS" -OutFile .\SHA256SUMS
+Invoke-WebRequest -Uri "https://github.com/misecx/mazetrix/releases/download/v1.7.0/mazetrix-windows-amd64.exe" -OutFile .\mazetrix-windows-amd64.exe
+Invoke-WebRequest -Uri "https://github.com/misecx/mazetrix/releases/download/v1.7.0/SHA256SUMS" -OutFile .\SHA256SUMS
 Get-FileHash .\mazetrix-windows-amd64.exe -Algorithm SHA256
 
 # 2. Installer le service Windows Mazetrix et générer les jetons machine

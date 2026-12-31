@@ -38,9 +38,16 @@ var scanners = []string{
 	"sqlmap", "nikto", "nuclei", "nmap", "masscan", "zgrab", "gobuster", "dirbuster", "dirb",
 	"ffuf", "feroxbuster", "wpscan", "acunetix", "nessus", "openvas", "burpsuite", "burp", "zaproxy", "owasp zap",
 	"whatweb", "wfuzz", "hydra", "metasploit", "httpx", "katana", "jaeles", "arachni", "w3af",
-	"commix", "xsstrike", "dalfox", "hexstrike", "cyberstrikeai", "cyberstrike", "decepticon", "cairn", "fuzz faster u fool", "pentestgpt", "pentagi",
+	"commix", "xsstrike", "dalfox", "hexstrike-http-framework", "hexstrike-browseragent", "hexstrike",
+	"cyberstrikeai", "cyberstrike", "decepticon", "cairn", "fuzz faster u fool", "pentestgpt", "pentagi",
 	"usestrix", "strix", "shannon", "artex", "scopeweaver", "xbow", "vulnhuntr", "caido", "interactsh", "patchright",
 	"schemathesis", "restler", "garak", "pyrit", "autoattacker", "cai-agent", "mcp-scan", "browser-use", "nodriver", "camoufox",
+	"baarai/norma", "norma/", "spa-api-recon", "antifox",
+	"nyxstrike", "blitzstrike", "redamon", "neurosploit", "cybermes", "clearwing", "lazyown",
+	"aria-x/", "pentestcopilot", "pentest-ai", "pentest-harness", "pentesterflow", "pentestcode",
+	"agentic-bug-hunter", "numasec", "vigilo-", "autopt/", "pensarbot", "pensar-apex",
+	"ghostcrew", "reaper-ai", "villager-ai", "pentestagent", "bugtrace-ai", "xploitai",
+	"secgpt", "raptor-ai", "cybench", "hackbot", "redteam-agent", "fangzhou",
 }
 
 // Generic HTTP libraries: not proof of an attack, but not a browser either.
@@ -62,9 +69,9 @@ var payloads = []struct {
 	gate2    []string // optional second condition (all gates must open)
 	re       *regexp.Regexp
 }{
-	{"sqli", []string{"union", "'", "sleep", "benchmark", "information_schema", "waitfor", "drop", "xp_cmdshell", "order", "rlike"}, []string{"or", "and"}, nil, regexp.MustCompile(`(?i)(\bunion\b.{1,40}\bselect\b|\b(?:or|and)\b\s+['"]?\d+['"]?\s*=\s*['"]?\d+|'\s*(?:or|and)\s*'|\b(?:pg_)?sleep\s*\(\s*\d+|\bbenchmark\s*\(|information_schema|\bwaitfor\s+delay\b|;\s*drop\s+table|'\s*--|\bxp_cmdshell\b|'\s*order\s+by\s+\d+|\brlike\s*\(\s*select\b)`)},
+	{"sqli", []string{"union", "'", "sleep", "benchmark", "information_schema", "waitfor", "drop", "xp_cmdshell", "order", "rlike"}, []string{"or", "and"}, nil, regexp.MustCompile(`(?i)(\bunion\b.{1,40}\bselect\b|\b(?:or|and)\b\s+['"]?\d+['"]?\s*=\s*['"]?\d+|'\s*(?:or|and)\s*'|\b(?:pg_)?sleep\s*\(\s*\d+|\bbenchmark\s*\(|information_schema|\bwaitfor\s+delay\b|;\s*drop\s+table|(?:^|[=&?\n"{])[^'=&?\n"{]*'[);]*\s*--|\bxp_cmdshell\b|'\s*order\s+by\s+\d+|\brlike\s*\(\s*select\b)`)},
 	{"traversal", []string{"..", "%2e", "/etc/", "c:\\", "/proc/", "boot.ini"}, nil, nil, regexp.MustCompile(`(?i)(\.\./\.\./|\.\.\\\.\.\\|\.{3,}//|%2e%2e[/%]|/etc/passwd|/etc/shadow|c:\\windows|/proc/self/(?:environ|cwd|cmdline|maps)|boot\.ini)`)},
-	{"xss", []string{"<", "javascript:", "onerror", "onload"}, nil, nil, regexp.MustCompile(`(?i)(<script\b|javascript:|onerror\s*=|onload\s*=|<svg\b[^>]*on\w+=|<img\b[^>]*on\w+=|<details\b[^>]*on\w+=|<iframe\b[^>]*srcdoc\s*=)`)},
+	{"xss", []string{"<", "javascript:", "onerror", "onload", "hexstrikexsstest"}, nil, nil, regexp.MustCompile(`(?i)(<script\b|javascript:|onerror\s*=|onload\s*=|<svg\b[^>]*on\w+=|<img\b[^>]*on\w+=|<details\b[^>]*on\w+=|<iframe\b[^>]*srcdoc\s*=|hexstrikexsstest123)`)},
 	{"cmd_injection", []string{";", "|", "$(", "`", "\n"}, nil, []string{"cat", "id", "whoami", "uname", "wget", "curl", "nc", "bash", "sh", "sleep"}, regexp.MustCompile(`(?i)(;\s*(?:cat|id|whoami|uname|wget|curl|nc|bash|sh|sleep)(?:[\s$/+;|&<>` + "`" + `'"]|$)|\|\s*(?:cat|id|whoami|uname|nc|bash|sh|sleep)\b|\$\(\s*(?:id|whoami|cat|curl|wget|sleep)\b|` + "`" + `(?:id|whoami|cat|sleep)\b|\n\s*(?:id|whoami|uname|cat)(?:[\s$/+;|&<>` + "`" + `'"]|$))`)},
 	{"log4shell", []string{"${"}, nil, nil, regexp.MustCompile(`(?i)\$\{\s*(?:(?:jndi|lower|upper|env|sys|java|date|ctx|base64|spring|k8s|docker)\s*:|::-[a-z$])`)},
 	{"ssti", []string{"{{", "{%", "${", "<%", "#{", "<#assign", "#set"}, nil, nil, regexp.MustCompile(`(?i)(\{\{\s*\d+\s*\*\s*['"]?\d+['"]?\s*\}\}|\{\{\s*(?:config|_?self|request|lipsum|cycler|joiner|namespace)\b|\{\{[^}]{0,120}__(?:class|mro|subclasses|globals|builtins|import|init)__|\{\{[^}]{0,80}\|\s*attr\s*\(|\{%[^%]{0,120}__(?:class|mro|subclasses|globals|builtins|import)__|\$\{\{?\s*\d+\s*\*\s*\d+\s*\}?\}|\$\{\s*T\s*\(\s*[a-zA-Z0-9_.]+\s*\)|#\{\s*\d+\s*\*\s*\d+\s*\}|<%=\s*\d+\s*\*|<%\s*import\s+os\b|<#assign\b|#set\s*\(\s*\$)`)},
@@ -250,12 +257,33 @@ func isScannerTokenBoundary(c byte) bool {
 func requiresBoundedScannerMatch(s string) bool {
 	switch s {
 	case "artex", "shannon", "strix", "xbow", "caido", "dirb", "burp", "nmap",
-		"cyberstrike", "decepticon", "cairn",
+		"cyberstrike", "decepticon", "cairn", "scopeweaver",
 		"schemathesis", "restler", "garak", "pyrit", "autoattacker", "cai-agent",
-		"mcp-scan", "browser-use", "nodriver", "camoufox":
+		"mcp-scan", "browser-use", "nodriver", "camoufox",
+		"antifox", "redamon", "clearwing", "lazyown", "numasec", "cybermes",
+		"ghostcrew", "secgpt", "cybench", "hackbot", "fangzhou":
 		return true
 	}
 	return false
+}
+
+// isTruncatedWebKit53736UA detects truncated Chromium User-Agents ending right at
+// "AppleWebKit/537.36" (or "AppleWebKit/537.36 (KHTML, like Gecko)") with no
+// Chrome/ or Safari/ token — hardcoded across GhostCrew, AutoPT, and CyberStrikeAI.
+func isTruncatedWebKit53736UA(low string) bool {
+	trimmed := strings.TrimSpace(low)
+	if !strings.HasPrefix(trimmed, "mozilla/5.0 (") {
+		return false
+	}
+	if !strings.HasSuffix(trimmed, "applewebkit/537.36") &&
+		!strings.HasSuffix(trimmed, "applewebkit/537.36 (khtml, like gecko)") {
+		return false
+	}
+	return !strings.Contains(trimmed, "chrome/") &&
+		!strings.Contains(trimmed, "chromium/") &&
+		!strings.Contains(trimmed, "safari/") &&
+		!strings.Contains(trimmed, "version/") &&
+		!strings.Contains(trimmed, "mobile/")
 }
 
 func containsBoundedToken(low, tok string) bool {
@@ -299,6 +327,9 @@ func classify(ua string, goodBots []string) string {
 			}
 			return "scanner"
 		}
+	}
+	if isTruncatedWebKit53736UA(low) {
+		return "scanner"
 	}
 	for _, s := range aiCrawlers {
 		if strings.Contains(low, strings.ToLower(s)) {
@@ -587,6 +618,27 @@ func normalizeSkipClasses(in map[string]bool) map[string]bool {
 	return out
 }
 
+func isNextJSMiddlewareExploitHeader(vals []string) bool {
+	colons := 0
+	mwTokens := 0
+	for _, raw := range vals {
+		v := strings.TrimSpace(raw)
+		if v == "" {
+			continue
+		}
+		if strings.IndexByte(v, '%') >= 0 {
+			v = TolerantUnescape(v)
+		}
+		colons += strings.Count(v, ":")
+		low := strings.ToLower(v)
+		mwTokens += strings.Count(low, "middleware")
+		if colons >= 2 || mwTokens >= 2 {
+			return true
+		}
+	}
+	return false
+}
+
 func scanHeaderStackCVEs(h http.Header) []Finding {
 	if len(h) == 0 {
 		return nil
@@ -595,6 +647,9 @@ func scanHeaderStackCVEs(h http.Header) []Finding {
 	for k, vals := range h {
 		var msg string
 		if strings.EqualFold(k, "x-middleware-subrequest") {
+			if !isNextJSMiddlewareExploitHeader(vals) {
+				continue
+			}
 			msg = "nextjs x-middleware-subrequest auth bypass probe"
 		} else if strings.EqualFold(k, "spring.cloud.function.routing-expression") {
 			msg = "spring cloud function spel routing-expression header probe"

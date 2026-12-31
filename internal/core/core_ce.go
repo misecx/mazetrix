@@ -102,12 +102,14 @@ type HypothesisInput struct {
 	IsTrustedSSR     bool
 	IsHighEntropyObj bool
 	IsDecoyOrTrap    bool
+	Requests         int64
 }
 
 // HypothesisEngine is an Enterprise Edition cross-IP correlator; in Community Edition it is a zero-cost no-op.
 type HypothesisEngine struct{}
 
 func NewHypothesisEngine(string) *HypothesisEngine { return nil }
+func (e *HypothesisEngine) Seed() uint64           { return 0 }
 func (e *HypothesisEngine) ObserveRequest(HypothesisInput) HypothesisResult {
 	return HypothesisResult{}
 }
@@ -132,6 +134,10 @@ func (s *Store) CorrelateCrossRoleBOLA(string, string, *Session, *Session) Actor
 func (s *Store) LinkActorSoft(string, string, *Session, *Session, string, string) ActorRecord {
 	return ActorRecord{}
 }
+func (s *Store) SeedActorToken(string, string, *Session, bool) {}
+func (s *Store) linkActorRelayInternal(string, *Session, *Session, string, string, string, string) ActorRecord {
+	return ActorRecord{}
+}
 func (s *Store) ActorOf(*Session) (ActorRecord, bool) { return ActorRecord{}, false }
 func (s *Store) HardActorID(*Session) (string, bool)  { return "", false }
 func (s *Store) SnapshotActors() []ActorRecord        { return nil }
@@ -145,9 +151,17 @@ func (s *Store) RecordReconProbe(*Session, string)             {}
 func (s *Store) SessionAIConfidence(*Session) int              { return 0 }
 func (s *Store) syncSignalAIConfidenceLocked(*Session, string) {}
 
-func HashBody64(string) uint64              { return 0 }
-func HashUA64(string) uint64                { return 0 }
-func NetKeysFromIP(string) (uint64, uint32) { return 0, 0 }
+func HashBody64(string) uint64 { return 0 }
+func HashUA64(string) uint64   { return 0 }
+func MzSIDSeed(string) uint64  { return 0 }
+func IssueSignedMzSID(string, string) string {
+	return ""
+}
+func VerifySignedMzSID(string, string) bool         { return false }
+func VerifySignedMzSIDWithSeed(uint64, string) bool { return false }
+func NetKeysFromIP(string) (uint64, uint32) {
+	return 0, 0
+}
 func ExtractAuthAndNetKeysEx(*http.Request, string, string, uint64) (uint64, uint8, uint64, uint64, uint64, uint32) {
 	return 0, 0, 0, 0, 0, 0
 }

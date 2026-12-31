@@ -173,11 +173,20 @@ func (n *Node) effectiveExclusionCIDRs() (allowNets, sharedNets []*net.IPNet) {
 	return allowNets, sharedNets
 }
 
+func (n *Node) effectiveCfg() *config.Config {
+	if n.store != nil {
+		if c := n.store.Config(); c != nil {
+			return c
+		}
+	}
+	return n.cfg
+}
+
 func (n *Node) isExcludedFromExport(ip string, allowNets, sharedNets []*net.IPNet) bool {
 	if inAnyCIDR(ip, allowNets) || inAnyCIDR(ip, sharedNets) {
 		return true
 	}
-	if n.store != nil && n.store.IsDynamicAllowed(ip) {
+	if !IsSafeExternalBlockIP(ip, n.effectiveCfg(), n.store) {
 		return true
 	}
 	return false
@@ -313,7 +322,10 @@ func (n *Node) Wrap(dashboard http.Handler) http.Handler {
 					allowNets, sharedNets := n.effectiveExclusionCIDRs()
 					seen := map[string]bool{}
 					var ips []string
-					for _, s := range n.store.Sessions(500) {
+					for _, s := range n.store.ThreatSessions(isChallengeTier, 0) {
+						if len(ips) >= maxEDLExportIPs {
+							break
+						}
 						if s.IP == "" || seen[s.IP] || n.isExcludedFromExport(s.IP, allowNets, sharedNets) {
 							continue
 						}
@@ -371,7 +383,10 @@ func (n *Node) Wrap(dashboard http.Handler) http.Handler {
 					filterActor := strings.TrimSpace(req.URL.Query().Get("actor_id"))
 					seen := map[string]bool{}
 					if filterActor == "" {
-						for _, s := range n.store.Sessions(500) {
+						for _, s := range n.store.ThreatSessions(false, 0) {
+							if len(seen) >= maxEDLExportIPs {
+								break
+							}
 							if s.Level != "deceive" || s.IP == "" || seen[s.IP] || n.isExcludedFromExport(s.IP, allowNets, sharedNets) {
 								continue
 							}

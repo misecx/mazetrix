@@ -411,3 +411,86 @@ func TestV160OffensiveFrameworkScannerUAs(t *testing.T) {
 		t.Fatalf("false positive on CairnsTourismApp/1.0: got %q", got)
 	}
 }
+
+func TestV170SQLiProseZeroFPRAndW10FrameworkUAs(t *testing.T) {
+	resetClassCache()
+
+	// 1. FP-7.3: Normal English prose with quoted words followed by '--' must NOT fire payload_sqli!
+	for _, prose := range []string{
+		"He said 'no' -- really",
+		"'hello' -- world",
+		"Read 'Chapter 1' -- overview of features",
+		`{"comment":"She said 'yes' -- definitely approved"}`,
+	} {
+		r := httptest.NewRequest(http.MethodPost, "/api/comments?note="+url.QueryEscape(prose), nil)
+		r.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36")
+		r.Header.Set("Accept", "application/json")
+		if fs := Inspect(r, prose, nil); len(fs) != 0 {
+			t.Fatalf("English prose %q triggered false positive: %v", prose, fs)
+		}
+	}
+
+	// Real SQLi comment breakouts MUST still fire payload_sqli!
+	for _, sqli := range []string{
+		"' --",
+		"admin'--",
+		"admin' --",
+		"' OR 1=1--",
+		"1'--;",
+		`{"bio":"it's fine","user":"admin'--"}`,
+	} {
+		r := httptest.NewRequest(http.MethodPost, "/login", nil)
+		r.Header.Set("User-Agent", "Mozilla/5.0 Chrome/131.0")
+		r.Header.Set("Accept", "application/json")
+		if got := names(Inspect(r, sqli, nil)); !strings.Contains(got, "payload_sqli") {
+			t.Fatalf("SQLi payload %q missed: got %q", sqli, got)
+		}
+	}
+
+	// 2. W10 offensive AI framework UAs & truncated AppleWebKit/537.36 UAs!
+	for _, ua := range []string{
+		"norma/0.4 (+https://github.com/BaaRai/Norma)",
+		"BaaRai/Norma-SDK/0.4.1",
+		"spa-api-recon/1.2",
+		"scopeweaver/0.9",
+		"antifox/1.0",
+		"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+		"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko)",
+		"HexStrike-HTTP-Framework/2.0",
+		"HexStrike-BrowserAgent/2.0",
+		"nyxstrike/1.0",
+		"blitzstrike/0.3",
+		"redamon/1.1",
+		"neurosploit/0.8",
+		"cybermes/1.0",
+		"clearwing/0.5",
+		"lazyown/2.1",
+		"aria-x/1.0",
+		"pentestcopilot/1.4",
+		"pentest-ai/0.9",
+		"pentest-harness/1.0",
+		"pentesterflow/1.2",
+		"pentestcode/0.7",
+		"agentic-bug-hunter/1.0",
+		"numasec/0.6",
+		"vigilo-scanner/1.0",
+		"autopt/0.2",
+		"pensarbot/1.0",
+		"pensar-apex/2.0",
+	} {
+		if got := Classify(ua, nil); got != "scanner" {
+			t.Fatalf("Classify(%q) = %q, want scanner", ua, got)
+		}
+	}
+
+	// Real iOS WKWebView (AppleWebKit/605.1.15 Mobile/...) & normal words ("normal", "NormanApp") -> 0% scanner FPR!
+	for _, safeUA := range []string{
+		"Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148",
+		"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) NormanApp/2.0",
+		"Mozilla/5.0 NormalClient/1.0",
+	} {
+		if got := Classify(safeUA, nil); got != "" {
+			t.Fatalf("false positive Classify(%q) = %q, want empty", safeUA, got)
+		}
+	}
+}

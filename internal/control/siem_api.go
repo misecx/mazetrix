@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"os"
 	"sort"
 	"strconv"
@@ -433,10 +434,138 @@ func parseCanonicalPrefix(raw string) (netip.Prefix, error) {
 	return netip.PrefixFrom(addr, addr.BitLen()), nil
 }
 
-// ValidateQuarantineTarget strictly validates an IP or CIDR proposed for quarantine/release/EDL push (F1-B / T48).
+const maxEDLExportIPs = 10000
+
+var wellKnownPublicDNSAddrs = []netip.Addr{
+	netip.MustParseAddr("8.8.8.8"),
+	netip.MustParseAddr("8.8.4.4"),
+	netip.MustParseAddr("1.1.1.1"),
+	netip.MustParseAddr("1.0.0.1"),
+	netip.MustParseAddr("9.9.9.9"),
+	netip.MustParseAddr("149.112.112.112"),
+	netip.MustParseAddr("2001:4860:4860::8888"),
+	netip.MustParseAddr("2001:4860:4860::8844"),
+	netip.MustParseAddr("2606:4700:4700::1111"),
+	netip.MustParseAddr("2606:4700:4700::1001"),
+	netip.MustParseAddr("2620:fe::fe"),
+	netip.MustParseAddr("2620:fe::9"),
+}
+
+func isWellKnownPublicDNSAddr(addr netip.Addr) bool {
+	addr = addr.Unmap()
+	for _, dnsAddr := range wellKnownPublicDNSAddrs {
+		if addr == dnsAddr {
+			return true
+		}
+	}
+	return false
+}
+
+func addrInCIDRStrings(addr netip.Addr, entries []string) bool {
+	if len(entries) == 0 {
+		return false
+	}
+	addr = addr.Unmap()
+	for _, entry := range entries {
+		pfx, err := parseCanonicalPrefix(entry)
+		if err != nil {
+			continue
+		}
+		if pfx.Contains(addr) {
+			return true
+		}
+	}
+	return false
+}
+
+func extractUpstreamLiteralAddr(rawUpstream string) (netip.Addr, bool) {
+	s := strings.TrimSpace(rawUpstream)
+	if s == "" {
+		return netip.Addr{}, false
+	}
+	host := s
+	if strings.Contains(s, "://") {
+		if u, err := url.Parse(s); err == nil && u.Host != "" {
+			host = u.Hostname()
+		}
+	} else if h, _, err := net.SplitHostPort(s); err == nil {
+		host = h
+	}
+	host = strings.Trim(host, "[]")
+	if idx := strings.IndexByte(host, '%'); idx >= 0 {
+		return netip.Addr{}, false
+	}
+	addr, err := netip.ParseAddr(host)
+	if err != nil || !addr.IsValid() {
+		return netip.Addr{}, false
+	}
+	return addr.Unmap(), true
+}
+
+// IsSafeExternalBlockIP enforces the AB-3 anti-weaponization guard for every external firewall EDL,
+// STIX indicator export, and SOAR quarantine target. It rejects non-global-unicast, RFC1918, loopback,
+// link-local/IMDS, multicast, RFC 6598 CGNAT 100.64.0.0/10, IPv6 ULA fc00::/7, NAT64, well-known public
+// DNS resolvers (8.8.8.8, 1.1.1.1, 9.9.9.9, etc.), configured Allow/Shared/TrustedProxy/EdgeProxy/DNSResolver
+// CIDRs, literal upstream origin IPs, and runtime dynamic allow/CGNAT sets.
+func IsSafeExternalBlockIP(rawIP string, cfg *config.Config, store *core.Store) bool {
+	s := strings.TrimSpace(rawIP)
+	if s == "" {
+		return false
+	}
+	addr, err := netip.ParseAddr(s)
+	if err != nil || !addr.IsValid() || addr.Zone() != "" {
+		return false
+	}
+	if nat64WellKnownPrefix.Contains(addr) {
+		return false
+	}
+	addr = addr.Unmap()
+	stdIP := net.IP(addr.AsSlice())
+	if !addr.IsGlobalUnicast() || addr.IsPrivate() || addr.IsLoopback() ||
+		addr.IsLinkLocalUnicast() || addr.IsLinkLocalMulticast() || addr.IsMulticast() ||
+		addr.IsUnspecified() || config.IsBlockedCloudLLMIP(stdIP) {
+		return false
+	}
+	if isWellKnownPublicDNSAddr(addr) {
+		return false
+	}
+	if cfg == nil && store != nil {
+		cfg = store.Config()
+	}
+	if cfg != nil {
+		if addrInCIDRStrings(addr, cfg.AllowCIDRs) ||
+			addrInCIDRStrings(addr, cfg.SharedIPCIDRs) ||
+			addrInCIDRStrings(addr, cfg.TrustedProxies) ||
+			addrInCIDRStrings(addr, cfg.Network.EdgeProxyCIDRs) ||
+			addrInCIDRStrings(addr, cfg.Internal.DNSResolverCIDRs) ||
+			addrInCIDRStrings(addr, cfg.Detection.SanctionedAudit.AllowedCIDRs) {
+			return false
+		}
+		if upAddr, ok := extractUpstreamLiteralAddr(cfg.Upstream); ok && upAddr == addr {
+			return false
+		}
+		for i := range cfg.Sites {
+			if upAddr, ok := extractUpstreamLiteralAddr(cfg.Sites[i].Upstream); ok && upAddr == addr {
+				return false
+			}
+		}
+	}
+	if store != nil {
+		canon := addr.String()
+		if store.IsDynamicAllowed(canon) || (canon != s && store.IsDynamicAllowed(s)) {
+			return false
+		}
+		if store.IsDynamicSharedIP(canon) || (canon != s && store.IsDynamicSharedIP(s)) {
+			return false
+		}
+	}
+	return true
+}
+
+// ValidateQuarantineTarget strictly validates an IP or CIDR proposed for quarantine/release/EDL push (F1-B / T48 / AB-3).
 // It rejects 0.0.0.0/0, ::/0, IPv4 prefixes < /24, IPv6 prefixes < /48, non-global-unicast addresses,
-// RFC1918, loopback, link-local/IMDS, CGNAT 100.64.0.0/10, IPv6 ULA fc00::/7, NAT64, and any overlap
-// with configured AllowCIDRs or TrustedProxies.
+// RFC1918, loopback, link-local/IMDS, CGNAT 100.64.0.0/10, IPv6 ULA fc00::/7, NAT64, well-known public
+// DNS resolvers, and any overlap with configured AllowCIDRs or TrustedProxies.
 func ValidateQuarantineTarget(rawTarget string, allowCIDRs, trustedProxies []string) (netip.Prefix, error) {
 	pfx, err := parseCanonicalPrefix(rawTarget)
 	if err != nil {
@@ -449,11 +578,8 @@ func ValidateQuarantineTarget(rawTarget string, allowCIDRs, trustedProxies []str
 	if nat64WellKnownPrefix.Contains(addr) {
 		return netip.Prefix{}, fmt.Errorf("NAT64 prefix %q is not eligible for quarantine", rawTarget)
 	}
-	stdIP := net.IP(addr.AsSlice())
-	if !addr.IsGlobalUnicast() || addr.IsPrivate() || addr.IsLoopback() ||
-		addr.IsLinkLocalUnicast() || addr.IsLinkLocalMulticast() || addr.IsMulticast() ||
-		addr.IsUnspecified() || config.IsBlockedCloudLLMIP(stdIP) {
-		return netip.Prefix{}, fmt.Errorf("target %q is not a public global-unicast address", rawTarget)
+	if !IsSafeExternalBlockIP(addr.String(), nil, nil) {
+		return netip.Prefix{}, fmt.Errorf("target %q is not a safe public external block address", rawTarget)
 	}
 	if addr.Is4() {
 		if pfx.Bits() < 24 {
@@ -462,6 +588,11 @@ func ValidateQuarantineTarget(rawTarget string, allowCIDRs, trustedProxies []str
 	} else {
 		if pfx.Bits() < 48 {
 			return netip.Prefix{}, fmt.Errorf("IPv6 prefix %q is broader than /48 blast-radius floor", rawTarget)
+		}
+	}
+	for _, dnsAddr := range wellKnownPublicDNSAddrs {
+		if pfx.Contains(dnsAddr) {
+			return netip.Prefix{}, fmt.Errorf("target %q overlaps protected public DNS resolver %s", rawTarget, dnsAddr)
 		}
 	}
 	for _, listName := range []struct {

@@ -12,6 +12,8 @@ package aidirector
 import (
 	"math/bits"
 	"sync/atomic"
+	"time"
+	"unsafe"
 )
 
 const (
@@ -52,7 +54,16 @@ const (
 const (
 	minPriorQ4 uint16 = 16     // 1.0 in 12.4 fixed-point
 	maxParamQ4 uint16 = 0xFFE0 // saturation ceiling before decay
+
+	// MaxBanditUpdatesPerSubnetMin caps Thompson-sampling posterior updates per subnet/actor
+	// within any 1-minute window (AB-4.1 anti-poisoning guard against 2,000-token replay floods).
+	MaxBanditUpdatesPerSubnetMin uint16 = 8
+	banditLimiterSlots                  = 256
 )
+
+// banditSubnetLimiter is a package-level lock-free 256-slot token table (keeping sizeof(Director) == 1536 B exact).
+// Each uint64 slot packs: [63:48] minuteBucket16 | [47:16] subnetHash32 (dirTag16<<16 | subTag16) | [15:0] count16.
+var banditSubnetLimiter [banditLimiterSlots]atomic.Uint64
 
 // ArmName returns the stable telemetry identifier for arm.
 func ArmName(arm ArmID) string {
@@ -182,6 +193,7 @@ func (d *Director) Init() {
 	if d == nil {
 		return
 	}
+	d.resetSubnetLimiterForDirector()
 	for ctx := uint8(0); ctx < NumContexts; ctx++ {
 		persona, surface, aware := DecodeContextID(ctx)
 		for arm := ArmID(0); arm < NumArms; arm++ {
@@ -189,6 +201,90 @@ func (d *Director) Init() {
 			d.cells[ctx][arm].Store(packCell(alpha, beta, 0, ewma))
 		}
 	}
+}
+
+func directorLimiterTag16(d *Director) uint16 {
+	h := splitmix64(uint64(uintptr(unsafe.Pointer(d))))
+	tag := uint16((h ^ (h >> 16)) & 0xFFFF)
+	if tag == 0 {
+		tag = 1
+	}
+	return tag
+}
+
+func mixBanditKey32(x uint32) uint32 {
+	x ^= x >> 16
+	x *= 0x7feb352d
+	x ^= x >> 15
+	x *= 0x846ca68b
+	x ^= x >> 16
+	return x
+}
+
+func (d *Director) resetSubnetLimiterForDirector() {
+	if d == nil {
+		return
+	}
+	dTag := directorLimiterTag16(d)
+	for i := 0; i < banditLimiterSlots; i++ {
+		cur := banditSubnetLimiter[i].Load()
+		if cur != 0 && uint16((cur>>32)&0xFFFF) == dTag {
+			_ = banditSubnetLimiter[i].CompareAndSwap(cur, 0)
+		}
+	}
+}
+
+func (d *Director) allowBanditSubnetAt(subnetHash uint32, ctxID uint8, arm ArmID, nowUnixSec int64) bool {
+	if d == nil {
+		return false
+	}
+	dTag := directorLimiterTag16(d)
+	min16 := uint16(uint64(nowUnixSec/60) & 0xFFFF)
+	var slotIdx uint32
+	var sub16 uint16
+	if subnetHash == 0 {
+		cellIdx := (uint32(ctxID&0x1F) * NumArms) + uint32(arm%NumArms) // 0..191 collision-free
+		slotIdx = (uint32(dTag) + cellIdx) & (banditLimiterSlots - 1)
+		sub16 = uint16(0x8000 | cellIdx)
+	} else {
+		m := mixBanditKey32(subnetHash)
+		slotIdx = (uint32(dTag) ^ m) & (banditLimiterSlots - 1)
+		sub16 = uint16((m ^ (m >> 16)) & 0x7FFF)
+		if sub16 == 0 {
+			sub16 = 1
+		}
+	}
+	subnetHash32 := (uint32(dTag) << 16) | uint32(sub16)
+	wantHdr := (uint64(min16) << 48) | (uint64(subnetHash32) << 16)
+	slot := &banditSubnetLimiter[slotIdx]
+
+	for tries := 0; tries < 6; tries++ {
+		cur := slot.Load()
+		if (cur & 0xFFFFFFFFFFFF0000) == wantHdr {
+			cnt := uint16(cur & 0xFFFF)
+			if cnt >= MaxBanditUpdatesPerSubnetMin {
+				return false
+			}
+			if slot.CompareAndSwap(cur, wantHdr|uint64(cnt+1)) {
+				return true
+			}
+			continue
+		}
+		// Same Director and same 1-minute bucket colliding on this slot: carry count forward
+		// so botnet subnet cycling across colliding hashes still caps the slot at <= 8/min.
+		nextCnt := uint16(1)
+		if uint16(cur>>48) == min16 && uint16((cur>>32)&0xFFFF) == dTag {
+			prevCnt := uint16(cur & 0xFFFF)
+			if prevCnt >= MaxBanditUpdatesPerSubnetMin {
+				return false
+			}
+			nextCnt = prevCnt + 1
+		}
+		if slot.CompareAndSwap(cur, wantHdr|uint64(nextCnt)) {
+			return true
+		}
+	}
+	return false
 }
 
 func defaultPriorForCell(persona, surface uint8, aware bool, arm ArmID) (alphaQ4, betaQ4, ewmaQ8 uint16) {
@@ -424,11 +520,58 @@ func (d *Director) UpdateReward(ctxID uint8, arm ArmID, rewardQ8 uint16) {
 	}
 }
 
-// RecordOutcome computes rewardQ8 from out and atomically updates (ctxID, arm).
+// RecordOutcome computes rewardQ8 from out and atomically updates (ctxID, arm),
+// subject to the lock-free <= 8 updates/minute anti-poisoning rate guard (AB-4.1).
 func (d *Director) RecordOutcome(ctxID uint8, arm ArmID, out Outcome) uint16 {
 	r := ComputeRewardQ8(out)
-	d.UpdateReward(ctxID, arm, r)
+	if d != nil && arm < NumArms && d.allowBanditSubnetAt(0, ctxID, arm, time.Now().Unix()) {
+		d.UpdateReward(ctxID, arm, r)
+	}
 	return r
+}
+
+// RecordOutcomeWithSubnet computes rewardQ8 from out and updates (ctxID, arm) only if subnetHash
+// has performed fewer than MaxBanditUpdatesPerSubnetMin (8) updates in the current 1-minute bucket.
+func (d *Director) RecordOutcomeWithSubnet(ctxID uint8, arm ArmID, out Outcome, subnetHash uint32) uint16 {
+	r, _ := d.RecordBanditOutcomeAt(ctxID, arm, out, subnetHash, time.Now().Unix())
+	return r
+}
+
+// RecordBanditOutcomeAt is the clock-injectable form of RecordOutcomeWithSubnet for deterministic tests.
+func (d *Director) RecordBanditOutcomeAt(ctxID uint8, arm ArmID, out Outcome, subnetHash uint32, nowUnixSec int64) (rewardQ8 uint16, accepted bool) {
+	r := ComputeRewardQ8(out)
+	if d == nil || arm >= NumArms {
+		return r, false
+	}
+	if !d.allowBanditSubnetAt(subnetHash, ctxID, arm, nowUnixSec) {
+		return r, false
+	}
+	d.UpdateReward(ctxID, arm, r)
+	return r, true
+}
+
+// RecordBanditOutcomeWithSubnet applies a lock-free <= 8 updates/minute per-subnet anti-poisoning cap (AB-4.1)
+// in < 50 ns/op and 0 B/op before updating (ctxID, arm). Accepts Q4 rewards (0..16, scaled to Q8) or Q8 rewards (17..256).
+func (d *Director) RecordBanditOutcomeWithSubnet(ctxID uint8, arm ArmID, rewardQ4 uint32, subnetHash uint32) bool {
+	if d == nil || arm >= NumArms {
+		return false
+	}
+	if !d.allowBanditSubnetAt(subnetHash, ctxID, arm, time.Now().Unix()) {
+		return false
+	}
+	var rQ8 uint16
+	switch {
+	case rewardQ4 == 0:
+		rQ8 = 0
+	case rewardQ4 <= 16:
+		rQ8 = uint16(rewardQ4 << 4)
+	case rewardQ4 >= 256:
+		rQ8 = 256
+	default:
+		rQ8 = uint16(rewardQ4)
+	}
+	d.UpdateReward(ctxID, arm, rQ8)
+	return true
 }
 
 // ContextArmStats returns read-only posterior statistics for all 6 arms within ctxID.

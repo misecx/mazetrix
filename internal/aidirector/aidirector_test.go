@@ -133,3 +133,80 @@ func BenchmarkAidirectorSelectArm(b *testing.B) {
 	}
 	_ = sink
 }
+
+func TestAB41SubnetRateLimitAntiPoisoning(t *testing.T) {
+	d := NewDirector()
+	if got := unsafe.Sizeof(*d); got != 1536 {
+		t.Fatalf("sizeof(*Director) = %d, want exact 1536 bytes", got)
+	}
+	ctx := BuildContextID(PersonaDiffInjector, SurfaceRESTBOLA, false)
+	const attackerSubnet uint32 = 0xcb007100 // 203.0.113.0/24
+
+	// 1. One attacker replaying 2,000 tokens in a single minute must be capped at exact 8 updates!
+	accepted := 0
+	for i := 0; i < 2000; i++ {
+		if d.RecordBanditOutcomeWithSubnet(ctx, ArmHoneyGraphSinkhole, 16, attackerSubnet) {
+			accepted++
+		}
+	}
+	if accepted != int(MaxBanditUpdatesPerSubnetMin) {
+		t.Fatalf("RecordBanditOutcomeWithSubnet accepted %d/2000 updates, want exact %d", accepted, MaxBanditUpdatesPerSubnetMin)
+	}
+	st := d.ContextArmStats(ctx)[ArmHoneyGraphSinkhole]
+	if st.Pulls != uint64(MaxBanditUpdatesPerSubnetMin) {
+		t.Fatalf("expected %d pulls recorded, got %d", MaxBanditUpdatesPerSubnetMin, st.Pulls)
+	}
+	// Prior alpha <= 2.0, +8 updates -> alpha <= 10.0 (nowhere near 0xFFE0/16 = 4094 saturation!).
+	if st.Alpha > 12.0 {
+		t.Fatalf("expected alpha bounded <= 12.0 against 2,000-replay poisoning, got %.2f", st.Alpha)
+	}
+
+	// 2. Distinct non-colliding subnet in the same minute still gets its own 8-update quota.
+	const otherSubnet uint32 = 0xc6336400 // 198.51.100.0/24
+	otherAcc := 0
+	for i := 0; i < 25; i++ {
+		if _, ok := d.RecordBanditOutcomeAt(ctx, ArmCausalMirage, Outcome{TokenReplayed: true, VirtualHops: 2}, otherSubnet, 1_700_000_040); ok {
+			otherAcc++
+		}
+	}
+	if otherAcc != int(MaxBanditUpdatesPerSubnetMin) {
+		t.Fatalf("distinct subnet accepted %d updates, want %d", otherAcc, MaxBanditUpdatesPerSubnetMin)
+	}
+
+	// 3. Advancing to the next 1-minute bucket (+60s) replenishes the subnet's 8-update quota.
+	nextMinAcc := 0
+	for i := 0; i < 20; i++ {
+		if _, ok := d.RecordBanditOutcomeAt(ctx, ArmCausalMirage, Outcome{TokenReplayed: true}, otherSubnet, 1_700_000_105); ok {
+			nextMinAcc++
+		}
+	}
+	if nextMinAcc != int(MaxBanditUpdatesPerSubnetMin) {
+		t.Fatalf("next minute bucket accepted %d updates, want %d", nextMinAcc, MaxBanditUpdatesPerSubnetMin)
+	}
+
+	// 4. RecordOutcome fallback also prevents 2,000-call saturation on a single (ctx, arm) cell, with 0 allocs/op.
+	d2 := NewDirector()
+	for i := 0; i < 2000; i++ {
+		d2.RecordOutcome(ctx, ArmQuorumLabyrinth, Outcome{TokenReplayed: true, VirtualHops: 3, HoldMs: 15000})
+	}
+	if pulls := d2.ContextArmStats(ctx)[ArmQuorumLabyrinth].Pulls; pulls != uint64(MaxBanditUpdatesPerSubnetMin) {
+		t.Fatalf("RecordOutcome fallback pulls = %d after 2,000 flood, want %d", pulls, MaxBanditUpdatesPerSubnetMin)
+	}
+
+	allocs := testing.AllocsPerRun(1000, func() {
+		_ = d.RecordBanditOutcomeWithSubnet(ctx, ArmHoneyGraphSinkhole, 16, attackerSubnet)
+	})
+	if allocs != 0 {
+		t.Fatalf("RecordBanditOutcomeWithSubnet allocated %.2f allocs/op, want 0", allocs)
+	}
+}
+
+func BenchmarkRecordBanditOutcomeWithSubnet(b *testing.B) {
+	d := NewDirector()
+	ctx := BuildContextID(PersonaDiffInjector, SurfaceRESTBOLA, false)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_ = d.RecordBanditOutcomeWithSubnet(ctx, ArmHoneyGraphSinkhole, 16, 0xcb007100)
+	}
+}

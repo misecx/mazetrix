@@ -591,7 +591,7 @@ func ImpersonatorIssues(r *http.Request, h Hello, isHTTPS bool, ignore []string)
 	if bad, reason := isDecepticonCurlCFFIMismatch(r, ua, ExtractChromeMajor(ua)); bad {
 		out = append(out, reason)
 	}
-	if len(h.JA4) == 36 && h.JA4[23] == '_' && asciiEqualFoldStr(h.JA4[24:36], "ab7e3b40a677") && Claimed(ua) != "" {
+	if asciiEqualFoldStr(JA4cDigest(h.JA4), "ab7e3b40a677") && Claimed(ua) != "" {
 		out = append(out, "ARTEX go-mitmproxy collapsed JA4_c ab7e3b40a677 with browser User-Agent")
 	}
 
@@ -839,6 +839,45 @@ func ParseJA4(s string) (string, bool) {
 		return "", false
 	}
 	return s, true
+}
+
+// JA4cDigest extracts the 3rd '_'-delimited 12-hex JA4_c extension+sigalg digest
+// from a JA4 fingerprint string (e.g. "t13d1516h2_8daaf6152771_ab7e3b40a677" -> "ab7e3b40a677")
+// with 0 heap allocations on canonical lowercase JA4 strings. JA4_c remains invariant
+// even when MITM proxies (such as go-mitmproxy) vary cipher suites, ALPN, or User-Agent.
+func JA4cDigest(fp string) string {
+	s := trimSpaceASCII(fp)
+	if len(s) < 16 {
+		return ""
+	}
+	u1 := strings.IndexByte(s, '_')
+	if u1 <= 0 || u1+1 >= len(s) {
+		return ""
+	}
+	rest := s[u1+1:]
+	u2 := strings.IndexByte(rest, '_')
+	if u2 <= 0 || u2+1 >= len(rest) {
+		return ""
+	}
+	seg3 := rest[u2+1:]
+	if len(seg3) != 12 || !isHex12(seg3) {
+		return ""
+	}
+	hasUpper := false
+	for i := 0; i < 12; i++ {
+		if seg3[i] >= 'A' && seg3[i] <= 'F' {
+			hasUpper = true
+			break
+		}
+	}
+	if !hasUpper {
+		return seg3
+	}
+	var buf [12]byte
+	for i := 0; i < 12; i++ {
+		buf[i] = toLowerASCIIFP(seg3[i])
+	}
+	return string(buf[:])
 }
 
 // Known exact JA4 hashes for scanners and offensive/scraping automation frameworks.

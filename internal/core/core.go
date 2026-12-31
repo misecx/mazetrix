@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"math"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
@@ -114,6 +115,7 @@ type Session struct {
 	SignalPoints map[string]int
 
 	Requests        int64
+	reqsAtomic      atomic.Int64
 	DecoyRequests   int64
 	uaCounted       bool
 	uaCountedAtomic atomic.Bool
@@ -152,33 +154,46 @@ type Session struct {
 	aiSameURLSwitch int
 	sawBait         bool
 
-	FP           string // JA4 TLS fingerprint, when known
-	FPFamily     string // client family derived from handshake or JA4 DB
-	fpSnap       atomic.Pointer[[2]string]
-	Pages        int // HTML pages read from the real site
-	Assets       int // styles, scripts, images, fonts fetched
-	assetsAtomic atomic.Int32
-	SensorOK     bool   // browser sensor reported back
-	BotStatus    string // good bot verification: verified, spoofed, ""
-	Agent        string // verified signed agent (Web Bot Auth), if any
+	FP            string // JA4 TLS fingerprint, when known
+	FPFamily      string // client family derived from handshake or JA4 DB
+	fpSnap        atomic.Pointer[[2]string]
+	Pages         int // HTML pages read from the real site
+	pagesAtomic   atomic.Int32
+	Assets        int // styles, scripts, images, fonts fetched
+	assetsAtomic  atomic.Int32
+	hasJourneyHop atomic.Bool
+	SensorOK      bool   // browser sensor reported back
+	BotStatus     string // good bot verification: verified, spoofed, ""
+	Agent         string // verified signed agent (Web Bot Auth), if any
 
 	// Zero-pointer inline journey & tactical fields (2-hit interactive arena gate).
-	journeyGen        uint32
-	trapEpoch         uint32
-	firstHopHeldMs    uint32
-	firstHopBytes     uint32
-	journeyHopsInline int
-	firstHopScore     int16
-	firstHopPoints    int16
-	journeyIdx        uint8
-	tacticalMode      uint8
-	stageMaskInline   uint8
-	firstHopStage     uint8
-	firstHopKind      uint8
-	firstHopMethod    uint8
-	firstHopSig       uint8
-	firstHopPathLen   uint8
-	firstHopPath      [maxFirstHopPathBytes]byte
+	journeyGen         uint32
+	trapEpoch          uint32
+	firstHopHeldMs     uint32
+	firstHopBytes      uint32
+	journeyHopsInline  int
+	firstHopScore      int16
+	firstHopPoints     int16
+	firstHopStatus     uint16
+	journeyIdx         uint8
+	tacticalMode       uint8
+	stageMaskInline    uint8
+	lastReqMethod      uint8
+	firstHopStage      uint8
+	firstHopKind       uint8
+	firstHopMethod     uint8
+	firstHopSig        uint8
+	firstHopPathLen    uint8
+	firstHopMeta       uint8
+	firstHopDecoyKind  uint8
+	firstHopDecoySig   uint8
+	firstHopDecoyStage uint8
+	firstHopPath       [maxFirstHopPathBytes]byte
+
+	browserVerifiedCounted bool
+	cgnatProtectedCounted  bool
+	lastSpecFetchSec       int64
+	harnessFamily          string
 
 	// Zero-pointer v1.6.0 causal mirage, micro-epoch ratchet, and contextual bandit fields.
 	ratchetSalt16     uint16
@@ -200,25 +215,27 @@ type Session struct {
 }
 
 type ipAgg struct {
-	rateStart      time.Time
-	rateCount      int
-	rateFlagged    time.Time
-	nfStart        time.Time
-	nfCount        int
-	nfFlagged      time.Time
-	guessStart     time.Time
-	guesses        map[string]struct{}
-	escapes        int
-	escapeStart    time.Time
-	penalty        float64
-	penaltyUntil   time.Time
-	uaRotFlagged   time.Time
-	sessionCount   int
-	uaFloodFlagged bool
-	slowStart      time.Time
-	slowPaths      map[string]struct{}
-	slowFlagged    time.Time
-	lastSeen       time.Time
+	rateStart        time.Time
+	rateCount        int
+	rateFlagged      time.Time
+	nfStart          time.Time
+	nfCount          int
+	nfFlagged        time.Time
+	guessStart       time.Time
+	guesses          map[string]struct{}
+	escapes          int
+	escapeStart      time.Time
+	penalty          float64
+	penaltyUntil     time.Time
+	uaRotFlagged     time.Time
+	sessionCount     int
+	uaFloodFlagged   bool
+	slowStart        time.Time
+	slowPaths        map[string]struct{}
+	slowFlagged      time.Time
+	lastSeen         time.Time
+	verifiedBrowsers int
+	dynamicShared    bool
 }
 
 // AllowEntry is a dynamic temporary allowlist entry added by SOC responders.
@@ -298,11 +315,24 @@ type Store struct {
 	_                     [128]byte
 
 	// Fast read-mostly cache for O(1) lock-free-contended trapped-IP checks under high concurrency (F02).
-	fastMu      sync.RWMutex
-	fastTrapped map[string]time.Time
-	maxIPs      atomic.Int64
-	maxSess     atomic.Int64
-	maxSessIP   atomic.Int64
+	fastMu       sync.RWMutex
+	fastTrapped  map[string]time.Time
+	hasDynShared atomic.Bool
+	dynSharedMu  sync.RWMutex
+	dynShared    map[string]time.Time
+	maxIPs       atomic.Int64
+	maxSess      atomic.Int64
+	maxSessIP    atomic.Int64
+
+	// Zero-FPR & Anti-Abuse Safety Guard atomic telemetry counters.
+	atomicHealthyBrowsersPassed  atomic.Int64
+	atomicCGNATProtectedSessions atomic.Int64
+	atomicVerifiedBotsPassed     atomic.Int64
+	atomicSignedWebhooksPassed   atomic.Int64
+	atomicSafeRouteMatches       atomic.Int64
+	atomicFramingAttemptsBlocked atomic.Int64
+	edlCircuitPtr                atomic.Pointer[func() bool]
+	relay                        relayCursorState
 
 	logMu   sync.Mutex
 	logF    *os.File
@@ -408,6 +438,7 @@ func NewStore(cfg *config.Config) (*Store, error) {
 		logDir:         cfg.DataDir,
 		byID:           map[string]*Session{},
 		fastTrapped:    map[string]time.Time{},
+		dynShared:      map[string]time.Time{},
 		dynAllow:       map[string]*AllowEntry{},
 		ipUAs:          map[string]*uaWindow{},
 		subs:           map[chan Event]struct{}{},
@@ -748,6 +779,17 @@ func (s *Store) maxSessionsPerIPLocked() int {
 	return 16
 }
 
+// SetHarnessFamily records the fingerprinted AI agent harness ("hermes_agent", "openclaw_agent", "claude_code_or_opencode") on sess.
+func (s *Store) SetHarnessFamily(sess *Session, harness string) {
+	if s == nil || sess == nil || harness == "" {
+		return
+	}
+	sh := s.shardForIP(sess.IP)
+	sh.mu.Lock()
+	sess.harnessFamily = harness
+	sh.mu.Unlock()
+}
+
 // IsHardSignal reports whether signal name is a high-confidence attack/deception signal
 // that disqualifies self-service PoW escape (F03) and unifies the IP's virtual world (F17).
 func IsHardSignal(name string) bool {
@@ -760,7 +802,167 @@ func IsHardSignal(name string) bool {
 		"dns_canary", "admin_deceive", "decoy_account", "actor_linked_hard",
 		"oast_ssrf_probe", "differential_probe_triplet", "kali_mcp_chain_cadence",
 		"jwt_tamper", "sanctioned_token_untrusted_ip",
-		"cursor_lease_pivot", "jwks_kid_pivot", "ai_canary":
+		"cursor_lease_pivot", "jwks_kid_pivot", "ai_canary",
+		"spec_canary_hit", "wordlist_relay_handoff":
+		return true
+	}
+	return false
+}
+
+func isBrowserFPFamily(fam string) bool {
+	return fam == "grease-browser" || fam == "firefox" || fam == "browser"
+}
+
+func (s *Store) isDynamicSharedIPLocked(sh *storeShard, ip string) bool {
+	if sh == nil || ip == "" {
+		return false
+	}
+	if agg := sh.ipAggs[ip]; agg != nil && agg.dynamicShared {
+		return true
+	}
+	return false
+}
+
+func (s *Store) isEffectiveSharedIPLocked(sh *storeShard, ip string) bool {
+	return s.isSharedIPLocked(ip) || s.isDynamicSharedIPLocked(sh, ip)
+}
+
+func (s *Store) isIPHardLocked(sh *storeShard, ip string, now time.Time) bool {
+	if sh == nil || ip == "" || s.isEffectiveSharedIPLocked(sh, ip) {
+		return false
+	}
+	until, ok := sh.ipTrappedHard[ip]
+	return ok && now.Before(until)
+}
+
+// IsDynamicSharedIP reports in O(1) (0 locks when false) whether ip has been automatically
+// promoted to DynamicSharedIP (>= 5 verified independent browser sessions behind CGNAT / corporate NAT — FP-3).
+func (s *Store) IsDynamicSharedIP(ip string) bool {
+	if s == nil || ip == "" || !s.hasDynShared.Load() {
+		return false
+	}
+	s.dynSharedMu.RLock()
+	_, ok := s.dynShared[ip]
+	s.dynSharedMu.RUnlock()
+	return ok
+}
+
+func (s *Store) setDynamicSharedFast(ip string, now time.Time) {
+	if ip == "" {
+		return
+	}
+	s.dynSharedMu.Lock()
+	if s.dynShared == nil {
+		s.dynShared = map[string]time.Time{}
+	}
+	limit := int(s.maxIPs.Load())
+	if limit <= 0 {
+		limit = 200000
+	}
+	if _, exists := s.dynShared[ip]; !exists && len(s.dynShared) >= limit {
+		evictTimeMapBatch(s.dynShared, limit, now.Add(-24*time.Hour))
+	}
+	s.dynShared[ip] = now
+	s.dynSharedMu.Unlock()
+	s.hasDynShared.Store(true)
+}
+
+func (s *Store) checkPromoteDynamicSharedLocked(sh *storeShard, sess *Session, now time.Time) {
+	if sess == nil || sess.IP == "" || sess.browserVerifiedCounted || sess.HasHardSignal {
+		return
+	}
+	verifiedBrowser := (isBrowserFPFamily(sess.FPFamily) && (sess.Assets >= 2 || sess.PoWSolved > 0 || sess.SensorOK)) ||
+		(sess.FPFamily == "" && (sess.PoWSolved > 0 || (sess.SensorOK && sess.Assets >= 2)))
+	if !verifiedBrowser {
+		return
+	}
+	sess.browserVerifiedCounted = true
+	agg := s.getIPAggLocked(sh, sess.IP, now)
+	agg.verifiedBrowsers++
+	if agg.verifiedBrowsers >= 5 && !agg.dynamicShared {
+		agg.dynamicShared = true
+		agg.penalty = 0
+		agg.penaltyUntil = time.Time{}
+		delete(sh.ipTrapped, sess.IP)
+		delete(sh.ipTrappedHard, sess.IP)
+		s.clearFastTrapped(sess.IP)
+		s.setDynamicSharedFast(sess.IP, now)
+		for _, peer := range sh.byIP[sess.IP] {
+			if !peer.cgnatProtectedCounted && !now.Before(peer.DeceiveUntil) {
+				peer.cgnatProtectedCounted = true
+				s.atomicCGNATProtectedSessions.Add(1)
+			}
+		}
+	} else if agg.dynamicShared && !sess.cgnatProtectedCounted && !now.Before(sess.DeceiveUntil) {
+		sess.cgnatProtectedCounted = true
+		s.atomicCGNATProtectedSessions.Add(1)
+	}
+}
+
+// CountSafety increments a lock-free Zero-FPR & Anti-Abuse Safety Guard telemetry counter.
+func (s *Store) CountSafety(kind string) {
+	if s == nil {
+		return
+	}
+	switch kind {
+	case "healthy_browser":
+		s.atomicHealthyBrowsersPassed.Add(1)
+	case "cgnat_protected":
+		s.atomicCGNATProtectedSessions.Add(1)
+	case "verified_bot":
+		s.atomicVerifiedBotsPassed.Add(1)
+	case "signed_webhook":
+		s.atomicSignedWebhooksPassed.Add(1)
+	case "safe_route":
+		s.atomicSafeRouteMatches.Add(1)
+	case "framing_blocked":
+		s.atomicFramingAttemptsBlocked.Add(1)
+	}
+}
+
+// SetEDLCircuitChecker wires an optional Hub EscalationTracker mass-surge circuit-breaker predicate.
+func (s *Store) SetEDLCircuitChecker(fn func() bool) {
+	if s == nil {
+		return
+	}
+	if fn == nil {
+		s.edlCircuitPtr.Store(nil)
+		return
+	}
+	s.edlCircuitPtr.Store(&fn)
+}
+
+// IsEDLCircuitOpen reports whether the Hub EDL mass-surge circuit-breaker is currently open.
+func (s *Store) IsEDLCircuitOpen() bool {
+	if s == nil {
+		return false
+	}
+	if p := s.edlCircuitPtr.Load(); p != nil && *p != nil {
+		return (*p)()
+	}
+	return false
+}
+
+// RecordSpecFetch records that sess fetched a .js.map sourcemap or OpenAPI/Swagger specification (FP-6 / W11).
+func (s *Store) RecordSpecFetch(sess *Session) {
+	if s == nil || sess == nil {
+		return
+	}
+	sh := s.shardForIP(sess.IP)
+	sh.mu.Lock()
+	sess.lastSpecFetchSec = s.now().Unix()
+	sh.mu.Unlock()
+}
+
+func isAPIGraphQLOrVersionedPath(p string) bool {
+	if len(p) < 4 || p[0] != '/' {
+		return false
+	}
+	lp := strings.ToLower(p)
+	if lp == "/api" || strings.HasPrefix(lp, "/api/") || lp == "/graphql" || strings.HasPrefix(lp, "/graphql/") {
+		return true
+	}
+	if lp[1] == 'v' && lp[2] >= '1' && lp[2] <= '9' && lp[3] == '/' {
 		return true
 	}
 	return false
@@ -1001,7 +1203,7 @@ func (s *Store) Get(ip, ua string) *Session {
 			}
 		}
 	}
-	shared := s.isSharedIPLocked(ip)
+	shared := s.isEffectiveSharedIPLocked(sh, ip)
 	if sess == nil && !shared {
 		if agg := sh.ipAggs[ip]; agg != nil && agg.sessionCount >= s.maxSessionsPerIPLocked() {
 			if existing := sh.byKey[ip+"|*"]; existing != nil {
@@ -1016,12 +1218,16 @@ func (s *Store) Get(ip, ua string) *Session {
 		}
 		sess.LastSeen = now
 		sess.Requests++
+		sess.reqsAtomic.Store(sess.Requests)
 		sh.reqCount.Add(1)
 		sh.mu.Unlock()
 		return sess
 	}
 
 	agg := s.getIPAggLocked(sh, ip, now)
+	if agg.dynamicShared {
+		shared = true
+	}
 	coalesced := false
 	key := ip + "|" + uaHash(cleanUA)
 	if !shared && agg.sessionCount >= s.maxSessionsPerIPLocked() {
@@ -1033,6 +1239,7 @@ func (s *Store) Get(ip, ua string) *Session {
 			}
 			existing.LastSeen = now
 			existing.Requests++
+			existing.reqsAtomic.Store(existing.Requests)
 			sh.reqCount.Add(1)
 			sh.mu.Unlock()
 			return existing
@@ -1117,8 +1324,13 @@ func (s *Store) Get(ip, ua string) *Session {
 			}
 		}
 	}
+	if shared && !sess.cgnatProtectedCounted {
+		sess.cgnatProtectedCounted = true
+		s.atomicCGNATProtectedSessions.Add(1)
+	}
 	sess.LastSeen = now
 	sess.Requests++
+	sess.reqsAtomic.Store(sess.Requests)
 	sh.reqCount.Add(1)
 	sh.mu.Unlock()
 	return sess
@@ -1157,8 +1369,8 @@ func (s *Store) scoreLockedAt(sess *Session, now time.Time) float64 {
 	}
 	sess.scoreAt = now
 	total := sess.score
-	if !sess.Escaped && !s.isSharedIPLocked(sess.IP) {
-		sh := s.shardForIP(sess.IP)
+	sh := s.shardForIP(sess.IP)
+	if !sess.Escaped && !s.isEffectiveSharedIPLocked(sh, sess.IP) {
 		if agg := sh.ipAggs[sess.IP]; agg != nil && agg.penalty > 0 && now.Before(agg.penaltyUntil) {
 			total += agg.penalty
 		}
@@ -1217,11 +1429,19 @@ func (s *Store) SignalIP(sess *Session, name string, points int, path, detail st
 	sh.mu.Lock()
 	defer sh.mu.Unlock()
 	now := s.now()
-	if s.isSharedIPLocked(sess.IP) {
+	if s.isEffectiveSharedIPLocked(sh, sess.IP) {
 		return s.levelLockedAt(sess, now)
 	}
 	agg := s.getIPAggLocked(sh, sess.IP, now)
 	if name == "ua_rotation" {
+		// FP-3 CGNAT Onboarding Guard: When >= 2 prior independent sessions on this IP have already
+		// proven themselves as real asset-loading browsers (Browser TLS JA4 + >= 2 assets / PoW / Sensor),
+		// do not fire IP-wide ua_rotation on an incoming clean Browser-TLS session before it can load
+		// its own CSS/JS assets and promote the IP to DynamicSharedIP at 5 verified browsers.
+		// Asset-less scrapers (agg.verifiedBrowsers < 2) and non-browser TLS stacks still fire ua_rotation.
+		if agg.verifiedBrowsers >= 2 && isBrowserFPFamily(sess.FPFamily) && !sess.HasHardSignal {
+			return s.levelLockedAt(sess, now)
+		}
 		if !agg.uaRotFlagged.IsZero() && now.Sub(agg.uaRotFlagged) < 2*time.Minute {
 			return s.levelLockedAt(sess, now)
 		}
@@ -1490,7 +1710,7 @@ func (s *Store) signalLockedForensic(sess *Session, name string, points int, pat
 		} else if stage == SwimlaneChallenge {
 			stepKind = JourneyStepChallenge
 		}
-		s.appendJourneyStepLocked(sh, sess, now, stage, stepKind, 0, encodeJourneySig(name), path, "", points, int(math.Round(sess.score)), 0, 0, forceAlloc)
+		s.appendJourneyStepLocked(sh, sess, now, stage, stepKind, sess.lastReqMethod, encodeJourneySig(name), path, "", points, int(math.Round(sess.score)), 0, 0, 0, 0, forceAlloc)
 	}
 	s.emitLocked(sess, Event{
 		Type:         "signal",
@@ -1516,7 +1736,7 @@ func (s *Store) signalLockedForensic(sess *Session, name string, points int, pat
 }
 
 func (s *Store) markIPHardLocked(sh *storeShard, ip string, until time.Time) {
-	if ip == "" || s.isSharedIPLocked(ip) {
+	if ip == "" || s.isEffectiveSharedIPLocked(sh, ip) {
 		return
 	}
 	sh.ensureInitLocked()
@@ -1548,7 +1768,7 @@ func (s *Store) markIPHardLocked(sh *storeShard, ip string, until time.Time) {
 }
 
 func (s *Store) markIPLocked(sh *storeShard, ip string, until time.Time) {
-	if ip == "" || s.isSharedIPLocked(ip) {
+	if ip == "" || s.isEffectiveSharedIPLocked(sh, ip) {
 		return
 	}
 	sh.ensureInitLocked()
@@ -1640,14 +1860,14 @@ func (s *Store) rateLocked(sess *Session, now time.Time) bool {
 	}
 
 	// P0-15 fix + AP-05 Shared-IP Guard: IP-level aggregate rate counter defeats 8-UA rotation
-	// from one dedicated IP without penalizing co-located benign users behind SharedIPCIDRs.
-	if !s.isSharedIPLocked(sess.IP) {
+	// from one dedicated IP without penalizing co-located benign users behind SharedIPCIDRs or DynamicSharedIP.
+	sh := s.shardForIP(sess.IP)
+	if !s.isEffectiveSharedIPLocked(sh, sess.IP) {
 		mult := cfg.Detection.IPRateMultiplier
 		if mult < 1 {
 			mult = 2
 		}
 		ipLimit := cfg.Scoring.RateLimit * mult
-		sh := s.shardForIP(sess.IP)
 		agg := s.getIPAggLocked(sh, sess.IP, now)
 		if now.Sub(agg.rateStart) > win {
 			agg.rateStart, agg.rateCount = now, 0
@@ -1684,9 +1904,12 @@ type CollectSignal struct {
 // CollectBatchParams bundles request-side session updates into a single Store.mu acquisition
 // so clean pass-through requests acquire Store.mu only twice (Get + CollectBatch).
 type CollectBatchParams struct {
+	Method             string
 	Path               string
 	Accept             string
 	UA                 string
+	StatusCode         uint16
+	MetaBits           uint8
 	RecordAsset        bool
 	IsAsset            bool
 	IsTrap             bool
@@ -1763,9 +1986,15 @@ func (s *Store) CollectBatch(sess *Session, p CollectBatchParams) CollectBatchRe
 	defer sh.mu.Unlock()
 	now := s.now()
 
+	if p.Method != "" {
+		if mCode := encodeJourneyMethod(p.Method); mCode != 0 {
+			sess.lastReqMethod = mCode
+		}
+	}
 	if p.RecordAsset {
 		sess.Assets++
 		sess.assetsAtomic.Store(int32(sess.Assets))
+		s.checkPromoteDynamicSharedLocked(sh, sess, now)
 	}
 	if p.GoodBot {
 		s.tagLocked(sess, "good_bot")
@@ -1775,6 +2004,21 @@ func (s *Store) CollectBatch(sess *Session, p CollectBatchParams) CollectBatchRe
 	}
 
 	if !p.SkipDetect {
+		// FP-6 / W11: spec_then_api (+25 pts) when .js.map (200 OK) or OpenAPI/Swagger fetch is followed within 120s
+		// by /api/, /graphql, or /v1..v9/ calls with low asset ratio (assets*12 < reqs).
+		if !p.GoodBot && !p.IsAsset && !p.MonitorOnly && sess.lastSpecFetchSec > 0 &&
+			now.Unix() >= sess.lastSpecFetchSec && now.Unix()-sess.lastSpecFetchSec <= 120 &&
+			isAPIGraphQLOrVersionedPath(p.Path) &&
+			(sess.Assets == 0 || int64(sess.Assets)*12 < sess.Requests) &&
+			sess.SignalPoints["spec_then_api"] == 0 {
+			pts := 25
+			if cfg := s.curCfg(); cfg != nil {
+				pts = cfg.Points("spec_then_api", 25)
+			}
+			if pts > 0 {
+				s.signalLocked(sess, "spec_then_api", pts, p.Path, "sourcemap or OpenAPI spec recon followed within 120s by low-asset API probing")
+			}
+		}
 		for i := 0; i < p.SignalCount; i++ {
 			sig := p.Signals[i]
 			sigHard := IsHardSignal(sig.Name) || (sig.Name == "oob_callback_probe" && sig.Points >= 60)
@@ -1854,7 +2098,7 @@ func (s *Store) CollectBatch(sess *Session, p CollectBatchParams) CollectBatchRe
 		Assets:        sess.Assets,
 		Pages:         sess.Pages,
 		FPFamily:      sess.FPFamily,
-		IsSharedIP:    s.isSharedIPLocked(sess.IP),
+		IsSharedIP:    s.isEffectiveSharedIPLocked(sh, sess.IP),
 		HasAIAgentTag: sess.Tags["ai_agent"],
 	}
 }
@@ -1882,8 +2126,8 @@ func (s *Store) LoginGuess(sess *Session, hash string) bool {
 		}
 	}
 
-	// IP-level password-spray detection across rotating UAs (skipped on SharedIPCIDRs).
-	if !s.isSharedIPLocked(sess.IP) {
+	// IP-level password-spray detection across rotating UAs (skipped on SharedIPCIDRs / DynamicSharedIP).
+	if !s.isEffectiveSharedIPLocked(sh, sess.IP) {
 		agg := s.getIPAggLocked(sh, sess.IP, now)
 		if agg.guesses == nil || now.Sub(agg.guessStart) > 5*time.Minute {
 			agg.guessStart, agg.guesses = now, map[string]struct{}{}
@@ -1928,7 +2172,7 @@ func (s *Store) NotFoundPath(sess *Session, path string) (burst bool, slowEnum b
 
 	var slow bool
 	var probe *swarmProbeInput
-	if !s.isSharedIPLocked(sess.IP) {
+	if !s.isEffectiveSharedIPLocked(sh, sess.IP) {
 		agg := s.getIPAggLocked(sh, sess.IP, now)
 		if nfBurst > 0 {
 			if now.Sub(agg.nfStart) > time.Minute {
@@ -2115,7 +2359,8 @@ func (s *Store) PoWSolved(sess *Session, path string) {
 	now := s.now()
 	sh.mu.Lock()
 	sess.PoWSolved++
-	s.appendJourneyStepLocked(sh, sess, now, SwimlaneChallenge, JourneyStepChallenge, 2, encodeJourneySig("pow_solved"), path, "", 0, int(math.Round(sess.score)), 0, 0, false)
+	s.checkPromoteDynamicSharedLocked(sh, sess, now)
+	s.appendJourneyStepLocked(sh, sess, now, SwimlaneChallenge, JourneyStepChallenge, 2, encodeJourneySig("pow_solved"), path, "", 0, int(math.Round(sess.score)), 0, 0, http.StatusFound, PackJourneyMetaBits(DispositionChallengePoW, sess.banditArm), false)
 	s.emitLocked(sess, Event{Type: "pow_solved", Path: path})
 	sh.mu.Unlock()
 }
@@ -2504,11 +2749,46 @@ func isCoreRFC9421B64(c byte) bool {
 	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '+' || c == '/' || c == '=' || c == '_' || c == '-'
 }
 
+func coreASCIIIndexFold(s, lowerNeedle string) int {
+	n := len(lowerNeedle)
+	if n == 0 {
+		return 0
+	}
+	if len(s) < n {
+		return -1
+	}
+	c0 := lowerNeedle[0]
+	for i := 0; i <= len(s)-n; i++ {
+		b := s[i]
+		if b >= 'A' && b <= 'Z' {
+			b += 'a' - 'A'
+		}
+		if b != c0 {
+			continue
+		}
+		match := true
+		for j := 1; j < n; j++ {
+			a := s[i+j]
+			if a >= 'A' && a <= 'Z' {
+				a += 'a' - 'A'
+			}
+			if a != lowerNeedle[j] {
+				match = false
+				break
+			}
+		}
+		if match {
+			return i
+		}
+	}
+	return -1
+}
+
 func indexCoreAuditPfx(s string) (int, int) {
-	p1 := strings.Index(s, "mzaudit1.")
+	p1 := coreASCIIIndexFold(s, "mzaudit1.")
 	p2 := -1
 	if strings.IndexByte(s, '%') >= 0 {
-		p2 = strings.Index(strings.ToLower(s), "mzaudit1%2e")
+		p2 = coreASCIIIndexFold(s, "mzaudit1%2e")
 	}
 	switch {
 	case p1 >= 0 && (p2 < 0 || p1 <= p2):
@@ -2525,7 +2805,7 @@ func scrubAuditTokenString(s string) string {
 		return s
 	}
 	out := s
-	if strings.Contains(out, "mzaudit1") || strings.Contains(out, "MZAUDIT1") {
+	if coreASCIIIndexFold(out, "mzaudit1") >= 0 {
 		var b strings.Builder
 		b.Grow(len(out))
 		rem := out
@@ -2638,50 +2918,57 @@ func (s *Store) write(ev Event) {
 
 // SessionView is the full forensic view of a session exposed to the Command Console.
 type SessionView struct {
-	ID              string         `json:"id"`
-	IP              string         `json:"ip"`
-	UA              string         `json:"ua"`
-	FirstSeen       time.Time      `json:"first_seen"`
-	LastSeen        time.Time      `json:"last_seen"`
-	Score           int            `json:"score"`
-	Level           string         `json:"level"`
-	Tags            []string       `json:"tags"`
-	Signals         map[string]int `json:"signals"`
-	SignalPoints    map[string]int `json:"signal_points,omitempty"`
-	Requests        int64          `json:"requests"`
-	DecoyRequests   int64          `json:"decoy_requests"`
-	DecoyBytes      int64          `json:"decoy_bytes"`
-	HeldSec         float64        `json:"held_sec"`
-	EstTokens       int64          `json:"est_tokens"`
-	EstTokenUSD     float64        `json:"est_token_usd"`
-	EstTimeUSD      float64        `json:"est_time_usd"`
-	LoginTries      int            `json:"login_tries"`
-	LoggedIn        bool           `json:"fake_admin"`
-	Escaped         bool           `json:"escaped"`
-	Site            string         `json:"site,omitempty"`
-	FP              string         `json:"fp,omitempty"`
-	FPFamily        string         `json:"fp_family,omitempty"`
-	Pages           int            `json:"pages"`
-	Assets          int            `json:"assets"`
-	BotStatus       string         `json:"bot_status,omitempty"`
-	Agent           string         `json:"signed_agent,omitempty"`
-	ActorID         string         `json:"actor_id,omitempty"`
-	AIConfidence    int            `json:"ai_confidence"`
-	ThinkPauses     int            `json:"think_pauses,omitempty"`
-	TrapSeedEpoch   uint32         `json:"trap_seed_epoch,omitempty"`
-	TacticalMode    string         `json:"tactical_mode,omitempty"`
-	PoWSolved       int            `json:"pow_solved,omitempty"`
-	ChallengeSeen   int            `json:"challenge_seen,omitempty"`
-	HasHardSignal   bool           `json:"has_hard_signal,omitempty"`
-	FromHubRing23   bool           `json:"from_hub_ring23,omitempty"`
-	JourneyHops     int            `json:"journey_hops,omitempty"`
-	StageMask       uint8          `json:"stage_mask,omitempty"`
-	FrameworkFamily string         `json:"framework_family,omitempty"`
-	BanditArm       string         `json:"bandit_arm,omitempty"`
-	BanditContextID uint8          `json:"bandit_context_id,omitempty"`
-	RatchetSalt16   uint16         `json:"ratchet_salt16,omitempty"`
-	MirageActive    bool           `json:"mirage_active,omitempty"`
-	AwareMask       uint8          `json:"aware_mask,omitempty"`
+	ID               string         `json:"id"`
+	IP               string         `json:"ip"`
+	UA               string         `json:"ua"`
+	FirstSeen        time.Time      `json:"first_seen"`
+	LastSeen         time.Time      `json:"last_seen"`
+	Score            int            `json:"score"`
+	Level            string         `json:"level"`
+	Tags             []string       `json:"tags"`
+	Signals          map[string]int `json:"signals"`
+	SignalPoints     map[string]int `json:"signal_points,omitempty"`
+	Requests         int64          `json:"requests"`
+	DecoyRequests    int64          `json:"decoy_requests"`
+	DecoyBytes       int64          `json:"decoy_bytes"`
+	HeldSec          float64        `json:"held_sec"`
+	EstTokens        int64          `json:"est_tokens"`
+	EstTokenUSD      float64        `json:"est_token_usd"`
+	EstTimeUSD       float64        `json:"est_time_usd"`
+	LoginTries       int            `json:"login_tries"`
+	LoggedIn         bool           `json:"fake_admin"`
+	Escaped          bool           `json:"escaped"`
+	Site             string         `json:"site,omitempty"`
+	FP               string         `json:"fp,omitempty"`
+	FPFamily         string         `json:"fp_family,omitempty"`
+	Pages            int            `json:"pages"`
+	Assets           int            `json:"assets"`
+	BotStatus        string         `json:"bot_status,omitempty"`
+	Agent            string         `json:"signed_agent,omitempty"`
+	ActorID          string         `json:"actor_id,omitempty"`
+	AIConfidence     int            `json:"ai_confidence"`
+	ThinkPauses      int            `json:"think_pauses,omitempty"`
+	TrapSeedEpoch    uint32         `json:"trap_seed_epoch,omitempty"`
+	TacticalMode     string         `json:"tactical_mode,omitempty"`
+	PoWSolved        int            `json:"pow_solved,omitempty"`
+	ChallengeSeen    int            `json:"challenge_seen,omitempty"`
+	HasHardSignal    bool           `json:"has_hard_signal,omitempty"`
+	FromHubRing23    bool           `json:"from_hub_ring23,omitempty"`
+	JourneyHops      int            `json:"journey_hops,omitempty"`
+	StageMask        uint8          `json:"stage_mask,omitempty"`
+	FrameworkFamily  string         `json:"framework_family,omitempty"`
+	BanditArm        string         `json:"bandit_arm,omitempty"`
+	BanditContextID  uint8          `json:"bandit_context_id,omitempty"`
+	RatchetSalt16    uint16         `json:"ratchet_salt16,omitempty"`
+	MirageActive     bool           `json:"mirage_active,omitempty"`
+	AwareMask        uint8          `json:"aware_mask,omitempty"`
+	RawPointsSum     int            `json:"raw_points_sum,omitempty"`
+	DeceiveRemainSec int64          `json:"deceive_remain_sec,omitempty"`
+	IsSharedIP       bool           `json:"is_shared_ip,omitempty"`
+	DynamicSharedIP  bool           `json:"dynamic_shared_ip,omitempty"`
+	HardIPLocked     bool           `json:"hard_ip_locked,omitempty"`
+	HarnessFamily    string         `json:"harness_family,omitempty"`
+	TriageStatus     string         `json:"triage_status,omitempty"`
 }
 
 func (s *Store) viewLocked(sess *Session, cfg *config.Config) SessionView {
@@ -2692,9 +2979,18 @@ func (s *Store) viewLocked(sess *Session, cfg *config.Config) SessionView {
 		usdMTok = cfg.Cost.USDPerMTok
 		usdAgentHr = cfg.Cost.USDPerAgentHour
 	}
+	now := s.now()
+	sh := s.shardForIP(sess.IP)
+	dynShared := s.isDynamicSharedIPLocked(sh, sess.IP)
+	isShared := s.isSharedIPLocked(sess.IP) || dynShared
+	var remainSec int64
+	if sess.DeceiveUntil.After(now) {
+		remainSec = max(int64(0), int64(sess.DeceiveUntil.Sub(now).Seconds()))
+	}
+	fwFam := inferFrameworkFamilyLocked(sess)
 	v := SessionView{
 		ID: sess.ID, IP: s.showIP(sess.IP), UA: sess.UA, FirstSeen: sess.FirstSeen, LastSeen: sess.LastSeen,
-		Score: int(math.Round(s.scoreLocked(sess))), Level: s.levelLocked(sess).String(),
+		Score: int(math.Round(s.scoreLockedAt(sess, now))), Level: s.levelLockedAt(sess, now).String(),
 		Signals: map[string]int{}, SignalPoints: map[string]int{},
 		Requests: sess.Requests, DecoyRequests: sess.DecoyRequests,
 		DecoyBytes: sess.DecoyBytes, HeldSec: float64(sess.HeldMs) / 1000,
@@ -2706,11 +3002,16 @@ func (s *Store) viewLocked(sess *Session, cfg *config.Config) SessionView {
 		PoWSolved: sess.PoWSolved, ChallengeSeen: sess.ChallengeSeen,
 		HasHardSignal: sess.HasHardSignal, FromHubRing23: sess.FromHubRing23,
 		JourneyHops: sess.journeyHopsInline, StageMask: sess.stageMaskInline,
-		FrameworkFamily: inferFrameworkFamilyLocked(sess),
-		BanditContextID: sess.banditCtx,
-		RatchetSalt16:   sess.ratchetSalt16,
-		MirageActive:    sess.mirageActive,
-		AwareMask:       sess.awareMaskInline,
+		FrameworkFamily:  fwFam,
+		HarnessFamily:    firstNonEmpty(sess.harnessFamily, fwFam),
+		BanditContextID:  sess.banditCtx,
+		RatchetSalt16:    sess.ratchetSalt16,
+		MirageActive:     sess.mirageActive,
+		AwareMask:        sess.awareMaskInline,
+		DeceiveRemainSec: remainSec,
+		IsSharedIP:       isShared,
+		DynamicSharedIP:  dynShared,
+		HardIPLocked:     s.isIPHardLocked(sh, sess.IP, now),
 	}
 	if sess.banditSelected {
 		v.BanditArm = aidirector.ArmName(aidirector.ArmID(sess.banditArm))
@@ -2720,9 +3021,14 @@ func (s *Store) viewLocked(sess *Session, cfg *config.Config) SessionView {
 	for k, n := range sess.Signals {
 		v.Signals[k] = n
 	}
+	rawSum := 0
 	for k, pts := range sess.SignalPoints {
 		v.SignalPoints[k] = pts
+		if pts > 0 {
+			rawSum += pts
+		}
 	}
+	v.RawPointsSum = rawSum
 	for t := range sess.Tags {
 		v.Tags = append(v.Tags, t)
 	}
@@ -2757,6 +3063,43 @@ func sortSessionViews(out []SessionView) {
 		}
 		return out[i].LastSeen.After(out[j].LastSeen)
 	})
+}
+
+// ThreatSessions lists only Deceive (and optionally Challenge) sessions across all 64 shards,
+// sorted by highest threat priority without being evicted by Observe sessions (AB-3 EDL safe scan).
+func (s *Store) ThreatSessions(includeChallenge bool, limit int) []SessionView {
+	if s == nil {
+		return nil
+	}
+	cfg := s.curCfg()
+	now := s.now()
+	var out []SessionView
+	for i := 0; i < storeShardCount; i++ {
+		sh := &s.shards[i]
+		sh.mu.Lock()
+		if len(sh.byKey) == 0 {
+			sh.mu.Unlock()
+			continue
+		}
+		var local []SessionView
+		for _, sess := range sh.byKey {
+			lv := s.levelLockedAt(sess, now)
+			if lv == Deceive || (includeChallenge && lv == Challenge) {
+				local = append(local, s.viewLocked(sess, cfg))
+			}
+		}
+		sh.mu.Unlock()
+		if limit > 0 && len(local) > limit {
+			sortSessionViews(local)
+			local = local[:limit]
+		}
+		out = append(out, local...)
+	}
+	sortSessionViews(out)
+	if limit > 0 && len(out) > limit {
+		out = out[:limit]
+	}
+	return out
 }
 
 // Sessions lists sessions, most suspicious first, locking one shard at a time (never stalling all traffic).
@@ -2846,6 +3189,8 @@ type Summary struct {
 	Enforce         string                     `json:"enforce,omitempty"`
 	BanditPosture   aidirector.PostureSnapshot `json:"bandit_posture"`
 	FrameworkCounts map[string]int             `json:"framework_counts,omitempty"`
+	KillChainScore  KillChainScorecardSummary  `json:"kill_chain_scorecard"`
+	ZeroFPSafety    ZeroFPSafetySummary        `json:"zero_fp_safety"`
 	AssumptionsNote string                     `json:"assumptions"`
 }
 
@@ -2893,6 +3238,15 @@ func (s *Store) Summary() Summary {
 		FrameworkCounts: map[string]int{},
 	}
 	sum.UptimeSec = now.Sub(started).Seconds()
+	var phaseHits [6]int64
+	var phaseContained [6]int64
+	var containedHops []int
+	var totalContained, preExploitContained int64
+	var dynCGNATIPs int
+	var verifiedBrowserSessReqs int64
+	var verifiedBotSessReqs int64
+	var cgnatSessProtectedScan int64
+
 	for i := 0; i < storeShardCount; i++ {
 		sh := &s.shards[i]
 		reqSum += sh.reqCount.Load()
@@ -2900,13 +3254,55 @@ func (s *Store) Summary() Summary {
 		challengedSum += sh.challengedCount.Load()
 		decoySum += sh.decoyCount.Load()
 		sh.mu.Lock()
+		for _, agg := range sh.ipAggs {
+			if agg != nil && agg.dynamicShared {
+				dynCGNATIPs++
+			}
+		}
 		for _, sess := range sh.byKey {
-			sum.Levels[s.levelLockedAt(sess, now).String()]++
+			lv := s.levelLockedAt(sess, now)
+			sum.Levels[lv.String()]++
 			if now.Sub(sess.LastSeen) < 5*time.Minute {
 				sum.ActiveSessions++
 			}
 			if fam := inferFrameworkFamilyLocked(sess); fam != "" {
 				sum.FrameworkCounts[fam]++
+			}
+			if lv == Observe {
+				if sess.Tags["good_bot"] || sess.Tags["signed_agent"] {
+					verifiedBotSessReqs += sess.Requests
+				} else if sess.browserVerifiedCounted || isHealthyBrowserSession(sess) {
+					verifiedBrowserSessReqs += sess.Requests
+				}
+				if s.isEffectiveSharedIPLocked(sh, sess.IP) {
+					cgnatSessProtectedScan++
+				}
+			}
+			mask := sess.stageMaskInline
+			if sess.DecoyRequests > 0 {
+				mask |= 1 << (SwimlaneSink - 1)
+			}
+			isCont := lv >= Challenge || sess.DecoyRequests > 0
+			if isCont {
+				totalContained++
+				if (mask&(1<<(SwimlaneExploit-1))) == 0 || (mask&0b000111) != 0 {
+					preExploitContained++
+				}
+				hops := sess.journeyHopsInline
+				if hops <= 0 {
+					hops = 1
+				}
+				if len(containedHops) < 2048 {
+					containedHops = append(containedHops, hops)
+				}
+			}
+			for p := 0; p < 6; p++ {
+				if (mask & (1 << uint(p))) != 0 {
+					phaseHits[p]++
+					if isCont {
+						phaseContained[p]++
+					}
+				}
 			}
 		}
 		sh.mu.Unlock()
@@ -2949,9 +3345,119 @@ func (s *Store) Summary() Summary {
 		}
 		sum.TimeAsymmetry = totalHeld / denom
 	}
+	sum.KillChainScore = s.buildKillChainScorecard(t, phaseHits, phaseContained, totalContained, preExploitContained, containedHops)
+	failOpenBudget := 10.0
+	if cfg != nil && cfg.Sidecar.TimeoutMs > 0 {
+		failOpenBudget = float64(cfg.Sidecar.TimeoutMs)
+	}
+	healthyPassed := max(s.atomicHealthyBrowsersPassed.Load(), verifiedBrowserSessReqs)
+	botsPassed := max(s.atomicVerifiedBotsPassed.Load(), verifiedBotSessReqs)
+	cgnatProtected := max(s.atomicCGNATProtectedSessions.Load(), cgnatSessProtectedScan)
+	sum.ZeroFPSafety = ZeroFPSafetySummary{
+		HealthyBrowsersPassed:  healthyPassed,
+		DynamicCGNATIPs:        dynCGNATIPs,
+		CGNATProtectedSessions: cgnatProtected,
+		VerifiedBotsPassed:     botsPassed,
+		SignedWebhooksPassed:   s.atomicSignedWebhooksPassed.Load(),
+		SafeRouteMatches:       s.atomicSafeRouteMatches.Load(),
+		FramingAttemptsBlocked: s.atomicFramingAttemptsBlocked.Load(),
+		EDLCircuitOpen:         s.IsEDLCircuitOpen(),
+		SidecarP99Ms:           sum.SidecarLatency.P99Ms,
+		FailOpenBudgetMs:       failOpenBudget,
+	}
 	sum.DroppedEvents = s.dropped.Load()
 	sum.AssumptionsNote = "Token and time costs are estimates from configured unit prices, not the attacker's real bill."
 	return sum
+}
+
+var phaseMITREIDs = [6]string{"T1595", "T1592.004", "T1592", "T1190", "T1565", "T1078"}
+
+func (s *Store) buildKillChainScorecard(t Totals, phaseHits, phaseContained [6]int64, totalContained, preExploitContained int64, containedHops []int) KillChainScorecardSummary {
+	var kc KillChainScorecardSummary
+	var phaseSigs [6]map[string]int
+	for i := 0; i < 6; i++ {
+		phaseSigs[i] = map[string]int{}
+	}
+	shielded := map[string]int64{}
+	for sig, cnt := range t.Signals {
+		if cnt <= 0 {
+			continue
+		}
+		st := classifySignalSwimlane(sig, "")
+		if st >= 1 && st <= 6 {
+			phaseSigs[st-1][sig] += cnt
+			if int64(cnt) > phaseHits[st-1] && phaseHits[st-1] == 0 {
+				phaseHits[st-1] = int64(cnt)
+			}
+		}
+		switch {
+		case sig == "payload_sqli" || sig == "differential_probe_triplet":
+			shielded["sqli"] += int64(cnt)
+		case sig == "payload_xss":
+			shielded["xss"] += int64(cnt)
+		case sig == "payload_ssrf" || sig == "oast_ssrf_probe" || sig == "oob_callback_probe":
+			shielded["ssrf_oast"] += int64(cnt)
+		case sig == "payload_cmd_injection" || sig == "payload_rce" || sig == "payload_stack_cve" || sig == "payload_php_exploit" || sig == "payload_log4shell":
+			shielded["rce_cve"] += int64(cnt)
+		case sig == "payload_traversal" || sig == "payload_lfi":
+			shielded["traversal_lfi"] += int64(cnt)
+		case sig == "payload_ssti" || sig == "payload_xxe":
+			shielded["ssti_xxe"] += int64(cnt)
+		case sig == "jwt_tamper" || sig == "jwks_kid_pivot" || sig == "login_burst":
+			shielded["auth_jwt"] += int64(cnt)
+		case sig == "bola_id_enum" || sig == "bola_principal_diff" || sig == "cross_role_bola_probe":
+			shielded["bola_idor"] += int64(cnt)
+		case strings.HasPrefix(sig, "graphql_") || strings.HasPrefix(sig, "mcp_") || sig == "schema_fuzz_cadence":
+			shielded["graphql_mcp"] += int64(cnt)
+		case sig == "honeytoken_used" || sig == "protocol_canary" || sig == "cursor_lease_pivot" || sig == "ai_canary" || sig == "spec_canary_hit":
+			shielded["canary_honeytoken"] += int64(cnt)
+		}
+	}
+	if t.DecoyRequests > phaseHits[SwimlaneSink-1] {
+		phaseHits[SwimlaneSink-1] = t.DecoyRequests
+		phaseContained[SwimlaneSink-1] = t.DecoyRequests
+	}
+	for i := 0; i < 6; i++ {
+		hits := phaseHits[i]
+		cont := min(hits, phaseContained[i])
+		rate := 0.0
+		if hits > 0 {
+			rate = math.Round((float64(cont)/float64(hits))*1000) / 1000
+		}
+		kc.Phases[i] = KillChainPhaseMetric{
+			Phase:      uint8(i + 1),
+			Key:        swimlaneKeys[i],
+			MITREID:    phaseMITREIDs[i],
+			Hits:       hits,
+			Contained:  cont,
+			CatchRate:  rate,
+			TopSignals: topSignalKeys(phaseSigs[i], 3),
+		}
+	}
+	if totalContained > 0 {
+		kc.PreExploitContainmentPct = math.Round((float64(preExploitContained)*1000)/float64(totalContained)) / 10
+	}
+	if len(containedHops) > 0 {
+		sort.Ints(containedHops)
+		mid := len(containedHops) / 2
+		if len(containedHops)%2 == 1 {
+			kc.MedianHopsToContain = float64(containedHops[mid])
+		} else {
+			kc.MedianHopsToContain = float64(containedHops[mid-1]+containedHops[mid]) / 2.0
+		}
+	}
+	kc.OriginEscapes = t.Escapes
+	kc.HostileAbsorbedOffOrigin = t.DecoyRequests + t.Challenged
+	for _, a := range s.SnapshotActors() {
+		if len(a.IPs) >= 2 {
+			kc.RelayCampaigns++
+			kc.RelayJoinedIPs += len(a.IPs)
+		}
+	}
+	if len(shielded) > 0 {
+		kc.ShieldedClasses = shielded
+	}
+	return kc
 }
 
 // GC drops expired sessions, IP aggregates, trap caches, stale behavior/actors, dynamic allowlists, and aged rotated logs.
@@ -2995,6 +3501,18 @@ func (s *Store) GC() int {
 		}
 	}
 	s.fastMu.Unlock()
+
+	if s.hasDynShared.Load() {
+		s.dynSharedMu.Lock()
+		for ip, seenAt := range s.dynShared {
+			if now.Sub(seenAt) > 24*time.Hour {
+				delete(s.dynShared, ip)
+			}
+		}
+		stillHas := len(s.dynShared) > 0
+		s.dynSharedMu.Unlock()
+		s.hasDynShared.Store(stillHas)
+	}
 
 	s.mu.Lock()
 	for k, w := range s.ipUAs {

@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/misecx/mazetrix/internal/version"
 )
 
 func TestInitSidecarAutoPrefixAndAttachSync(t *testing.T) {
@@ -103,5 +105,21 @@ func TestSelftestTellsAndProfilesList(t *testing.T) {
 	}
 	if !json.Valid(rawJSON) {
 		t.Fatalf("selftest -tells -json output is not valid JSON:\n%s", string(rawJSON))
+	}
+	var rep struct {
+		TotalChecks   int  `json:"total_checks"`
+		TellsDetected int  `json:"tells_detected"`
+		Passed        bool `json:"passed"`
+	}
+	if err := json.Unmarshal(rawJSON, &rep); err != nil {
+		t.Fatalf("unmarshal selftest JSON failed: %v", err)
+	}
+	wantChecks := 54
+	if version.IsCommunity() {
+		wantChecks = 42
+	}
+	if !rep.Passed || rep.TellsDetected != 0 || rep.TotalChecks != wantChecks {
+		t.Fatalf("selftest count mismatch: got passed=%v tells=%d total_checks=%d, want %d",
+			rep.Passed, rep.TellsDetected, rep.TotalChecks, wantChecks)
 	}
 }

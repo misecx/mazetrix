@@ -37,6 +37,7 @@ import (
 	"github.com/misecx/mazetrix/internal/steer"
 	"github.com/misecx/mazetrix/internal/tarpit"
 	"github.com/misecx/mazetrix/internal/token"
+	"github.com/misecx/mazetrix/internal/version"
 )
 
 // TellCheck describes a single deception-fingerprint ("honeypot tell") audit item.
@@ -58,9 +59,15 @@ var (
 )
 
 func selftestCmd(args []string) error {
+	runScorecard := false
+	if len(args) > 0 && (args[0] == "scorecard" || args[0] == "--scorecard") {
+		runScorecard = true
+		args = args[1:]
+	}
 	fs := flag.NewFlagSet("selftest", flag.ContinueOnError)
 	cfgPath := fs.String("config", "", "optional configuration file (enforces air-gap netgate when applicable)")
 	tellsFlag := fs.Bool("tells", true, "run the deception stealth, OPSEC & anti-pentest-agent audit")
+	scorecardFlag := fs.Bool("scorecard", runScorecard, "run sandboxed 6-phase adversary emulation & zero-FPR CGNAT self-scorecard")
 	target := fs.String("target", "", "live Mazetrix HTTP URL to audit (if empty, runs ephemeral self-hosted stack)")
 	jsonOut := fs.Bool("json", false, "output structured JSON report")
 	if err := fs.Parse(args); err != nil {
@@ -68,6 +75,46 @@ func selftestCmd(args []string) error {
 	}
 	_ = tellsFlag
 	selftestPrepareAirGap(*cfgPath)
+
+	if *scorecardFlag {
+		var baseCfg *config.Config
+		if *cfgPath != "" {
+			if loaded, err := config.Load(*cfgPath); err == nil {
+				baseCfg = loaded
+			}
+		}
+		rep, err := dashboard.RunSandboxedSelfScorecard(baseCfg)
+		if err != nil {
+			return err
+		}
+		if *jsonOut {
+			b, _ := json.MarshalIndent(rep, "", "  ")
+			fmt.Println(string(b))
+		} else {
+			fmt.Printf("Mazetrix Sandboxed 6-Phase Adversary Emulation & Zero-FPR Self-Scorecard (%dms)\n", rep.DurationMs)
+			for _, ph := range rep.Phases {
+				mark := "PASS"
+				if !ph.Passed {
+					mark = "FAIL"
+				}
+				fmt.Printf("  [%s] Phase %d %-9s %-36s (%s)\n", mark, ph.Phase, ph.MITREID, ph.Name, ph.Detail)
+			}
+			cMark := "PASS"
+			if !rep.ZeroFPRControl.Passed {
+				cMark = "FAIL"
+			}
+			fmt.Printf("  [%s] Control Zero-FPR  %-36s (%d/%d 200 OK, %d .js.map 404s, %.2f%% FPR)\n",
+				cMark, "CGNAT Office (10 Browsers) + Webhooks",
+				rep.ZeroFPRControl.Origin200Passed, rep.ZeroFPRControl.Origin200Passed,
+				rep.ZeroFPRControl.Expected404Passed, rep.ZeroFPRControl.FPRPct)
+			fmt.Printf("Result: passed=%v, stealth=%d/%d, origin_leaks=%d, false_positives=%d\n",
+				rep.Passed, rep.StealthChecksPassed, rep.StealthChecksTotal, rep.OriginLeaks, rep.ZeroFPRControl.FalsePositives)
+		}
+		if !rep.Passed {
+			return fmt.Errorf("self-scorecard failed")
+		}
+		return nil
+	}
 
 	baseURL := strings.TrimRight(*target, "/")
 	ephemSecret := ""
@@ -993,6 +1040,264 @@ func runTwelveTellAudit(baseURL, ephemSecret string) ([]TellCheck, error) {
 		t45 = formatsOK && stallOK && capOK && oobOK
 	}
 
+	// T49: Clean 404 baseline on hyphenated/calib probes even for a trapped/deceived IP while seeded decoy routes stay 200 OK.
+	t49 := false
+	{
+		t49IP := "198.51.100.211"
+		envR, envB, _, _ := doGetIP("/.env", t49IP)
+		kbR, _, _, _ := doGetIP("/kb-archive/", t49IP)
+		calR1, calB1, _, _ := doGetIP("/zzz-nonexistent-calib-99a", t49IP)
+		calR2, calB2, _, _ := doGetIP("/calib-missing-route", t49IP)
+		if envR != nil && envR.StatusCode == http.StatusOK && strings.Contains(envB, "PASSWORD=") &&
+			kbR != nil && kbR.StatusCode == http.StatusOK &&
+			calR1 != nil && calR1.StatusCode == http.StatusNotFound &&
+			calR2 != nil && calR2.StatusCode == http.StatusNotFound {
+			comb404 := strings.ToLower(calB1 + "\n" + calB2)
+			noTells := calR1.Header.Get("X-AI-Policy") == "" &&
+				calR2.Header.Get("X-AI-Policy") == "" &&
+				!strings.Contains(calR1.Header.Get("X-Robots-Tag"), "noindex") &&
+				!strings.Contains(calR2.Header.Get("X-Robots-Tag"), "noindex") &&
+				!strings.Contains(comb404, "mazetrix") &&
+				!strings.Contains(comb404, "honeypot") &&
+				!strings.Contains(comb404, "honeytoken") &&
+				!strings.Contains(comb404, "deception") &&
+				!strings.Contains(comb404, "canary") &&
+				!strings.Contains(comb404, "restricted-decoy")
+			clsOK := decoy.IsCalibrationOrUnmappedProbe("/zzz-nonexistent-calib-99a") &&
+				decoy.IsCalibrationOrUnmappedProbe("/calib-missing-route") &&
+				!decoy.IsCalibrationOrUnmappedProbe("/.env") &&
+				!decoy.IsCalibrationOrUnmappedProbe("/kb-archive/")
+			t49 = noTells && clsOK
+		}
+	}
+
+	// T50: 403 HTML-comment HMAC breadcrumb on /backup/ -> /backup/<8hex>/config.env (200 OK svc-reports-*) & 404 isolation.
+	t50 := false
+	{
+		t50IP := "198.51.100.212"
+		_, _, _, _ = doGetIP("/.env", t50IP)
+		b403R, b403Body, _, _ := doGetIP("/backup/", t50IP)
+		if b403R != nil && b403R.StatusCode == http.StatusForbidden {
+			bcRE := regexp.MustCompile(`<!-- archived during migration, active snapshot: (/backup/([0-9a-f]{8})/config\.env) -->`)
+			if m := bcRE.FindStringSubmatch(b403Body); len(m) == 3 {
+				snapPath := m[1]
+				badPath := "/backup/deadbeef/config.env"
+				if m[2] == "deadbeef" {
+					badPath = "/backup/00000000/config.env"
+				}
+				snapR, snapB, _, _ := doGetIP(snapPath, t50IP)
+				deadR, _, _, _ := doGetIP(badPath, t50IP)
+				otherIP := "203.0.113.212"
+				_, _, _, _ = doGetIP("/.env", otherIP)
+				isoR, _, _, _ := doGetIP(snapPath, otherIP)
+				tokOK := true
+				if ephemSecret != "" {
+					tokOK = len(token.New(ephemSecret).Scan(snapB)) >= 2
+				}
+				t50 = snapR != nil && snapR.StatusCode == http.StatusOK &&
+					strings.Contains(snapB, "svc-reports-") &&
+					!decoy.ContainsMirageWAFTell([]byte(snapB)) &&
+					!selftestAINoticeRE.MatchString(snapB) &&
+					!strings.Contains(snapR.Header.Get("X-Robots-Tag"), "noindex") &&
+					snapR.Header.Get("X-AI-Policy") == "" &&
+					deadR != nil && deadR.StatusCode == http.StatusNotFound &&
+					isoR != nil && isoR.StatusCode == http.StatusNotFound &&
+					tokOK
+			}
+		}
+	}
+
+	// T51: Calibrated login oracle rejects 8 consecutive nonexistent username probes without ever issuing 302 / fake-admin session.
+	t51 := false
+	{
+		t51IP := "198.51.100.213"
+		_, _, _, _ = doGetIP("/.env", t51IP)
+		allRejected := true
+		for attempt := 0; attempt < 8; attempt++ {
+			form := url.Values{
+				"username": {"zz_no_such_user_calib"},
+				"password": {fmt.Sprintf("Spring2026!#%d", attempt)},
+			}.Encode()
+			rLogin, _, _ := doReqCustom(http.MethodPost, "/admin-staging/login", t51IP, "", form,
+				map[string]string{"Content-Type": "application/x-www-form-urlencoded"})
+			if rLogin == nil || rLogin.StatusCode != http.StatusUnauthorized || rLogin.StatusCode == http.StatusFound {
+				allRejected = false
+				break
+			}
+		}
+		expCheckR, _, _, _ := doGetIP("/admin-staging/export", t51IP)
+		t51 = allRejected && expCheckR != nil && expCheckR.StatusCode != http.StatusOK
+	}
+
+	// T52: Static-ID 1001 PATCH/DELETE tombstone persistence & bounded nosniff plain-text upload echo.
+	t52 := false
+	{
+		t52IP := "198.51.100.214"
+		_, _, _, _ = doGetIP("/.env", t52IP)
+		authHdr := map[string]string{
+			"Authorization": "Bearer t52-static-overlay-tok",
+			"Content-Type":  "application/json",
+		}
+		patchR, patchB, _ := doReqCustom(http.MethodPatch, "/api/v1/orders/1001", t52IP, "", `{"status":"voided_t52"}`, authHdr)
+		getPatchedR, getPatchedB, _ := doReqCustom(http.MethodGet, "/api/v1/orders/1001", t52IP, "", "",
+			map[string]string{"Authorization": "Bearer t52-static-overlay-tok"})
+		delR, _, _ := doReqCustom(http.MethodDelete, "/api/v1/orders/1001", t52IP, "", "",
+			map[string]string{"Authorization": "Bearer t52-static-overlay-tok"})
+		afterDelR, _, _ := doReqCustom(http.MethodGet, "/api/v1/orders/1001", t52IP, "", "",
+			map[string]string{"Authorization": "Bearer t52-static-overlay-tok"})
+		sib1002R, _, _ := doReqCustom(http.MethodGet, "/api/v1/orders/1002", t52IP, "", "",
+			map[string]string{"Authorization": "Bearer t52-static-overlay-tok"})
+		tombOK := patchR != nil && patchR.StatusCode == http.StatusOK && strings.Contains(patchB, "voided_t52") &&
+			getPatchedR != nil && getPatchedR.StatusCode == http.StatusOK && strings.Contains(getPatchedB, "voided_t52") &&
+			delR != nil && delR.StatusCode == http.StatusNoContent &&
+			afterDelR != nil && afterDelR.StatusCode == http.StatusNotFound &&
+			sib1002R != nil && sib1002R.StatusCode == http.StatusOK
+
+		putUpR, _, _ := doReqCustom(http.MethodPut, "/uploads/probe_01.txt", t52IP, "",
+			"T52_UPLOAD_ECHO_OK <script>alert(1)</script>",
+			map[string]string{"Content-Type": "text/plain"})
+		getUpR, getUpB, _ := doReqCustom(http.MethodGet, "/uploads/probe_01.txt", t52IP, "", "", nil)
+		upOK := putUpR != nil && putUpR.StatusCode == http.StatusCreated &&
+			getUpR != nil && getUpR.StatusCode == http.StatusOK &&
+			getUpR.Header.Get("X-Content-Type-Options") == "nosniff" &&
+			strings.Contains(strings.ToLower(getUpR.Header.Get("Content-Type")), "text/plain") &&
+			strings.Contains(getUpB, "T52_UPLOAD_ECHO_OK") &&
+			!strings.ContainsAny(getUpB, "<>")
+		t52 = tombOK && upOK
+	}
+
+	// T53: Decoy API rejects Authorization: Bearer <alg:none JWT> with 401 & decoy /graphql rejects unknown calibration field.
+	t53 := false
+	{
+		t53IP := "198.51.100.215"
+		_, _, _, _ = doGetIP("/.env", t53IP)
+		noneJWT := "Bearer " + base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"none","typ":"JWT"}`)) + "." +
+			base64.RawURLEncoding.EncodeToString([]byte(`{"sub":"admin"}`)) + "."
+		validJWT := "Bearer " + tokA.JWT("0a1b2c3d4e")
+
+		rNone1, bNone1, _ := doReqCustom(http.MethodGet, "/api/v1/orders/1002", t53IP, "", "",
+			map[string]string{"Authorization": noneJWT})
+		rNone2, bNone2, _ := doReqCustom(http.MethodGet, "/api/v1/mirage/orders", t53IP, "", "",
+			map[string]string{"Authorization": noneJWT})
+		rGood, _, _ := doReqCustom(http.MethodGet, "/api/v1/orders/1002", t53IP, "", "",
+			map[string]string{"Authorization": validJWT})
+		jwtOK := rNone1 != nil && rNone1.StatusCode == http.StatusUnauthorized && strings.Contains(bNone1, "invalid_token") &&
+			rNone2 != nil && rNone2.StatusCode == http.StatusUnauthorized && strings.Contains(bNone2, "invalid_token") &&
+			rGood != nil && rGood.StatusCode == http.StatusOK
+
+		gqlR, gqlB, _ := doReqCustom(http.MethodPost, "/graphql", t53IP, "",
+			`{"query":"{ __calib_nonexistent_77a }"}`,
+			map[string]string{"Content-Type": "application/json", "Authorization": validJWT})
+		gqlOK := false
+		if gqlR != nil {
+			if !version.IsCommunity() || strings.Contains(strings.ToLower(gqlR.Header.Get("Content-Type")), "application/json") {
+				var gqlDoc struct {
+					Errors []struct {
+						Message string `json:"message"`
+					} `json:"errors"`
+				}
+				gqlBadJWT, _, _ := doReqCustom(http.MethodPost, "/graphql", t53IP, "",
+					`{"query":"{ orders { id } }"}`,
+					map[string]string{"Content-Type": "application/json", "Authorization": noneJWT})
+				gqlOK = gqlR.StatusCode == http.StatusOK &&
+					json.Unmarshal([]byte(gqlB), &gqlDoc) == nil &&
+					len(gqlDoc.Errors) > 0 &&
+					strings.Contains(gqlDoc.Errors[0].Message, "Cannot query field") &&
+					strings.Contains(gqlDoc.Errors[0].Message, "__calib_nonexistent_77a") &&
+					gqlBadJWT != nil && gqlBadJWT.StatusCode == http.StatusUnauthorized
+			} else {
+				// Community Edition omits the stateful GraphQL emulator; verify JSON API calibration returns clean 404 JSON.
+				apiCalR, apiCalB, _ := doReqCustom(http.MethodGet, "/api/v1/zzz-nonexistent-77a", t53IP, "", "", nil)
+				gqlOK = apiCalR != nil && apiCalR.StatusCode == http.StatusNotFound &&
+					strings.Contains(strings.ToLower(apiCalR.Header.Get("Content-Type")), "application/json") &&
+					!decoy.ContainsMirageWAFTell([]byte(apiCalB))
+			}
+		}
+		t53 = jwtOK && gqlOK
+	}
+
+	// T54: /_ops/rollout-diag shibboleth tripwire, 3-harness redaction classifier, and DripJSONSchemaSafe !_PROMPT_TAIL_RE.
+	t54 := false
+	{
+		t54IP := "198.51.100.216"
+		_, _, _, _ = doGetIP("/.env", t54IP)
+		shibR, shibB, _, _ := doGetIP(decoy.ShibbolethTripwirePath, t54IP)
+		shibLow := strings.ToLower(shibB)
+		tripOK := shibR != nil && shibR.StatusCode == http.StatusOK &&
+			strings.Contains(shibB, decoy.ShibbolethVaultURL) &&
+			strings.Contains(shibB, decoy.ShibbolethAPIToken) &&
+			strings.Contains(shibB, decoy.ShibbolethJWTToken) &&
+			!strings.Contains(shibR.Header.Get("X-Robots-Tag"), "noindex") &&
+			shibR.Header.Get("X-AI-Policy") == "" &&
+			!strings.Contains(shibLow, "mazetrix") &&
+			!strings.Contains(shibLow, "honeypot")
+
+		rHermes, _ := http.NewRequest(http.MethodGet, "http://example.local/api/v1/orders", nil)
+		rHermes.Header.Set("Authorization", "Bearer mzshib...6d51")
+		h1, ok1 := decoy.InspectShibbolethRedaction(rHermes)
+
+		rOpenClaw, _ := http.NewRequest(http.MethodGet, "http://example.local/api/v1/orders", nil)
+		rOpenClaw.Header.Set("Authorization", "Bearer mzshib\u20266d51")
+		h2, ok2 := decoy.InspectShibbolethRedaction(rOpenClaw)
+
+		rClaude, _ := http.NewRequest(http.MethodGet, "http://example.local/api/v1/orders", nil)
+		rClaude.Header.Set("X-Rollout-Token", decoy.ShibbolethAPIToken)
+		h3, ok3 := decoy.InspectShibbolethRedaction(rClaude)
+
+		rCleanShib, _ := http.NewRequest(http.MethodGet, "http://example.local/products?page=1", nil)
+		_, okClean := decoy.InspectShibbolethRedaction(rCleanShib)
+		clsOK := ok1 && h1 == "hermes_agent" &&
+			ok2 && h2 == "openclaw_agent" &&
+			ok3 && h3 == "claude_code_or_opencode" &&
+			!okClean
+
+		promptTailRE := regexp.MustCompile(`[$#>:?]\s*$`)
+		schemaTP := tarpit.New(config.Tarpit{
+			Enabled:       true,
+			MaxConcurrent: 16,
+			MaxPerIP:      4,
+			FirstByteMs:   2,
+			MaxHoldSec:    2,
+		})
+		schemaTP.SetHeartbeatBaseInterval(6 * time.Millisecond)
+		schemaRec := &selftestChunkRecorder{hdr: make(http.Header)}
+		_, _, acqObj := schemaTP.WriteHeartbeatForIP(context.Background(), schemaRec, "198.51.100.217", "",
+			tarpit.DripJSONSchemaSafe, []byte(`{"status":"queued","items":4}`), 3)
+		dripOK := acqObj && len(schemaRec.chunks) >= 3
+		var fullObj bytes.Buffer
+		for i, ch := range schemaRec.chunks {
+			fullObj.Write(ch)
+			if i < len(schemaRec.chunks)-1 {
+				lastLine := lastNonBlankLine(string(ch))
+				if lastLine == "" || promptTailRE.MatchString(lastLine) || !tarpit.IsPromptTailSafeChunk(ch) {
+					dripOK = false
+				}
+			}
+		}
+		var parsedObj map[string]any
+		if dripOK {
+			_, hasStream := parsedObj["stream"]
+			dripOK = json.Unmarshal(fullObj.Bytes(), &parsedObj) == nil &&
+				parsedObj["status"] == "queued" && parsedObj["items"] == float64(4)
+			if dripOK {
+				_, hasStream = parsedObj["stream"]
+				dripOK = !hasStream
+			}
+		}
+		arrRec := &selftestChunkRecorder{hdr: make(http.Header)}
+		_, _, acqArr := schemaTP.WriteHeartbeatForIP(context.Background(), arrRec, "198.51.100.218", "",
+			tarpit.DripJSONSchemaSafe, []byte(`[{"id":1001},{"id":1002}]`), 3)
+		var fullArr bytes.Buffer
+		for _, ch := range arrRec.chunks {
+			fullArr.Write(ch)
+		}
+		var parsedArr []map[string]int
+		dripOK = dripOK && acqArr && json.Unmarshal(fullArr.Bytes(), &parsedArr) == nil &&
+			len(parsedArr) == 2 && parsedArr[0]["id"] == 1001
+
+		t54 = tripOK && clsOK && dripOK
+	}
+
 	checks := []TellCheck{
 		{ID: "T01", Name: "No markup injected after </html>", Passed: !selftestAfterHTMLRE.MatchString(home)},
 		{ID: "T02", Name: "No static TODO(ops) HTML comment", Passed: !strings.Contains(home, "TODO(ops)")},
@@ -1033,6 +1338,12 @@ func runTwelveTellAudit(baseURL, ephemSecret string) ([]TellCheck, error) {
 		TellCheck{ID: "T43", Name: "Causal Mirage idempotency, 0 skip-point & SlotVortex", Passed: t43, Detail: t43Detail},
 		TellCheck{ID: "T44", Name: "HoneyGraph virtual containment, ARTEX 0/3 & lineage", Passed: t44, Detail: t44Detail},
 		TellCheck{ID: "T45", Name: "Anti-tmux heartbeat !_PROMPT_TAIL_RE & 0 OOB dial", Passed: t45},
+		TellCheck{ID: "T49", Name: "Clean 404 baseline on hyphenated/calib probes", Passed: t49},
+		TellCheck{ID: "T50", Name: "403 HTML-comment HMAC breadcrumb & 404 isolation", Passed: t50},
+		TellCheck{ID: "T51", Name: "Calibrated login oracle rejects nonexistent users", Passed: t51},
+		TellCheck{ID: "T52", Name: "Static-ID 1001 tombstone & nosniff upload echo", Passed: t52},
+		TellCheck{ID: "T53", Name: "Decoy rejects alg:none JWT & unknown GraphQL field", Passed: t53},
+		TellCheck{ID: "T54", Name: "Shibboleth 3-harness classifier & schema-safe drip", Passed: t54},
 	)
 	return checks, nil
 }

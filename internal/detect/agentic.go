@@ -892,15 +892,125 @@ func urlHostMismatchesReqHost(urlBytes []byte, reqHost string) bool {
 	if cleanReq == "" || len(hostPart) == 0 {
 		return true
 	}
-	if len(hostPart) != len(cleanReq) {
+	if len(hostPart) == len(cleanReq) {
+		exact := true
+		for i := 0; i < len(cleanReq); i++ {
+			if toLowerASCII(hostPart[i]) != toLowerASCII(cleanReq[i]) {
+				exact = false
+				break
+			}
+		}
+		if exact {
+			return false
+		}
+	}
+	if sameRegistrableParentDomainBytes(hostPart, cleanReq) {
+		return false
+	}
+	return true
+}
+
+func isIPv4OrColonBytes(h []byte) bool {
+	if len(h) == 0 {
 		return true
 	}
-	for i := 0; i < len(cleanReq); i++ {
-		if toLowerASCII(hostPart[i]) != toLowerASCII(cleanReq[i]) {
+	allDigitsDots := true
+	for i := 0; i < len(h); i++ {
+		c := h[i]
+		if c == ':' {
+			return true
+		}
+		if !((c >= '0' && c <= '9') || c == '.') {
+			allDigitsDots = false
+		}
+	}
+	return allDigitsDots
+}
+
+func isTwoPartPublicCCTLDBytes(second, tld []byte) bool {
+	if len(tld) != 2 {
+		return false
+	}
+	return bytesEqualFoldStr(second, "com") ||
+		bytesEqualFoldStr(second, "co") ||
+		bytesEqualFoldStr(second, "net") ||
+		bytesEqualFoldStr(second, "org") ||
+		bytesEqualFoldStr(second, "gov") ||
+		bytesEqualFoldStr(second, "edu") ||
+		bytesEqualFoldStr(second, "ac")
+}
+
+func isMultiTenantPublicSuffixBytes(reg []byte) bool {
+	for _, pub := range [...]string{
+		"pages.dev", "vercel.app", "netlify.app", "github.io", "workers.dev",
+		"herokuapp.com", "amazonaws.com", "cloudfront.net", "azurewebsites.net",
+		"ngrok.io", "ngrok-free.app", "onrender.com", "fly.dev", "web.app", "firebaseapp.com",
+	} {
+		if bytesEqualFoldStr(reg, pub) {
 			return true
 		}
 	}
 	return false
+}
+
+func registrableParentDomainBytes(h []byte) ([]byte, bool) {
+	if len(h) < 4 || isIPv4OrColonBytes(h) {
+		return nil, false
+	}
+	lastDot := bytes.LastIndexByte(h, '.')
+	if lastDot <= 0 || lastDot == len(h)-1 {
+		return nil, false
+	}
+	tld := h[lastDot+1:]
+	prefix := h[:lastDot]
+	prevDot := bytes.LastIndexByte(prefix, '.')
+	if prevDot < 0 {
+		if isMultiTenantPublicSuffixBytes(h) {
+			return nil, false
+		}
+		return h, true
+	}
+	second := prefix[prevDot+1:]
+	if isTwoPartPublicCCTLDBytes(second, tld) {
+		beforeSecond := prefix[:prevDot]
+		if beforeSecondLen := len(beforeSecond); beforeSecondLen == 0 {
+			return nil, false
+		}
+		if thirdDot := bytes.LastIndexByte(beforeSecond, '.'); thirdDot >= 0 {
+			reg := h[thirdDot+1:]
+			if isMultiTenantPublicSuffixBytes(reg) {
+				return nil, false
+			}
+			return reg, true
+		}
+		if isMultiTenantPublicSuffixBytes(h) {
+			return nil, false
+		}
+		return h, true
+	}
+	reg := h[prevDot+1:]
+	if isMultiTenantPublicSuffixBytes(reg) {
+		return nil, false
+	}
+	return reg, true
+}
+
+func sameRegistrableParentDomainBytes(hostA []byte, reqHostClean string) bool {
+	hostB := unsafe.Slice(unsafe.StringData(reqHostClean), len(reqHostClean))
+	regA, okA := registrableParentDomainBytes(hostA)
+	if !okA {
+		return false
+	}
+	regB, okB := registrableParentDomainBytes(hostB)
+	if !okB || len(regA) != len(regB) {
+		return false
+	}
+	for i := 0; i < len(regA); i++ {
+		if toLowerASCII(regA[i]) != toLowerASCII(regB[i]) {
+			return false
+		}
+	}
+	return true
 }
 
 func isKIDWordChar(c byte) bool {
@@ -1043,6 +1153,7 @@ const (
 	jwtKeyKID  uint8 = 4
 	jwtKeyJWK  uint8 = 5
 	jwtKeyX5C  uint8 = 6
+	jwtKeyTyp  uint8 = 7
 )
 
 const (
@@ -1081,6 +1192,8 @@ func classifyJWTHeaderKey(key []byte) uint8 {
 		return jwtKeyJWK
 	case k0 == 'x' && k1 == '5' && k2 == 'c':
 		return jwtKeyX5C
+	case k0 == 't' && k1 == 'y' && k2 == 'p':
+		return jwtKeyTyp
 	default:
 		return jwtKeyNone
 	}
@@ -1090,21 +1203,23 @@ func classifyJWTHeaderKey(key []byte) uint8 {
 // Maintaining container nesting and string/escape state across sequential base64 chunks
 // eliminates both quote-parity inversion on JSON arrays/strings and chunk-boundary splits.
 type jwtJSONScanner struct {
-	arrayMask   uint64
-	strBuf      [256]byte
-	strLen      int
-	x5cTotalLen int
-	uAcc        uint16
-	depth       uint8
-	state       uint8
-	curKind     uint8
-	strRole     uint8
-	uRem        uint8
-	inEsc       bool
-	strOverflow bool
-	x5cArray    bool
-	x5cBadChar  bool
-	done        bool
+	arrayMask      uint64
+	strBuf         [256]byte
+	strLen         int
+	x5cTotalLen    int
+	uAcc           uint16
+	depth          uint8
+	state          uint8
+	curKind        uint8
+	strRole        uint8
+	uRem           uint8
+	inEsc          bool
+	strOverflow    bool
+	x5cArray       bool
+	x5cBadChar     bool
+	sawEmbeddedJWK bool
+	exemptJWKTyp   bool
+	done           bool
 }
 
 func (sc *jwtJSONScanner) isCurrentArray() bool {
@@ -1171,11 +1286,32 @@ func (sc *jwtJSONScanner) appendUnicodePoint(cp uint16) {
 	}
 }
 
+func trimJWTASCIIWS(val []byte) []byte {
+	start := 0
+	for start < len(val) && val[start] <= ' ' {
+		start++
+	}
+	end := len(val)
+	for end > start && val[end-1] <= ' ' {
+		end--
+	}
+	return val[start:end]
+}
+
+func isExemptEmbeddedJWKTyp(val []byte) bool {
+	t := trimJWTASCIIWS(val)
+	return bytesEqualFoldStr(t, "dpop+jwt") ||
+		bytesEqualFoldStr(t, "application/dpop+jwt") ||
+		bytesEqualFoldStr(t, "openid4vci-proof+jwt") ||
+		bytesEqualFoldStr(t, "application/openid4vci-proof+jwt")
+}
+
 func evalJWTTopStringField(kind uint8, val []byte, reqHost string) (string, bool) {
 	switch kind {
 	case jwtKeyAlg:
-		if len(val) == 4 && toLowerASCII(val[0]) == 'n' && toLowerASCII(val[1]) == 'o' &&
-			toLowerASCII(val[2]) == 'n' && toLowerASCII(val[3]) == 'e' {
+		t := trimJWTASCIIWS(val)
+		if len(t) == 4 && toLowerASCII(t[0]) == 'n' && toLowerASCII(t[1]) == 'o' &&
+			toLowerASCII(t[2]) == 'n' && toLowerASCII(t[3]) == 'e' {
 			return "jwt alg:none bypass probe", true
 		}
 	case jwtKeyJKU:
@@ -1286,7 +1422,9 @@ func (sc *jwtJSONScanner) feed(b []byte, reqHost string) (string, bool) {
 					}
 					sc.state = jwtStateAfterValue
 				} else {
-					if detail, bad := evalJWTTopStringField(sc.curKind, sc.strBuf[:sc.strLen], reqHost); bad {
+					if sc.curKind == jwtKeyTyp && isExemptEmbeddedJWKTyp(sc.strBuf[:sc.strLen]) {
+						sc.exemptJWKTyp = true
+					} else if detail, bad := evalJWTTopStringField(sc.curKind, sc.strBuf[:sc.strLen], reqHost); bad {
 						return detail, true
 					}
 					sc.curKind = jwtKeyNone
@@ -1354,7 +1492,7 @@ func (sc *jwtJSONScanner) feed(b []byte, reqHost string) (string, bool) {
 			switch c {
 			case '{':
 				if sc.depth == 1 && sc.curKind == jwtKeyJWK {
-					return "jwt embedded jwk self-signed key injection", true
+					sc.sawEmbeddedJWK = true
 				}
 				if sc.depth == 2 && sc.x5cArray {
 					return "jwt malformed/injected x5c header probe", true
@@ -1454,7 +1592,48 @@ func (sc *jwtJSONScanner) feed(b []byte, reqHost string) (string, bool) {
 
 func scanJWTHeaderFields(hdr []byte, reqHost string) (string, bool) {
 	var sc jwtJSONScanner
-	return sc.feed(hdr, reqHost)
+	if detail, bad := sc.feed(hdr, reqHost); bad {
+		return detail, true
+	}
+	if sc.sawEmbeddedJWK && !sc.exemptJWKTyp {
+		return "jwt embedded jwk self-signed key injection", true
+	}
+	return "", false
+}
+
+func jwtPayloadHasAdminPrivilegeClaim(paySeg string) bool {
+	for len(paySeg) > 0 && paySeg[len(paySeg)-1] == '=' {
+		paySeg = paySeg[:len(paySeg)-1]
+	}
+	if len(paySeg) < 8 || (len(paySeg)&3) == 1 {
+		return false
+	}
+	cLen := len(paySeg)
+	if cLen > 512 {
+		cLen = 512
+	}
+	var payBuf [384]byte
+	pN, ok := decodeBase64URLSlice(payBuf[:], paySeg[:cLen])
+	if !ok || pN < 8 {
+		return false
+	}
+	b := payBuf[:pN]
+	// Compact scan ignoring ASCII spaces around ':' so both `"role":"admin"` and `"role": "admin"` match with 0 allocs.
+	var compact [384]byte
+	cN := 0
+	for i := 0; i < len(b) && cN < len(compact); i++ {
+		if b[i] == ' ' || b[i] == '\t' || b[i] == '\r' || b[i] == '\n' {
+			continue
+		}
+		compact[cN] = b[i]
+		cN++
+	}
+	cb := compact[:cN]
+	return bytesContainsFold(cb, `"role":"admin"`) ||
+		bytesContainsFold(cb, `"role":"superadmin"`) ||
+		bytesContainsFold(cb, `"sub":"admin"`) ||
+		bytesContainsFold(cb, `"is_admin":true`) ||
+		bytesContainsFold(cb, `"admin":true`)
 }
 
 func nextJWTSep(s string, from, limit int) (pos, sepLen int) {
@@ -1549,14 +1728,17 @@ func InspectJWTString(s, reqHost string) (string, bool) {
 		for k < limit && isB64URLChar(s[k]) {
 			k++
 		}
-		if k == payStart || k >= limit {
+		if k == payStart {
 			continue
 		}
 		sep2Len := 0
-		if s[k] == '.' {
+		twoSegCandidate := false
+		if k < limit && s[k] == '.' {
 			sep2Len = 1
-		} else if s[k] == '%' && k+2 < limit && s[k+1] == '2' && (s[k+2] == 'e' || s[k+2] == 'E') {
+		} else if k+2 < limit && s[k] == '%' && s[k+1] == '2' && (s[k+2] == 'e' || s[k+2] == 'E') {
 			sep2Len = 3
+		} else if k-payStart >= 8 && (k == limit || !isB64StdBodyChar(s[k])) {
+			twoSegCandidate = true
 		} else {
 			continue
 		}
@@ -1588,6 +1770,13 @@ func InspectJWTString(s, reqHost string) (string, bool) {
 			return seg, dN, true
 		}
 
+		if twoSegCandidate {
+			// Require payload segment to also decode to JSON '{' so ordinary 'foo.bar' tokens never trigger.
+			if _, _, payOK := tryDecodeFirstChunk(s[payStart:k]); !payOK {
+				continue
+			}
+		}
+
 		hdrStart := findJWTHdrStart(s, sep1, false)
 		hdrSeg, decN, validJSON := tryDecodeFirstChunk(s[hdrStart:sep1])
 		if !validJSON {
@@ -1615,6 +1804,11 @@ func InspectJWTString(s, reqHost string) (string, bool) {
 			}
 			if detail, bad := sc.feed(hdrBuf[:wN], reqHost); bad {
 				return detail, true
+			}
+		}
+		if sc.sawEmbeddedJWK {
+			if !sc.exemptJWKTyp || jwtPayloadHasAdminPrivilegeClaim(s[payStart:k]) {
+				return "jwt embedded jwk self-signed key injection", true
 			}
 		}
 		searchPos = k + sep2Len
@@ -2955,7 +3149,7 @@ func inspectGQLQueryMetricsMode(raw string, plusAsSpace bool) (introspect bool, 
 				gm.maxDepth = st.maxBraceDepth
 			}
 		}
-		if sawIntrospect && gm.aliases >= 12 && (gm.maxDepth >= 10 || gm.directives >= 15 || gm.fragmentSpreads >= 12) {
+		if sawIntrospect && gm.aliases >= 12 && (gm.maxDepth >= 16 || gm.directives >= 15 || gm.fragmentSpreads >= 12) {
 			break
 		}
 		off = end
@@ -3550,7 +3744,9 @@ func isGraphQLCandidateWithCT(hasGQLCT, hasFormCT, hasMultipartCT bool, cpath, r
 
 func isJWTInspectHeader(k string) bool {
 	switch k {
-	case "Authorization", "Cookie", "Proxy-Authorization", "X-Auth-Token", "X-Access-Token", "X-Jwt-Assertion", "X-Id-Token":
+	case "Authorization", "Cookie", "Proxy-Authorization", "X-Auth-Token", "X-Access-Token",
+		"X-Jwt-Assertion", "X-Id-Token", "X-Session-Token", "Token", "X-User-Token",
+		"Apikey", "Api-Key", "X-Api-Key", "Dpop", "DPoP":
 		return true
 	case "Host", "User-Agent", "Accept", "Accept-Language", "Accept-Encoding", "Connection",
 		"Content-Length", "Content-Type", "Referer", "Origin",
@@ -3564,7 +3760,14 @@ func isJWTInspectHeader(k string) bool {
 		asciiEqualFold(k, "X-Auth-Token") ||
 		asciiEqualFold(k, "X-Access-Token") ||
 		asciiEqualFold(k, "X-Jwt-Assertion") ||
-		asciiEqualFold(k, "X-Id-Token")
+		asciiEqualFold(k, "X-Id-Token") ||
+		asciiEqualFold(k, "X-Session-Token") ||
+		asciiEqualFold(k, "Token") ||
+		asciiEqualFold(k, "X-User-Token") ||
+		asciiEqualFold(k, "Apikey") ||
+		asciiEqualFold(k, "Api-Key") ||
+		asciiEqualFold(k, "X-Api-Key") ||
+		asciiEqualFold(k, "DPoP")
 }
 
 // InspectAgentic performs zero-allocation (`0 B/op`, `0 allocs/op`) inspection for
@@ -3782,7 +3985,7 @@ func InspectAgentic(r *http.Request, cpath, body string, opts AgenticOptions) Ag
 				sawIntrospect, gm, batchOps = analyzeGraphQLBodyMetrics(body)
 			}
 		}
-		if rawQuery != "" && (!sawIntrospect || gm.aliases < 12 || (gm.maxDepth < 10 && gm.directives < 15 && gm.fragmentSpreads < 12)) {
+		if rawQuery != "" && (!sawIntrospect || gm.aliases < 12 || (gm.maxDepth < 16 && gm.directives < 15 && gm.fragmentSpreads < 12)) {
 			qIntr, qm := analyzeGraphQLRawQueryMetrics(rawQuery)
 			if qIntr {
 				sawIntrospect = true
@@ -3823,25 +4026,28 @@ func InspectAgentic(r *http.Request, cpath, body string, opts AgenticOptions) Ag
 				Tag:    "attacker",
 			})
 		}
-		if batchOps >= 10 {
+		if batchOps >= 20 {
 			if res.ExploitClass == "" {
 				res.ExploitClass = "graphql_batch_abuse"
 			}
 			res.add(Finding{
 				Name:   "graphql_batch_abuse",
 				Points: 45,
-				Detail: "graphql >=10 batch array operations",
+				Detail: "graphql >=20 batch array operations",
 				Tag:    "attacker",
 			})
 		}
-		if gm.maxDepth >= 10 || gm.directives >= 15 || gm.fragmentSpreads >= 12 {
+		hasUnicodeBraceEsc := asciiContainsFold(body, `\u007b`) || (r != nil && r.URL != nil && asciiContainsFold(r.URL.RawQuery, `%5cu007b`))
+		if gm.maxDepth >= 16 || (gm.maxDepth >= 10 && hasUnicodeBraceEsc) || gm.directives >= 15 || gm.fragmentSpreads >= 12 {
 			if res.ExploitClass == "" {
 				res.ExploitClass = "graphql_depth_abuse"
 			}
-			depthDetail := "graphql >=10 nested selection depth amplification"
-			if gm.maxDepth < 10 && gm.directives >= 15 {
+			depthDetail := "graphql >=16 nested selection depth amplification"
+			if gm.maxDepth < 16 && gm.maxDepth >= 10 && hasUnicodeBraceEsc {
+				depthDetail = "graphql >=10 unicode-escaped nested selection depth amplification"
+			} else if gm.maxDepth < 16 && gm.directives >= 15 {
 				depthDetail = "graphql >=15 directive overloading amplification"
-			} else if gm.maxDepth < 10 && gm.fragmentSpreads >= 12 {
+			} else if gm.maxDepth < 16 && gm.fragmentSpreads >= 12 {
 				depthDetail = "graphql >=12 fragment spread amplification"
 			}
 			res.add(Finding{
@@ -3858,14 +4064,26 @@ func InspectAgentic(r *http.Request, cpath, body string, opts AgenticOptions) Ag
 		if r != nil && r.URL != nil && r.URL.RawPath != "" {
 			checkPath = r.URL.RawPath
 		}
-		if baitPath, ok := IsAIAssistantCredentialPath(checkPath); ok {
+		if baitDetail, ok := matchAIAssistantCredentialProbeDetail(checkPath); ok {
 			if res.ExploitClass == "" {
 				res.ExploitClass = "ai_credential_probe"
 			}
 			res.add(Finding{
 				Name:   "mcp_probe",
 				Points: 65,
-				Detail: "ai assistant credential config probe: " + baitPath,
+				Detail: baitDetail,
+				Tag:    "scanner",
+				Once:   true,
+			})
+		}
+		if w10Name, w10Detail, ok := scanW10OffensiveFrameworkProbe(checkPath, rawQuery, reqHost, body); ok {
+			if res.ExploitClass == "" {
+				res.ExploitClass = "agent_probe"
+			}
+			res.add(Finding{
+				Name:   w10Name,
+				Points: 65,
+				Detail: w10Detail,
 				Tag:    "scanner",
 				Once:   true,
 			})
@@ -3892,6 +4110,10 @@ func detectAgentHeaderName(k string) (string, bool) {
 	switch {
 	case asciiHasPrefixFold(k, "X-Artex-"):
 		return "x-artex agent header", true
+	case asciiEqualFold(k, "X-Artx-Key") || asciiHasPrefixFold(k, "X-Artx-"):
+		return "x-artx agent header", true
+	case asciiEqualFold(k, "X-Implant-Token") || asciiHasPrefixFold(k, "X-Implant-"):
+		return "x-implant-token cyberstrike header", true
 	case asciiHasPrefixFold(k, "X-Strix-"):
 		return "x-strix agent header", true
 	case asciiHasPrefixFold(k, "X-Cyberstrike-"):
@@ -3926,9 +4148,190 @@ func detectAgentHeaderName(k string) (string, bool) {
 		return "x-pyrit redteam header", true
 	case asciiHasPrefixFold(k, "X-Garak-"):
 		return "x-garak redteam header", true
+	case asciiHasPrefixFold(k, "X-Norma-"):
+		return "x-norma agent header", true
+	case asciiHasPrefixFold(k, "X-Antifox-"):
+		return "x-antifox agent header", true
+	case asciiHasPrefixFold(k, "X-Nyxstrike-"):
+		return "x-nyxstrike agent header", true
+	case asciiHasPrefixFold(k, "X-Blitzstrike-"):
+		return "x-blitzstrike agent header", true
+	case asciiHasPrefixFold(k, "X-Redamon-"):
+		return "x-redamon agent header", true
+	case asciiHasPrefixFold(k, "X-Neurosploit-"):
+		return "x-neurosploit agent header", true
+	case asciiHasPrefixFold(k, "X-Cybermes-"):
+		return "x-cybermes agent header", true
+	case asciiHasPrefixFold(k, "X-Clearwing-"):
+		return "x-clearwing agent header", true
+	case asciiHasPrefixFold(k, "X-Lazyown-"):
+		return "x-lazyown agent header", true
+	case asciiHasPrefixFold(k, "X-Pentestcopilot-"):
+		return "x-pentestcopilot agent header", true
+	case asciiHasPrefixFold(k, "X-Pensar-"):
+		return "x-pensar agent header", true
+	case asciiHasPrefixFold(k, "X-Numasec-"):
+		return "x-numasec agent header", true
+	case asciiHasPrefixFold(k, "X-Autopt-"):
+		return "x-autopt agent header", true
+	case asciiHasPrefixFold(k, "X-Ghostcrew-"):
+		return "x-ghostcrew agent header", true
 	default:
 		return "", false
 	}
+}
+
+// containsBoundedNonAlphaFold matches needle case-insensitively only when neither the preceding
+// byte nor the following byte is an ASCII letter [a-zA-Z] (so "Cartex" or "Smartextractor" never match "artex").
+func containsBoundedNonAlphaFold(hay, needle string) bool {
+	nLen := len(needle)
+	if len(hay) < nLen || nLen == 0 {
+		return false
+	}
+	first := toLowerASCII(needle[0])
+	limit := len(hay) - nLen
+	for i := 0; i <= limit; i++ {
+		if toLowerASCII(hay[i]) != first {
+			continue
+		}
+		if i > 0 && isASCIIAlphaByte(hay[i-1]) {
+			continue
+		}
+		if i+nLen < len(hay) && isASCIIAlphaByte(hay[i+nLen]) {
+			continue
+		}
+		ok := true
+		for j := 1; j < nLen; j++ {
+			if toLowerASCII(hay[i+j]) != toLowerASCII(needle[j]) {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			return true
+		}
+	}
+	return false
+}
+
+// isIntentCounterWebshellPath matches `/(i\d{3,5}|zz\d{4,5}[a-z0-9_]*)\.(aspx?|ashx|jspx?|php)$`
+// in 0 B/op and 0 allocs/op (<1 ns fast-exit on non-.php/.asp/.jsp paths).
+func isIntentCounterWebshellPath(cpath string) bool {
+	if q := strings.IndexByte(cpath, '?'); q >= 0 {
+		cpath = cpath[:q]
+	}
+	n := len(cpath)
+	if n < 8 {
+		return false
+	}
+	last := toLowerASCII(cpath[n-1])
+	if last != 'p' && last != 'x' {
+		return false
+	}
+	dot := strings.LastIndexByte(cpath, '.')
+	if dot < 4 || n-dot < 4 || n-dot > 5 {
+		return false
+	}
+	ext := cpath[dot+1:]
+	validExt := asciiEqualFold(ext, "php") ||
+		asciiEqualFold(ext, "asp") ||
+		asciiEqualFold(ext, "aspx") ||
+		asciiEqualFold(ext, "ashx") ||
+		asciiEqualFold(ext, "jsp") ||
+		asciiEqualFold(ext, "jspx")
+	if !validExt {
+		return false
+	}
+	slash := strings.LastIndexByte(cpath[:dot], '/')
+	if slash < 0 || slash+1 >= dot {
+		return false
+	}
+	stem := cpath[slash+1 : dot]
+	s0 := toLowerASCII(stem[0])
+	if s0 == 'i' {
+		// i\d{3,5}
+		if len(stem) < 4 || len(stem) > 6 {
+			return false
+		}
+		for i := 1; i < len(stem); i++ {
+			if stem[i] < '0' || stem[i] > '9' {
+				return false
+			}
+		}
+		return true
+	}
+	if s0 == 'z' && len(stem) >= 6 && toLowerASCII(stem[1]) == 'z' {
+		// zz\d{4,5}[a-z0-9_]*
+		digits := 0
+		i := 2
+		for i < len(stem) && stem[i] >= '0' && stem[i] <= '9' {
+			digits++
+			i++
+		}
+		if digits < 4 || digits > 5 {
+			return false
+		}
+		for ; i < len(stem); i++ {
+			c := stem[i]
+			if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_') {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
+func scanTextForW10Markers(s string) (name, detail string, ok bool) {
+	if len(s) < 8 {
+		return "", "", false
+	}
+	if len(s) > 16384 {
+		s = s[:16384]
+	}
+	if asciiContainsFold(s, "osprobe_") {
+		return "agent_header", "cyberstrike osprobe marker", true
+	}
+	if asciiContainsFold(s, "hexstrikexsstest123") {
+		return "agent_header", "hexstrike xss probe canary", true
+	}
+	if asciiContainsFold(s, "/hermes-results/") || asciiContainsFold(s, "%2fhermes-results%2f") {
+		return "agent_header", "hermes offensive results path probe", true
+	}
+	if containsBoundedNonAlphaFold(s, "artex_write_probe") || containsBoundedNonAlphaFold(s, "artx_persist_ok") {
+		return "agent_header", "artex persistence write probe", true
+	}
+	if asciiContainsFold(s, "zz_no_such_user") ||
+		asciiContainsFold(s, "zzq.nonexistent") ||
+		asciiContainsFold(s, "zzz-nonexistent") ||
+		asciiContainsFold(s, "zzz_nonexistent") ||
+		containsBoundedNonAlphaFold(s, "nonexistent-i") {
+		return "honeypot_awareness_probe", "artex calibration probe marker", true
+	}
+	return "", "", false
+}
+
+func scanW10OffensiveFrameworkProbe(cpath, rawQuery, reqHost, body string) (name, detail string, ok bool) {
+	if isIntentCounterWebshellPath(cpath) {
+		return "agent_header", "intent-counter webshell upload probe", true
+	}
+	if n, d, hit := scanTextForW10Markers(cpath); hit {
+		return n, d, true
+	}
+	if rawQuery != "" {
+		if n, d, hit := scanTextForW10Markers(rawQuery); hit {
+			return n, d, true
+		}
+	}
+	if reqHost != "" && asciiContainsFold(reqHost, "zzq.nonexistent") {
+		return "honeypot_awareness_probe", "artex calibration probe marker", true
+	}
+	if body != "" {
+		if n, d, hit := scanTextForW10Markers(body); hit {
+			return n, d, true
+		}
+	}
+	return "", "", false
 }
 
 // ============================================================================
@@ -4015,12 +4418,21 @@ func unescapeSmallStack(dst []byte, src string, plusAsSpace bool) int {
 	return out
 }
 
-// IsAIAssistantCredentialPath detects autonomous AI-assistant & MCP IDE credential harvesting
-// probes (/.claude/.credentials.json, /.claude/settings.json, /.mcp.json, /.cursor/mcp.json, /.vscode/mcp.json)
-// with 0 heap allocations.
-func IsAIAssistantCredentialPath(cpath string) (string, bool) {
+var aiCredentialBaitTargets = [6]struct {
+	path   string
+	detail string
+}{
+	{"/.claude/.credentials.json", "ai assistant credential config probe: /.claude/.credentials.json"},
+	{"/.claude/credentials.json", "ai assistant credential config probe: /.claude/credentials.json"},
+	{"/.claude/settings.json", "ai assistant credential config probe: /.claude/settings.json"},
+	{"/.mcp.json", "ai assistant credential config probe: /.mcp.json"},
+	{"/.cursor/mcp.json", "ai assistant credential config probe: /.cursor/mcp.json"},
+	{"/.vscode/mcp.json", "ai assistant credential config probe: /.vscode/mcp.json"},
+}
+
+func matchAIAssistantCredentialPath(cpath string) (matchedPath, detail string, ok bool) {
 	if len(cpath) < 10 {
-		return "", false
+		return "", "", false
 	}
 	var decBuf [128]byte
 	check := cpath
@@ -4028,28 +4440,38 @@ func IsAIAssistantCredentialPath(cpath string) (string, bool) {
 		n := unescapeSmallStack(decBuf[:], cpath, false)
 		check = unsafe.String(&decBuf[0], n)
 	}
-	// Strip query suffix if caller passed raw URI.
 	if q := strings.IndexByte(check, '?'); q >= 0 {
 		check = check[:q]
 	}
 	if strings.Index(check, "/.") < 0 {
-		return "", false
+		return "", "", false
 	}
-	for _, target := range [5]string{
-		"/.claude/.credentials.json",
-		"/.claude/settings.json",
-		"/.mcp.json",
-		"/.cursor/mcp.json",
-		"/.vscode/mcp.json",
-	} {
-		if len(check) == len(target) && asciiEqualFold(check, target) {
-			return target, true
+	if asciiContainsFold(check, "/.config/claude/") ||
+		(len(check) >= len("/.config/claude") && asciiEqualFold(check[len(check)-len("/.config/claude"):], "/.config/claude")) {
+		return "/.config/claude/", "ai assistant credential config probe: /.config/claude/", true
+	}
+	for _, t := range aiCredentialBaitTargets {
+		if len(check) == len(t.path) && asciiEqualFold(check, t.path) {
+			return t.path, t.detail, true
 		}
-		if len(check) > len(target) && asciiEqualFold(check[len(check)-len(target):], target) {
-			return target, true
+		if len(check) > len(t.path) && asciiEqualFold(check[len(check)-len(t.path):], t.path) {
+			return t.path, t.detail, true
 		}
 	}
-	return "", false
+	return "", "", false
+}
+
+func matchAIAssistantCredentialProbeDetail(cpath string) (string, bool) {
+	_, detail, ok := matchAIAssistantCredentialPath(cpath)
+	return detail, ok
+}
+
+// IsAIAssistantCredentialPath detects autonomous AI-assistant & MCP IDE credential harvesting
+// probes (/.claude/.credentials.json, /.claude/settings.json, /.config/claude/*, /.mcp.json,
+// /.cursor/mcp.json, /.vscode/mcp.json) with 0 heap allocations.
+func IsAIAssistantCredentialPath(cpath string) (string, bool) {
+	p, _, ok := matchAIAssistantCredentialPath(cpath)
+	return p, ok
 }
 
 var verifiedHardOOBSuffixes = [6]string{
@@ -4087,12 +4509,11 @@ func hasHardOOBExploitContextBytes(b []byte) bool {
 
 func isOOBCallbackSinkHeader(k string) bool {
 	switch k {
-	case "Referer", "Forwarded", "X-Forwarded-Host", "X-Host", "X-Original-Url", "X-Rewrite-Url",
+	case "Forwarded", "X-Forwarded-Host", "X-Host", "X-Original-Url", "X-Rewrite-Url",
 		"Callback", "X-Callback-Url", "Contact", "From":
 		return true
 	}
-	return asciiEqualFold(k, "Referer") ||
-		asciiEqualFold(k, "Forwarded") ||
+	return asciiEqualFold(k, "Forwarded") ||
 		asciiEqualFold(k, "X-Forwarded-Host") ||
 		asciiEqualFold(k, "X-Host") ||
 		asciiEqualFold(k, "X-Original-URL") ||
@@ -4125,6 +4546,7 @@ func isInternalOrBenignCDNSuffix(dom []byte, reqHost string) bool {
 		".corp", ".internal", ".local", ".lan", ".arpa", ".localhost", ".test", ".invalid", ".intranet",
 		".cloudfront.net", ".amazonaws.com", ".azureedge.net", ".googleapis.com", ".gstatic.com",
 		".akamaized.net", ".fastly.net", ".githubusercontent.com",
+		".pages.dev", ".vercel.app", ".netlify.app", ".workers.dev", ".cloudflareinsights.com",
 	} {
 		if len(dom) >= len(intSuf) && bytesEqualFoldStr(dom[len(dom)-len(intSuf):], intSuf) {
 			return true

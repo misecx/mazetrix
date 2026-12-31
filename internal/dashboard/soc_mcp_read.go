@@ -488,7 +488,7 @@ func (d *Dashboard) dispatchSOCMCPTool(w http.ResponseWriter, r *http.Request, r
 				pivots++
 			}
 		}
-		posture := d.buildAIDefensePosture(cfg, sum, d.isQuietMode(), pivots, epoch, ratchets, arenaUsed, arenaCap)
+		posture := d.buildAIDefensePosture(store, cfg, sum, d.isQuietMode(), pivots, epoch, ratchets, arenaUsed, arenaCap)
 		wrapMCPToolSuccess(w, respID, fenceNonce, map[string]any{
 			"site":                    cfg.EffectiveSiteID(),
 			"mode":                    cfg.Mode,

@@ -5,11 +5,11 @@
   <p><a href="./docs/i18n/README.ar.md">Arabic (العربية)</a> &middot; <a href="./docs/i18n/README.zh-CN.md">Chinese (简体中文)</a> &middot; <a href="./docs/i18n/README.de.md">Deutsch</a> &middot; <strong>English</strong> &middot; <a href="./docs/i18n/README.es.md">Español</a> &middot; <a href="./docs/i18n/README.fr.md">Français</a> &middot; <a href="./docs/i18n/README.ja.md">Japanese (日本語)</a> &middot; <a href="./docs/i18n/README.ko.md">Korean (한국어)</a> &middot; <a href="./docs/i18n/README.pt-BR.md">Português</a> &middot; <a href="./docs/i18n/README.ru.md">Russian (Русский)</a> &middot; <a href="./docs/i18n/README.vi.md">Tiếng Việt</a></p>
 </div>
 
-[![Go Version](https://img.shields.io/badge/Go-1.27%2B-00ADD8?style=flat-square&logo=go)](./go.mod) [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue?style=flat-square)](./LICENSE) [![Zero Dependencies](https://img.shields.io/badge/Dependencies-0%20external-success?style=flat-square)](./go.mod) [![RFC 9421](https://img.shields.io/badge/Web%20Bot%20Auth-RFC%209421-orange?style=flat-square)](#5-anti-ai-pillars) [![Sidecar p50](https://img.shields.io/badge/Sidecar%20p50-0.05%E2%80%930.17%20ms-informational?style=flat-square)](#verified-performance-benchmarks) [![Zero-Tell Stealth](https://img.shields.io/badge/Zero--Tell-36%2F36-success?style=flat-square)](#quickstart-and-full-lifecycle) [![Agentic Defense](https://img.shields.io/badge/Pentest%20Agents-CyberStrike%20%7C%20Decepticon%20%7C%20HexStrike%20%7C%20Cairn%20%7C%20XBOW%20%7C%20Strix%20%7C%20Artex-critical?style=flat-square)](#5-anti-ai-pillars)
+[![Go Version](https://img.shields.io/badge/Go-1.27%2B-00ADD8?style=flat-square&logo=go)](./go.mod) [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue?style=flat-square)](./LICENSE) [![Zero Dependencies](https://img.shields.io/badge/Dependencies-0%20external-success?style=flat-square)](./go.mod) [![RFC 9421](https://img.shields.io/badge/Web%20Bot%20Auth-RFC%209421-orange?style=flat-square)](#5-anti-ai-pillars) [![Sidecar p50](https://img.shields.io/badge/Sidecar%20p50-0.05%E2%80%930.17%20ms-informational?style=flat-square)](#verified-performance-benchmarks) [![Zero-Tell Stealth](https://img.shields.io/badge/Zero--Tell-42%2F42-success?style=flat-square)](#quickstart-and-full-lifecycle) [![Agentic Defense](https://img.shields.io/badge/Pentest%20Agents-CyberStrike%20%7C%20Decepticon%20%7C%20HexStrike%20%7C%20Cairn%20%7C%20XBOW%20%7C%20Strix%20%7C%20Artex-critical?style=flat-square)](#5-anti-ai-pillars)
 
 AI scrapers, TLS-impersonating clients (`curl_cffi`, `tls-client`, `undici`), and autonomous pentest/fuzzing frameworks (`CyberStrike`, `Decepticon`, `HexStrike`, `Cairn`, `XBOW`, `Strix`, `Artex`, `PentAGI`, `Schemathesis`) ignore `robots.txt`, solve basic JS gates, and rotate residential proxies faster than static WAF rules keep up. Returning a blanket `403` breaks search indexing or prompts scrapers to switch egress IPs immediately.
 
-Mazetrix routes verified search engines and real visitors straight to your origin in `0.04–0.17 ms` median Sidecar latency (`0.014 ms` / `14.0 µs` in-process `Inspect` at `575,988 rps` with `188 B/op` and `2 allocs/op`; measured on Apple M3 Max 14-core, `profile=balanced`, `enforce=full`) and verifies deception stealth across `36/36` automated zero-tell checks (`mazetrix selftest -tells`), delivering `< 50 ns` lock-free contextual Thompson-sampling Bandit deception (`aidirector`), Causal Differential Mirage, HoneyGraph & Anti-`tmux` Heartbeat Tarpits, OCSF v1.3 AI attribution, connected STIX 2.1 campaign graphs, and a Governed Read-Only Defensive SOC MCP (`/api/v1/soc/mcp`) across Linux, macOS, Windows/IIS, and Docker without sacrificing SEO.
+Mazetrix routes verified search engines and real visitors straight to your origin in `0.04–0.17 ms` median Sidecar latency (`0.014 ms` / `14.0 µs` in-process `Inspect` at `575,988 rps` with `188 B/op` and `2 allocs/op`; measured on Apple M3 Max 14-core, `profile=balanced`, `enforce=full`) and verifies deception stealth across `42/42` automated zero-tell checks (`mazetrix selftest -tells`), delivering `< 50 ns` lock-free contextual Thompson-sampling Bandit deception (`aidirector`), Causal Differential Mirage, HoneyGraph & Anti-`tmux` Heartbeat Tarpits, OCSF v1.3 AI attribution, connected STIX 2.1 campaign graphs, and a Governed Read-Only Defensive SOC MCP (`/api/v1/soc/mcp`) across Linux, macOS, Windows/IIS, and Docker without sacrificing SEO.
 
 <div align="center">
   <picture>
@@ -49,27 +49,27 @@ Every GitHub Release includes hardened, PGO-optimized packages (`LimitNOFILE=104
 
 ```bash
 # Debian / Ubuntu (.deb — amd64 or arm64)
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.6.1/mazetrix_1.6.1_linux_amd64.deb
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.6.1/SHA256SUMS
-sha256sum -c --ignore-missing SHA256SUMS && sudo dpkg -i mazetrix_1.6.1_linux_amd64.deb
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.7.0/mazetrix_1.7.0_linux_amd64.deb
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.7.0/SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS && sudo dpkg -i mazetrix_1.7.0_linux_amd64.deb
 
 # RHEL 9 / Rocky 9 / AlmaLinux 9 / Oracle Linux 9 / CentOS Stream 9 (.el9.rpm, GOAMD64=v2)
-sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/download/v1.6.1/mazetrix-1.6.1-1.el9.x86_64.rpm
+sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/download/v1.7.0/mazetrix-1.7.0-1.el9.x86_64.rpm
 
 # RHEL 8 / Rocky 8 / AlmaLinux 8 / Oracle Linux 8 / CentOS 7-8 (.el8.rpm, GOAMD64=v1)
-sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/download/v1.6.1/mazetrix-1.6.1-1.el8.x86_64.rpm
+sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/download/v1.7.0/mazetrix-1.7.0-1.el8.x86_64.rpm
 
 # Alpine Linux (.apk — x86_64 or aarch64, includes /etc/init.d/mazetrix)
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.6.1/mazetrix_1.6.1_linux_x86_64.apk
-sudo apk add --allow-untrusted mazetrix_1.6.1_linux_x86_64.apk
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.7.0/mazetrix_1.7.0_linux_x86_64.apk
+sudo apk add --allow-untrusted mazetrix_1.7.0_linux_x86_64.apk
 ```
 
 Or install the standalone static binary directly (`linux/amd64`, `linux/arm64`, `darwin/arm64`, `windows/amd64`):
 
 ```bash
 # Example: Linux x86_64 (use mazetrix-linux-arm64 or mazetrix-darwin-arm64 on ARM/Apple Silicon)
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.6.1/mazetrix-linux-amd64
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.6.1/SHA256SUMS
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.7.0/mazetrix-linux-amd64
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.7.0/SHA256SUMS
 sha256sum -c --ignore-missing SHA256SUMS && sudo install -m 0755 mazetrix-linux-amd64 /usr/local/bin/mazetrix
 mazetrix selftest -tells
 ```
@@ -83,7 +83,7 @@ set -a; . ./mazetrix.env; set +a
 mazetrix run -config mazetrix.json
 ```
 
-Verify stealth against all `36/36` automated honeypot-tell checks at any time:
+Verify stealth against all `42/42` automated honeypot-tell checks at any time:
 
 ```bash
 mazetrix selftest -tells
@@ -95,8 +95,8 @@ Download the pre-built `mazetrix-windows-amd64.exe` release binary directly in P
 
 ```powershell
 # 1. Download pre-built Windows x86_64 binary and verify SHA-256 checksum (Server 2016–2025)
-Invoke-WebRequest -Uri "https://github.com/misecx/mazetrix/releases/download/v1.6.1/mazetrix-windows-amd64.exe" -OutFile .\mazetrix-windows-amd64.exe
-Invoke-WebRequest -Uri "https://github.com/misecx/mazetrix/releases/download/v1.6.1/SHA256SUMS" -OutFile .\SHA256SUMS
+Invoke-WebRequest -Uri "https://github.com/misecx/mazetrix/releases/download/v1.7.0/mazetrix-windows-amd64.exe" -OutFile .\mazetrix-windows-amd64.exe
+Invoke-WebRequest -Uri "https://github.com/misecx/mazetrix/releases/download/v1.7.0/SHA256SUMS" -OutFile .\SHA256SUMS
 $expected = ((Select-String -Path .\SHA256SUMS -Pattern "mazetrix-windows-amd64\.exe$").Line -split '\s+')[0]
 if ((Get-FileHash .\mazetrix-windows-amd64.exe -Algorithm SHA256).Hash.ToLower() -ne $expected.ToLower()) { throw "SHA256 mismatch" }
 
@@ -191,7 +191,7 @@ Measured on Apple M3 Max (14-core ARM64, Go 1.27 with PGO enabled, `profile=bala
 
 ## Security & Kerckhoffs Design
 
-All trap paths (`internal_prefix`), polymorphic moving-target topology seeds (`InfraSeed`), Tier-128 Zero-Seam Base62 credential envelopes (`internal/token`), and internal HTTP headers in Mazetrix derive from `HMAC-SHA256(MAZETRIX_SECRET, ...)` rather than static fingerprints compiled into public source code. Public `/healthz` probes emit `{"status":"ok"}` with zero product strings (`36/36` `mazetrix selftest -tells` checks).
+All trap paths (`internal_prefix`), polymorphic moving-target topology seeds (`InfraSeed`), Tier-128 Zero-Seam Base62 credential envelopes (`internal/token`), and internal HTTP headers in Mazetrix derive from `HMAC-SHA256(MAZETRIX_SECRET, ...)` rather than static fingerprints compiled into public source code. Public `/healthz` probes emit `{"status":"ok"}` with zero product strings (`42/42` `mazetrix selftest -tells` checks).
 
 ---
 

@@ -85,7 +85,7 @@
         <div id="login-error" class="alert-err hidden" role="alert"></div>
         <button type="submit" class="btn btn-primary btn-block" data-i18n="login_submit">Đăng nhập an toàn</button>
       </form>
-      <div class="login-footer" id="login-footer-version">Mazetrix v1.6.1 &bull; &copy; 2026 PhuongNA (@misecx)</div>
+      <div class="login-footer" id="login-footer-version">Mazetrix v1.7.0 &bull; &copy; 2026 PhuongNA (@misecx)</div>
     </div>
   </div>
 
@@ -135,6 +135,10 @@
 
         <!-- Compact Single-Row Utility Controls -->
         <div class="header-controls">
+          <button type="button" id="btn-self-scorecard" class="hdr-btn scorecard-btn" title="Run Sandboxed 6-Phase Self-Scorecard">
+            <svg class="ic ic-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg>
+            <span data-i18n="btn_self_scorecard">Self-Scorecard</span>
+          </button>
           <button type="button" id="btn-live" class="hdr-pill live-pill" title="Toggle Live SSE Telemetry">
             <span class="s-dot dot-ok" id="live-dot"></span>
             <span id="live-label">LIVE</span>
@@ -182,6 +186,12 @@
         </div>
 
         <div class="subbar-meta">
+          <div class="hunt-omnibox-wrap" id="global-hunt-wrap">
+            <svg class="ic ic-sm hunt-omnibox-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg>
+            <input id="global-hunt-input" class="hdr-hunt-input" type="search" autocomplete="off" aria-label="Global Threat Hunt Search" data-i18n-aria="ph_global_hunt" data-i18n-placeholder="ph_global_hunt" placeholder="Truy vết IP, CIDR, JA4, MITRE... (⌘K)">
+            <kbd class="hunt-kbd" aria-hidden="true">⌘K</kbd>
+            <div id="global-hunt-popover" class="hunt-popover hidden" role="region" aria-label="Global Threat Hunt Results"></div>
+          </div>
           <select id="site-select" class="hdr-select" aria-label="Protected Site"></select>
           <span class="meta-sep" aria-hidden="true">&middot;</span>
           <span id="mode-summary-pill" class="meta-text">Standalone · Balanced (Full)</span>
@@ -415,6 +425,118 @@
           </div>
         </div>
 
+        <!-- v1.7.0 3-Card Scientific Protection Efficacy & Zero-FPR Assurance Strip -->
+        <div class="sci-proof-grid" id="scientific-proof-strip" role="region" aria-label="Scientific Protection Efficacy and Zero-FPR Assurance">
+          <!-- Card A: 6-Phase Kill-Chain Containment Scorecard -->
+          <div class="panel sci-card" id="sci-card-killchain">
+            <div class="sci-card-head">
+              <div>
+                <div class="sci-kicker" data-i18n="sci_kc_kicker">CHỨNG MINH NGĂN CHẶN · 6 GIAI ĐOẠN</div>
+                <h2 class="sci-title" data-i18n="sci_kc_title">Bảng Điểm Cô lập Chuỗi Tiêu diệt (Kill-Chain)</h2>
+              </div>
+              <span class="badge badge-ok mono" id="sci-kc-escapes">Origin Escapes: 0</span>
+            </div>
+            <div class="sci-funnel-list" id="sci-kc-funnel"></div>
+            <div class="sci-stat-row">
+              <div class="sci-stat-cell">
+                <span class="sci-stat-k" data-i18n="sci_kc_preexploit_lbl">Cô lập Trước Khai thác</span>
+                <span class="sci-stat-v mono" id="sci-kc-preexploit">100.0%</span>
+              </div>
+              <div class="sci-stat-cell">
+                <span class="sci-stat-k" data-i18n="sci_kc_hops_lbl">Trung vị Bước Cô lập</span>
+                <span class="sci-stat-v mono" id="sci-kc-hops">1.0 hop</span>
+              </div>
+              <div class="sci-stat-cell">
+                <span class="sci-stat-k" data-i18n="sci_kc_relay_lbl">IP Xoay vòng Đã gom</span>
+                <span class="sci-stat-v mono" id="sci-kc-relay">0 IP</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Card B: Origin Shielding & Real Bandit/Cost ROI -->
+          <div class="panel sci-card" id="sci-card-roi">
+            <div class="sci-card-head">
+              <div>
+                <div class="sci-kicker" data-i18n="sci_roi_kicker">CHE CHẮN ORIGIN &amp; BANDIT 6 TAY</div>
+                <h2 class="sci-title" data-i18n="sci_roi_title">Hấp thụ Ngoài Origin &amp; Bất đối xứng Chi phí</h2>
+              </div>
+              <span class="badge badge-navy mono" id="sci-roi-usd">$0.00 vs $0.0000</span>
+            </div>
+            <div class="sci-roi-top">
+              <div>
+                <div class="sci-big-v mono" id="sci-roi-absorbed">0 req</div>
+                <div class="sci-sub" id="sci-roi-sub" data-i18n="sci_roi_absorbed_lbl">Đòn tấn công bị hấp thụ ngoài Origin (0 tải lên máy chủ thật)</div>
+              </div>
+              <div class="sci-class-pills" id="sci-roi-classes"></div>
+            </div>
+            <div class="sci-bandit-list" id="sci-bandit-bars"></div>
+          </div>
+
+          <!-- Card C: Zero-FPR & Anti-Abuse Safety Guard -->
+          <div class="panel sci-card" id="sci-card-zerofp">
+            <div class="sci-card-head">
+              <div>
+                <div class="sci-kicker" data-i18n="sci_zfp_kicker">AN TOÀN ZERO-FPR &amp; CHỐNG LẠM DỤNG</div>
+                <h2 class="sci-title" data-i18n="sci_zfp_title">Bảo vệ CGNAT, Webhook &amp; Rào chắn SLA 10ms</h2>
+              </div>
+              <span class="badge badge-ok mono" id="sci-zfp-edl">EDL Circuit: CLOSED</span>
+            </div>
+            <div class="sci-zfp-grid">
+              <div class="sci-zfp-item">
+                <span class="sci-stat-k" data-i18n="sci_zfp_browsers_lbl">Trình duyệt Sạch Đi thẳng</span>
+                <span class="sci-stat-v mono" id="sci-zfp-browsers">0</span>
+              </div>
+              <div class="sci-zfp-item">
+                <span class="sci-stat-k" data-i18n="sci_zfp_cgnat_lbl">Văn phòng CGNAT (0 liên lụy)</span>
+                <span class="sci-stat-v mono" id="sci-zfp-cgnat">0 IP · 0 sess</span>
+              </div>
+              <div class="sci-zfp-item">
+                <span class="sci-stat-k" data-i18n="sci_zfp_webhooks_lbl">Webhook Ký số &amp; Bot Chuẩn</span>
+                <span class="sci-stat-v mono" id="sci-zfp-webhooks">0 / 0</span>
+              </div>
+              <div class="sci-zfp-item">
+                <span class="sci-stat-k" data-i18n="sci_zfp_framing_lbl">Chặn Vu khống / Spoof IP</span>
+                <span class="sci-stat-v mono" id="sci-zfp-framing">0</span>
+              </div>
+              <div class="sci-zfp-item sci-zfp-span2">
+                <span class="sci-stat-k" data-i18n="sci_zfp_sla_lbl">Độ trễ Sidecar p99 / Ngân sách Fail-Open</span>
+                <span class="sci-stat-v mono" id="sci-zfp-sla">— / 10.00ms SLA</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- mTLS Sensor Fleet & Shared Cross-Ring Reputation (Shown automatically when Hub mode / fleet data is active) -->
+        <div class="panel hub-fleet-panel hidden" id="hub-fleet-panel">
+          <div class="panel-head panel-head-wrap">
+            <div class="panel-title-wrap">
+              <svg class="ic panel-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg>
+              <div>
+                <h2 data-i18n="hub_fleet_heading">Đội hình Cảm biến mTLS &amp; Danh tiếng Liên vòng (Cross-Ring Reputation)</h2>
+                <div class="story-subtitle" data-i18n="hub_fleet_sub">Đồng bộ tức thời danh sách IP xâm nhập từ Vòng 2/3 về toàn bộ Gateway &amp; Sidecar Vòng 1 qua kênh mTLS.</div>
+              </div>
+            </div>
+            <div class="toolbar">
+              <span class="badge badge-ok mono" id="hub-fleet-badge">0 Sensors</span>
+              <span class="badge badge-crimson mono" id="hub-rep-badge">0 Shared IPs</span>
+            </div>
+          </div>
+          <div class="table-wrap" tabindex="0">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th data-i18n="col_hub_sensor">Cảm biến (Sensor)</th>
+                  <th data-i18n="col_hub_ring">Vòng / Vai trò</th>
+                  <th data-i18n="col_hub_state">Kết nối mTLS</th>
+                  <th data-i18n="col_hub_last">Nhịp tim cuối</th>
+                  <th class="col-right" data-i18n="col_hub_alerts">Cảnh báo / IP chia sẻ</th>
+                </tr>
+              </thead>
+              <tbody id="hub-fleet-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
         <!-- Golden Ratio 1.618 : 1 Middle Split (Unified Macro Modes: 5m Bars + Option C Sankey + Option B 3-Ring Topology) -->
         <div class="mid-grid">
           <div class="panel">
@@ -642,9 +764,18 @@
             <div class="tactical-bar" id="tactical-bar">
               <button type="button" id="btn-tac-quarantine" class="btn btn-sm btn-crimson-soft" data-i18n="tac_quarantine">Cách ly Chiến dịch</button>
               <button type="button" id="btn-tac-tarpit" class="btn btn-sm btn-amber-soft" data-i18n="tac_deep_tarpit">Tarpit Sâu</button>
-              <button type="button" id="btn-tac-rotate" class="btn btn-sm btn-tinted" data-i18n="tac_rotate_trap">Xoay Bẫy Đa hình</button>
+              <button type="button" id="btn-tac-ratchet-actor" class="btn btn-sm btn-tinted" data-i18n="tac_ratchet_actor">Micro-Epoch (Actor)</button>
+              <button type="button" id="btn-tac-rotate" class="btn btn-sm btn-outline" data-i18n="tac_rotate_trap">Xoay Epoch Toàn cục</button>
               <button type="button" id="btn-tac-release" class="btn btn-sm btn-outline" data-i18n="tac_release">Mở khóa</button>
-              <button type="button" id="btn-tac-bundle" class="btn btn-sm btn-outline" data-i18n="tac_export_bundle">Xuất Hồ sơ (SHA-256)</button>
+              <div class="dfir-export-group">
+                <select id="dfir-export-format" class="ctrl-select ctrl-select-sm mono" aria-label="DFIR Export Format">
+                  <option value="json">JSON-SHA256</option>
+                  <option value="markdown">Markdown (.md)</option>
+                  <option value="stix">STIX 2.1 (.json)</option>
+                  <option value="ocsf">OCSF v1.3 (.ndjson)</option>
+                </select>
+                <button type="button" id="btn-tac-bundle" class="btn btn-sm btn-primary" data-i18n="tac_export_dfir">Xuất DFIR</button>
+              </div>
             </div>
           </div>
 
@@ -656,10 +787,26 @@
             </div>
             <div class="roster-strip" id="forensic-roster" tabindex="0" aria-label="Correlated Threat Actors and Sessions"></div>
 
+            <!-- Inline SOC Triage Annotation Strip -->
+            <div class="triage-strip" id="story-triage-bar" role="group" aria-label="SOC Incident Triage">
+              <div class="triage-pills-left">
+                <span class="storage-k" data-i18n="triage_lbl">Phân loại SOC:</span>
+                <button type="button" class="pill-btn triage-pill" data-triage="ack" data-i18n="triage_ack">Đã tiếp nhận (Ack)</button>
+                <button type="button" class="pill-btn triage-pill" data-triage="confirmed_ai_swarm" data-i18n="triage_ai_swarm">Xác nhận AI Swarm</button>
+                <button type="button" class="pill-btn triage-pill" data-triage="fp_suspect" data-i18n="triage_fp">Nghi nhận nhầm (FP)</button>
+                <button type="button" class="pill-btn triage-pill" data-triage="escalated" data-i18n="triage_escalated">Chuyển cấp (Escalated)</button>
+              </div>
+              <div class="triage-note-right">
+                <input id="story-triage-note" class="ctrl-input triage-note-input" type="text" maxlength="120" aria-label="SOC Triage Note" data-i18n-placeholder="ph_triage_note" placeholder="Ghi chú SOC ngắn (ASCII)...">
+                <span id="story-triage-current" class="badge badge-neutral mono hidden"></span>
+              </div>
+            </div>
+
             <!-- Option A: 6-Stage Behavioral Kill-Chain Swimlane SVG DAG (>=768px) -->
             <div class="story-section-head">
               <span class="storage-k" data-i18n="dag_title">Phương án A · Đồ thị Chuỗi Hành vi 6 Giai đoạn (Kill-Chain Swimlane DAG &amp; Vòng cung Pivot Đa IP)</span>
               <span class="story-legend-inline">
+                <button type="button" id="btn-dag-expand-hops" class="btn btn-xs btn-outline hidden" data-i18n="dag_expand_hops">Mở rộng toàn bộ bước</button>
                 <span class="badge badge-sky" data-i18n="dag_leg_loop">×N Gom vòng lặp</span>
                 <span class="badge badge-amber" data-i18n="dag_leg_pivot">Nét đứt: Pivot Đa IP</span>
                 <span class="badge badge-crimson">MITRE ATT&amp;CK</span>
@@ -692,6 +839,29 @@
             </div>
             <div class="waterfall-scroll" tabindex="0" aria-label="Suspicion Score and Tarpit Hold Waterfall">
               <svg id="attack-waterfall-svg" class="waterfall-svg" viewBox="0 0 1140 195" preserveAspectRatio="xMidYMid meet" role="group" aria-label="Suspicion Score Step-Curve and Tarpit Hold Waterfall"></svg>
+            </div>
+
+            <!-- v1.7.0 Chronological Step-by-Step Causal Attacker Ledger -->
+            <div class="story-section-head">
+              <span class="storage-k" data-i18n="ledger_title">Sổ cái Nhân quả Từng bước của Kẻ tấn công (Chronological Causal Attacker Ledger)</span>
+              <span class="mono roster-stats" id="ledger-summary-pill">0 steps</span>
+            </div>
+            <div class="table-wrap ledger-wrap" tabindex="0" aria-label="Chronological Causal Attacker Ledger">
+              <table class="data-table causal-ledger-table" id="attack-causal-ledger">
+                <thead>
+                  <tr>
+                    <th data-i18n="col_lg_step">#Bước</th>
+                    <th data-i18n="col_lg_offset">T+Độ trễ (&Delta;)</th>
+                    <th data-i18n="col_lg_src">IP nguồn &middot; Phiên</th>
+                    <th data-i18n="col_lg_req">Truy vấn Dây mạng (Method + Path)</th>
+                    <th data-i18n="col_lg_disp">Xử lý &amp; Vũ khí Bandit</th>
+                    <th data-i18n="col_lg_math">Toán học Điểm (+&Delta; &rarr; Tổng)</th>
+                    <th>MITRE ATT&amp;CK</th>
+                    <th class="col-right" data-i18n="col_action">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody id="attack-causal-ledger-tbody"></tbody>
+              </table>
             </div>
           </div>
         </div>
@@ -1568,7 +1738,7 @@
 
       <!-- Institutional Footer -->
       <footer class="workspace-footer">
-        <span id="footer-product-version">Mazetrix CE v1.6.1 &bull; ASM &amp; Cyber Deception Platform</span>
+        <span id="footer-product-version">Mazetrix CE v1.7.0 &bull; ASM &amp; Cyber Deception Platform</span>
         <span id="workspace-copyright">&copy; 2026 PhuongNA (@misecx). Licensed under GNU AGPL-3.0.</span>
       </footer>
     </main>
@@ -1586,15 +1756,53 @@
     </div>
     <div class="drawer-actions">
       <button type="button" id="dr-release" class="btn btn-ok btn-sm" data-i18n="act_release">Giải phóng phiên</button>
-      <button type="button" id="dr-allow" class="btn btn-tinted btn-sm" data-i18n="act_allow">Allowlist IP (24h)</button>
+      <button type="button" id="dr-allow" class="btn btn-tinted btn-sm" data-i18n="act_allow_atomic">Allowlist + Mở khóa (24h)</button>
+      <button type="button" id="dr-sim-saferoute" class="btn btn-outline btn-sm" data-i18n="act_sim_saferoute">Mô phỏng Safe-Route</button>
       <button type="button" id="dr-deceive" class="btn btn-danger-soft btn-sm" data-i18n="act_deceive">Cô lập đánh lừa</button>
     </div>
+    <div id="dr-sim-result" class="dr-sim-box hidden" role="status" aria-live="polite"></div>
+    <h3 class="dr-section" data-i18n="dr_verdict_heading">Giải thích Phán quyết &amp; Trạng thái Khóa</h3>
+    <div id="dr-verdict-box" class="dr-verdict-box"></div>
     <div id="dr-cards" class="dr-grid"></div>
     <h3 class="dr-section" data-i18n="dr_scoring">Phân rã điểm tín hiệu</h3>
     <div id="dr-signals" class="sig-chips"></div>
     <h3 class="dr-section" data-i18n="dr_timeline">Chuỗi hoạt động truy vết</h3>
     <div id="dr-timeline" class="timeline"></div>
   </aside>
+
+  <!-- Sandboxed 6-Phase Adversary Emulation & Zero-FPR Self-Scorecard Modal -->
+  <div id="scorecard-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="scorecard-modal-title">
+    <div class="modal-card scorecard-modal-card">
+      <div class="modal-head">
+        <div>
+          <div class="sci-kicker" data-i18n="sc_kicker">KIỂM ĐỊNH KHOA HỌC CÔ LẬP TRONG BỘ NHỚ (0 TÁC ĐỘNG LIVE)</div>
+          <h2 id="scorecard-modal-title" data-i18n="sc_title">Self-Scorecard: Giả lập Đỏ 6 Giai đoạn &amp; Đối chứng Zero-FPR CGNAT</h2>
+        </div>
+        <div class="row-actions">
+          <button type="button" id="btn-run-scorecard" class="btn btn-sm btn-primary" data-i18n="sc_btn_run">Chạy Kiểm định Ngay</button>
+          <button type="button" id="btn-close-scorecard" class="hdr-icon-btn" aria-label="Close">&times;</button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <div id="sc-summary-strip" class="sc-summary-strip"></div>
+        <div class="table-wrap" tabindex="0">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th data-i18n="sc_col_phase">Giai đoạn</th>
+                <th>MITRE</th>
+                <th data-i18n="sc_col_status">Kết quả</th>
+                <th data-i18n="sc_col_leaks">Rò rỉ Origin</th>
+                <th data-i18n="sc_col_detail">Bằng chứng Kiểm định</th>
+              </tr>
+            </thead>
+            <tbody id="sc-phases-tbody"></tbody>
+          </table>
+        </div>
+        <div id="sc-zerofpr-box" class="sc-zerofpr-box"></div>
+      </div>
+    </div>
+  </div>
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
   <script src="/assets/app.js" defer></script>

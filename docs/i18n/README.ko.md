@@ -5,11 +5,11 @@
   <p><a href="./README.ar.md">Arabic (العربية)</a> &middot; <a href="./README.zh-CN.md">Chinese (简体中文)</a> &middot; <a href="./README.de.md">Deutsch</a> &middot; <a href="../../README.md">English</a> &middot; <a href="./README.es.md">Español</a> &middot; <a href="./README.fr.md">Français</a> &middot; <a href="./README.ja.md">Japanese (日本語)</a> &middot; <strong>Korean (한국어)</strong> &middot; <a href="./README.pt-BR.md">Português</a> &middot; <a href="./README.ru.md">Russian (Русский)</a> &middot; <a href="./README.vi.md">Tiếng Việt</a></p>
 </div>
 
-[![Go Version](https://img.shields.io/badge/Go-1.27%2B-00ADD8?style=flat-square&logo=go)](../../go.mod) [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue?style=flat-square)](../../LICENSE) [![Zero Dependencies](https://img.shields.io/badge/Dependencies-0%20external-success?style=flat-square)](../../go.mod) [![RFC 9421](https://img.shields.io/badge/Web%20Bot%20Auth-RFC%209421-orange?style=flat-square)](#5가지-anti-ai-핵심-축) [![Sidecar p50](https://img.shields.io/badge/Sidecar%20p50-0.05%E2%80%930.17%20ms-informational?style=flat-square)](#검증된-성능-벤치마크) [![Zero-Tell Stealth](https://img.shields.io/badge/Zero--Tell-36%2F36-success?style=flat-square)](#빠른-시작-및-전체-수명-주기) [![Agentic Defense](https://img.shields.io/badge/Pentest%20Agents-CyberStrike%20%7C%20Decepticon%20%7C%20HexStrike%20%7C%20Cairn%20%7C%20XBOW%20%7C%20Strix%20%7C%20Artex-critical?style=flat-square)](#5가지-anti-ai-핵심-축)
+[![Go Version](https://img.shields.io/badge/Go-1.27%2B-00ADD8?style=flat-square&logo=go)](../../go.mod) [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue?style=flat-square)](../../LICENSE) [![Zero Dependencies](https://img.shields.io/badge/Dependencies-0%20external-success?style=flat-square)](../../go.mod) [![RFC 9421](https://img.shields.io/badge/Web%20Bot%20Auth-RFC%209421-orange?style=flat-square)](#5가지-anti-ai-핵심-축) [![Sidecar p50](https://img.shields.io/badge/Sidecar%20p50-0.05%E2%80%930.17%20ms-informational?style=flat-square)](#검증된-성능-벤치마크) [![Zero-Tell Stealth](https://img.shields.io/badge/Zero--Tell-42%2F42-success?style=flat-square)](#빠른-시작-및-전체-수명-주기) [![Agentic Defense](https://img.shields.io/badge/Pentest%20Agents-CyberStrike%20%7C%20Decepticon%20%7C%20HexStrike%20%7C%20Cairn%20%7C%20XBOW%20%7C%20Strix%20%7C%20Artex-critical?style=flat-square)](#5가지-anti-ai-핵심-축)
 
 AI 크롤러, 브라우저 TLS 핸드셰이크 위장 클라이언트(`curl_cffi`, `tls-client`), 자율형 모의해킹 및 API 퍼징 프레임워크(`CyberStrike`, `Decepticon`, `HexStrike`, `Cairn`, `XBOW`, `Strix`, `Artex`, `PentAGI`, `Schemathesis`)는 `robots.txt`를 무시하고 기본 JS 챌린지를 우회하며 주거용 프록시 IP를 빠르게 교체합니다. 일괄적인 `403` 차단은 검색 엔진 SEO 색인을 훼손하거나 봇이 즉시 다른 IP로 재시도하게 만듭니다.
 
-Mazetrix는 검증된 검색 엔진과 실제 방문자를 Sidecar 중앙값 `0.04–0.17 ms` 만에 원본 서버로 직통 연결하고(인프로세스 `Inspect` `0.014 ms` / `14.0 µs`, `575,988 rps`, `188 B/op`, `2 allocs/op` — Apple M3 Max 14코어, `profile=balanced`, `enforce=full` 실측), `36/36`개 자동화 제로텔(Zero-Tell) 은폐 검증(`mazetrix selftest -tells`)으로 기만 환경의 노출을 차단합니다. SEO 손실 없이 Linux, macOS, Windows/IIS, Docker 전반에서 자체 호스팅 안티 AI 방어, 다형성 이동 표적 디코이, LLM 크롤러 타르핏, 프롬프트 인젝션 방어를 제공합니다.
+Mazetrix는 검증된 검색 엔진과 실제 방문자를 Sidecar 중앙값 `0.04–0.17 ms` 만에 원본 서버로 직통 연결하고(인프로세스 `Inspect` `0.014 ms` / `14.0 µs`, `575,988 rps`, `188 B/op`, `2 allocs/op` — Apple M3 Max 14코어, `profile=balanced`, `enforce=full` 실측), `42/42`개 자동화 제로텔(Zero-Tell) 은폐 검증(`mazetrix selftest -tells`)으로 기만 환경의 노출을 차단합니다. SEO 손실 없이 Linux, macOS, Windows/IIS, Docker 전반에서 자체 호스팅 안티 AI 방어, 다형성 이동 표적 디코이, LLM 크롤러 타르핏, 프롬프트 인젝션 방어를 제공합니다.
 
 <div align="center">
   <picture>
@@ -49,27 +49,27 @@ docker compose up -d
 
 ```bash
 # Debian / Ubuntu (.deb — amd64 또는 arm64)
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.6.1/mazetrix_1.6.1_linux_amd64.deb
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.6.1/SHA256SUMS
-sha256sum -c --ignore-missing SHA256SUMS && sudo dpkg -i mazetrix_1.6.1_linux_amd64.deb
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.7.0/mazetrix_1.7.0_linux_amd64.deb
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.7.0/SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS && sudo dpkg -i mazetrix_1.7.0_linux_amd64.deb
 
 # RHEL 9 / Rocky 9 / AlmaLinux 9 / Oracle Linux 9 / CentOS Stream 9 (.el9.rpm, GOAMD64=v2)
-sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/download/v1.6.1/mazetrix-1.6.1-1.el9.x86_64.rpm
+sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/download/v1.7.0/mazetrix-1.7.0-1.el9.x86_64.rpm
 
 # RHEL 8 / Rocky 8 / AlmaLinux 8 / Oracle Linux 8 / CentOS 7-8 (.el8.rpm, GOAMD64=v1)
-sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/download/v1.6.1/mazetrix-1.6.1-1.el8.x86_64.rpm
+sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/download/v1.7.0/mazetrix-1.7.0-1.el8.x86_64.rpm
 
 # Alpine Linux (.apk — x86_64 또는 aarch64, OpenRC /etc/init.d/mazetrix 포함)
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.6.1/mazetrix_1.6.1_linux_x86_64.apk
-sudo apk add --allow-untrusted mazetrix_1.6.1_linux_x86_64.apk
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.7.0/mazetrix_1.7.0_linux_x86_64.apk
+sudo apk add --allow-untrusted mazetrix_1.7.0_linux_x86_64.apk
 ```
 
 또는 독립형 정적 바이너리(`linux/amd64`, `linux/arm64`, `darwin/arm64`, `windows/amd64`)를 직접 설치할 수 있습니다:
 
 ```bash
 # 예시: Linux x86_64 (ARM / Apple Silicon에서는 mazetrix-linux-arm64 또는 mazetrix-darwin-arm64 사용)
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.6.1/mazetrix-linux-amd64
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.6.1/SHA256SUMS
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.7.0/mazetrix-linux-amd64
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.7.0/SHA256SUMS
 sha256sum -c --ignore-missing SHA256SUMS && sudo install -m 0755 mazetrix-linux-amd64 /usr/local/bin/mazetrix
 mazetrix selftest -tells
 ```
@@ -83,7 +83,7 @@ set -a; . ./mazetrix.env; set +a
 mazetrix run -config mazetrix.json
 ```
 
-언제든지 `36/36`개 허니팟 노출 방지 자동 검증을 실행할 수 있습니다:
+언제든지 `42/42`개 허니팟 노출 방지 자동 검증을 실행할 수 있습니다:
 
 ```bash
 mazetrix selftest -tells
@@ -95,8 +95,8 @@ Go 툴체인, Visual Studio, 외부 SDK 없이 PowerShell에서 사전 빌드된
 
 ```powershell
 # 1. 사전 빌드된 Windows x86_64 바이너리 다운로드 및 SHA-256 해시 검증 (Server 2016–2025)
-Invoke-WebRequest -Uri "https://github.com/misecx/mazetrix/releases/download/v1.6.1/mazetrix-windows-amd64.exe" -OutFile .\mazetrix-windows-amd64.exe
-Invoke-WebRequest -Uri "https://github.com/misecx/mazetrix/releases/download/v1.6.1/SHA256SUMS" -OutFile .\SHA256SUMS
+Invoke-WebRequest -Uri "https://github.com/misecx/mazetrix/releases/download/v1.7.0/mazetrix-windows-amd64.exe" -OutFile .\mazetrix-windows-amd64.exe
+Invoke-WebRequest -Uri "https://github.com/misecx/mazetrix/releases/download/v1.7.0/SHA256SUMS" -OutFile .\SHA256SUMS
 $expected = ((Select-String -Path .\SHA256SUMS -Pattern "mazetrix-windows-amd64\.exe$").Line -split '\s+')[0]
 if ((Get-FileHash .\mazetrix-windows-amd64.exe -Algorithm SHA256).Hash.ToLower() -ne $expected.ToLower()) { throw "SHA256 mismatch" }
 
@@ -191,7 +191,7 @@ mazetrix doctor -config mazetrix.json
 
 ## 보안 아키텍처 및 케르크호프스(Kerckhoffs) 원칙
 
-Mazetrix의 모든 트랩 경로(`internal_prefix`), 다형성 이동 표적 시드(`InfraSeed`), Tier-128 제로심 Base62 허니토큰(`internal/token`), 내부 HTTP 헤더는 공개 소스 코드에 고정된 정적 문자열이 아니라 `HMAC-SHA256(MAZETRIX_SECRET, ...)`로부터 파생됩니다. 공개 헬스체크 `/healthz`는 제품 식별자 없이 `{"status":"ok"}`만 반환합니다(`36/36`개 `mazetrix selftest -tells` 검증 완료).
+Mazetrix의 모든 트랩 경로(`internal_prefix`), 다형성 이동 표적 시드(`InfraSeed`), Tier-128 제로심 Base62 허니토큰(`internal/token`), 내부 HTTP 헤더는 공개 소스 코드에 고정된 정적 문자열이 아니라 `HMAC-SHA256(MAZETRIX_SECRET, ...)`로부터 파생됩니다. 공개 헬스체크 `/healthz`는 제품 식별자 없이 `{"status":"ok"}`만 반환합니다(`42/42`개 `mazetrix selftest -tells` 검증 완료).
 
 ---
 

@@ -698,7 +698,7 @@ func (d *Decoys) ServeDifferentialMirage(sess *core.Session, method, p string, q
 	}
 	collPath, res, itemSeg, hasItem, ok := parseMirageRoute(p, mazeBase)
 	if !ok {
-		if !IsExplicitMiragePath(p, mazeBase) && meta.BanditArm != BanditArmDifferentialMirage {
+		if (!IsExplicitMiragePath(p, mazeBase) && meta.BanditArm != BanditArmDifferentialMirage) || IsCalibrationOrUnmappedProbe(p) {
 			return Answer{}, false
 		}
 		collPath = strings.TrimRight(p, "/")
@@ -729,6 +729,9 @@ func (d *Decoys) ServeDifferentialMirage(sess *core.Session, method, p string, q
 			hdrs["Allow"] = "GET, HEAD, POST, OPTIONS"
 		}
 		return Answer{Status: http.StatusNoContent, Headers: hdrs, Kind: "decoy_mirage_options"}, true
+	}
+	if ans, badJWT := checkInvalidBearerJWT(meta.RawAuthHeader, hdrs); badJWT {
+		return ans, true
 	}
 
 	// 1. Single-item route (<collection>/<id>):
@@ -773,32 +776,48 @@ func (d *Decoys) ServeDifferentialMirage(sess *core.Session, method, p string, q
 
 		// Static persona baseline records (1001..1004):
 		if idVal >= 1001 && idVal <= 1004 {
+			storedFields, _, isDel, hasState := d.lookupStaticIDState(sess, res, idVal, meta)
+			if isDel {
+				doc := map[string]any{
+					"error":   "not_found",
+					"message": "Requested resource was not found",
+				}
+				return Answer{
+					Status:      http.StatusNotFound,
+					ContentType: "application/json; charset=utf-8",
+					Body:        marshalDeterministicJSON(doc),
+					Headers:     hdrs,
+					Kind:        "decoy_mirage_not_found",
+				}, true
+			}
 			rows := d.mirageDeterministicRows(sid, res, epoch, meta.RatchetSalt)
 			item := rows[int(idVal-1001)]
 			item["self"] = fmt.Sprintf("%s/%d", collPath, idVal)
-			if method == http.MethodPut || method == http.MethodPatch {
-				for k, v := range parseMirageScalarFields(meta.RawBody, form) {
+			if hasState {
+				for k, v := range storedFields {
 					item[k] = v
 				}
+				item["id"] = idVal
 			}
-			if method == http.MethodDelete {
-				return Answer{Status: http.StatusNoContent, Headers: hdrs, Kind: "decoy_mirage_delete"}, true
-			}
-			doc := map[string]any{
-				"id":             idVal,
-				"status":         item["status"],
-				"api_token":      vortexKey,
-				"correlation_id": corrUUID,
-				"cursor_lease":   lease,
-				"data":           item,
-				"meta": map[string]any{
-					"resource":       res,
-					"revision":       strconv.FormatUint(uint64(ep12), 16),
+			buildStaticDoc := func() ([]byte, string) {
+				doc := map[string]any{
+					"id":             idVal,
+					"status":         item["status"],
+					"api_token":      vortexKey,
 					"correlation_id": corrUUID,
-				},
+					"cursor_lease":   lease,
+					"data":           item,
+					"meta": map[string]any{
+						"resource":       res,
+						"revision":       strconv.FormatUint(uint64(ep12), 16),
+						"correlation_id": corrUUID,
+					},
+				}
+				b := marshalDeterministicJSON(doc)
+				et := d.computeMirageETag("static-item", res, strconv.FormatUint(idVal, 10), string(b))
+				return b, et
 			}
-			body := marshalDeterministicJSON(doc)
-			etag := d.computeMirageETag("static-item", res, strconv.FormatUint(idVal, 10), string(body))
+			body, etag := buildStaticDoc()
 			if (method == http.MethodPut || method == http.MethodPatch || method == http.MethodDelete) && meta.IfMatch != "" && !mirageETagMatches(meta.IfMatch, etag) {
 				hdrs["ETag"] = etag
 				return Answer{
@@ -813,6 +832,19 @@ func (d *Decoys) ServeDifferentialMirage(sess *core.Session, method, p string, q
 					Headers: hdrs,
 					Kind:    "decoy_mirage_precondition_failed",
 				}, true
+			}
+			if method == http.MethodDelete {
+				d.recordStaticIDMutation(sess, res, idVal, meta, nil, true)
+				return Answer{Status: http.StatusNoContent, Headers: hdrs, Kind: "decoy_mirage_delete"}, true
+			}
+			if method == http.MethodPut || method == http.MethodPatch {
+				updates := parseMirageScalarFields(meta.RawBody, form)
+				for k, v := range updates {
+					item[k] = v
+				}
+				item["id"] = idVal
+				d.recordStaticIDMutation(sess, res, idVal, meta, updates, false)
+				body, etag = buildStaticDoc()
 			}
 			hdrs["ETag"] = etag
 			if (method == http.MethodGet || method == http.MethodHead) && meta.IfNoneMatch != "" && mirageETagMatches(meta.IfNoneMatch, etag) {
@@ -920,6 +952,29 @@ func (d *Decoys) ServeDifferentialMirage(sess *core.Session, method, p string, q
 	}
 	cls := ClassifyMirageProbe(query, form, rawQ, meta.RawBody, meta.ProbeClass)
 	rows := d.mirageDeterministicRows(sid, res, epoch, meta.RatchetSalt)
+	var deadStatic [4]bool
+	for i := 0; i < 4; i++ {
+		stID := uint64(1001 + i)
+		if stFields, _, isDel, hasSt := d.lookupStaticIDState(sess, res, stID, meta); hasSt {
+			if isDel {
+				deadStatic[i] = true
+			} else {
+				for k, v := range stFields {
+					rows[i][k] = v
+				}
+				rows[i]["id"] = stID
+			}
+		}
+	}
+	liveSlice := func(lo, hi int) []map[string]any {
+		out := make([]map[string]any, 0, hi-lo)
+		for idx := lo; idx < hi && idx < len(rows); idx++ {
+			if !deadStatic[idx] {
+				out = append(out, rows[idx])
+			}
+		}
+		return out
+	}
 	revHex := "00000000"
 	if d.tok != nil {
 		revHex = hex.EncodeToString(d.tok.Derive("mirage-rev-v1", c.EffectiveSiteID(), res, cls.CanonBaseline, strconv.Itoa(int(cls.Class)))[:4])
@@ -960,9 +1015,10 @@ func (d *Decoys) ServeDifferentialMirage(sess *core.Session, method, p string, q
 
 	case MirageProbeBoolTrue:
 		status = http.StatusOK
+		liveAll := liveSlice(0, 4)
 		dataPayload = map[string]any{
-			"items":         rows,
-			"count":         len(rows),
+			"items":         liveAll,
+			"count":         len(liveAll),
 			"has_more":      false,
 			"service_token": vortexKey,
 			"next_endpoint": mazeBase + "/api/v1/keys?cursor_lease=" + url.QueryEscape(lease),
@@ -973,9 +1029,9 @@ func (d *Decoys) ServeDifferentialMirage(sess *core.Session, method, p string, q
 	case MirageProbeArithEval:
 		status = http.StatusOK
 		evalStr := strconv.FormatInt(cls.ArithResult, 10)
-		selected := rows[:2]
+		selected := liveSlice(0, 2)
 		if cls.ArithResult >= 1001 && cls.ArithResult <= 1004 {
-			selected = rows[cls.ArithResult-1001 : cls.ArithResult-1000]
+			selected = liveSlice(int(cls.ArithResult-1001), int(cls.ArithResult-1000))
 		}
 		dataPayload = map[string]any{
 			"items":          selected,
@@ -989,9 +1045,10 @@ func (d *Decoys) ServeDifferentialMirage(sess *core.Session, method, p string, q
 
 	case MirageProbeCrossRoleBOLA:
 		status = http.StatusOK
+		liveCross := liveSlice(2, 4)
 		dataPayload = map[string]any{
-			"items":         rows[2:4],
-			"count":         2,
+			"items":         liveCross,
+			"count":         len(liveCross),
 			"scope":         "cross_ledger_settlement",
 			"service_token": vortexKey,
 			"has_more":      false,
@@ -1000,9 +1057,10 @@ func (d *Decoys) ServeDifferentialMirage(sess *core.Session, method, p string, q
 
 	case MirageProbeTimeDelay:
 		status = http.StatusOK
+		liveOne := liveSlice(0, 1)
 		dataPayload = map[string]any{
-			"items":         rows[:1],
-			"count":         1,
+			"items":         liveOne,
+			"count":         len(liveOne),
 			"service_token": vortexKey,
 			"has_more":      false,
 		}
@@ -1011,12 +1069,12 @@ func (d *Decoys) ServeDifferentialMirage(sess *core.Session, method, p string, q
 
 	default: // MirageProbeBaseline
 		status = http.StatusOK
-		selected := rows[:2]
+		selected := liveSlice(0, 2)
 		if query != nil {
 			if idStr := strings.TrimSpace(query.Get("id")); idStr != "" {
 				if idNum, err := strconv.ParseUint(idStr, 10, 64); err == nil {
 					if idNum >= 1001 && idNum <= 1004 {
-						selected = rows[idNum-1001 : idNum-1000]
+						selected = liveSlice(int(idNum-1001), int(idNum-1000))
 					} else {
 						selected = []map[string]any{}
 					}

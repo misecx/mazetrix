@@ -4,6 +4,7 @@ package tarpit
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"math/rand/v2"
 	"net/http"
@@ -22,6 +23,7 @@ const (
 	DripHTMLChunked
 	DripSSEKeepAlive
 	DripTextBanner
+	DripJSONSchemaSafe
 )
 
 // SetHeartbeatBaseInterval configures the base inter-chunk interval for WriteHeartbeatForIP.
@@ -80,19 +82,20 @@ func IsPromptTailSafeChunk(chunk []byte) bool {
 		c == ',' || c == ';' || c == '.'
 }
 
-func formatSafeHeartbeatFrame(format DripFormat, seq int) []byte {
+func formatSafeHeartbeatFrame(format DripFormat, seq int, whitespaceJSON bool) []byte {
+	if whitespaceJSON {
+		return []byte(" \n ")
+	}
 	var frame string
 	switch format {
-	case DripNDJSONStream:
-		// Ends in ',' (valid inside streaming JSON array [{"seq":1,...}, ... {"seq":N,"done":true}]).
-		frame = fmt.Sprintf("{\"seq\":%d,\"stage\":\"reconciling\",\"batch_ok\":true},\n", seq)
+	case DripNDJSONStream, DripJSONSchemaSafe:
+		// Ends in ',' (valid top-level property inside the caller's JSON object, preserving schema 100% intact!).
+		frame = fmt.Sprintf("\"_hb_%d\":1,\n", seq)
 	case DripHTMLChunked:
 		// Ends in '.' inside open text content — NEVER ends in '>' on intermediate pauses (F3-A)!
 		frame = fmt.Sprintf("reconciling archive shard %02d checkpoint verified.\n", seq)
 	case DripSSEKeepAlive:
-		// Ends in 'k' (valid SSE comment frame + event data).
-		frame = fmt.Sprintf(": keepalive-seq-%02d-ok\ndata: {\"seq\":%d,\"state\":\"active\"}\n\n", seq, seq)
-		// Wait: '}\n\n' ends in '}' which is not in [a-zA-Z0-9,;.], so place comment line LAST ending in 'k'!
+		// Place comment line LAST ending in 'k' so last non-whitespace char is in [a-zA-Z0-9,;.].
 		frame = fmt.Sprintf("data: {\"seq\":%d,\"state\":\"active\"}\n: keepalive-seq-%02d-ok\n\n", seq, seq)
 	case DripTextBanner:
 		frame = fmt.Sprintf("audit-checkpoint-%02d-verified.\n", seq)
@@ -106,29 +109,35 @@ func formatSafeHeartbeatFrame(format DripFormat, seq int) []byte {
 	return b
 }
 
-func heartbeatFraming(format DripFormat, payload []byte) (prefix, suffix []byte) {
+func heartbeatFraming(format DripFormat, payload []byte) (prefix, suffix []byte, whitespaceJSON bool) {
 	switch format {
-	case DripNDJSONStream:
-		// Valid outer JSON object wrapping streaming items array + caller payload summary.
+	case DripNDJSONStream, DripJSONSchemaSafe:
 		trimmed := strings.TrimSpace(string(payload))
-		if trimmed == "" || !strings.HasPrefix(trimmed, "{") {
-			trimmed = "{\"ok\":true}"
+		if strings.HasPrefix(trimmed, "{") && strings.HasSuffix(trimmed, "}") && json.Valid([]byte(trimmed)) {
+			inner := strings.TrimSpace(trimmed[1 : len(trimmed)-1])
+			if inner == "" {
+				return []byte("{\"_hb_0\":1,\n"), []byte("\"_hb_done\":true}\n"), false
+			}
+			return []byte("{\"_hb_0\":1,\n"), []byte(" " + inner + "\n}\n"), false
 		}
-		return []byte("{\"stream\":[\n{\"seq\":0,\"stage\":\"accepted\",\"batch_ok\":true},\n"),
-			[]byte(fmt.Sprintf("{\"final\":true,\"result\":%s}]}\n", trimmed))
+		if format == DripJSONSchemaSafe && trimmed != "" && json.Valid([]byte(trimmed)) {
+			// Non-object valid JSON (e.g. top-level array [...]): preserve exact JSON schema via leading/trailing ASCII whitespace!
+			return []byte(" \n "), []byte(trimmed + " \n"), true
+		}
+		return []byte("{\"_hb_0\":1,\n"), []byte("\"ok\":true}\n"), false
 	case DripHTMLChunked:
 		// Open <pre> text block so intermediate frames emit plain text ending in '.' (never '>'),
 		// then close </pre> and append the full HTML payload cleanly at completion.
 		return []byte("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Processing</title></head><body><pre class=\"sync-log\">\ninitializing batch verification.\n"),
-			append([]byte("</pre><div class=\"result\">"), append(payload, []byte("</div></body></html>\n")...)...)
+			append([]byte("</pre><div class=\"result\">"), append(payload, []byte("</div></body></html>\n")...)...), false
 	case DripSSEKeepAlive:
 		return []byte("retry: 5000\n: stream-init-ok\n\n"),
-			[]byte("event: complete\ndata: {\"done\":true}\n: stream-closed-ok\n\n")
+			[]byte("event: complete\ndata: {\"done\":true}\n: stream-closed-ok\n\n"), false
 	case DripTextBanner:
 		return []byte("starting synchronization batch.\n"),
-			append(payload, []byte("\nsynchronization complete.\n")...)
+			append(payload, []byte("\nsynchronization complete.\n")...), false
 	default:
-		return nil, payload
+		return nil, payload, false
 	}
 }
 
@@ -177,12 +186,12 @@ func (t *Tarpit) WriteHeartbeatForIP(ctx context.Context, w http.ResponseWriter,
 		return time.Since(start), 0, true
 	}
 
-	prefix, suffix := heartbeatFraming(format, payload)
+	prefix, suffix, whitespaceJSON := heartbeatFraming(format, payload)
 	var sent int64
 
 	if len(prefix) > 0 {
 		// Ensure prefix itself also ends in a prompt-safe char if followed by a pause!
-		if !IsPromptTailSafeChunk(prefix) {
+		if !whitespaceJSON && !IsPromptTailSafeChunk(prefix) {
 			prefix = append(prefix, []byte("batch-ready.\n")...)
 		}
 		t.applyChunkWriteDeadline(w)
@@ -261,7 +270,7 @@ func (t *Tarpit) WriteHeartbeatForIP(ctx context.Context, w http.ResponseWriter,
 		if !waitInterval(nextWait) {
 			return time.Since(start), sent, true
 		}
-		chunk := formatSafeHeartbeatFrame(format, step)
+		chunk := formatSafeHeartbeatFrame(format, step, whitespaceJSON)
 		t.applyChunkWriteDeadline(w)
 		n, err := w.Write(chunk)
 		sent += int64(n)

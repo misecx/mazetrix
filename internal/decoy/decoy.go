@@ -68,6 +68,8 @@ type Decoys struct {
 	inFlightKey map[string]bool
 
 	enterpriseDecoyState
+	uploads    uploadMirageStore
+	staticMuts staticMirageOverlay
 
 	sleepMu      sync.Mutex
 	globalSleeps int
@@ -307,6 +309,21 @@ func (d *Decoys) ServeWithMeta(ctx context.Context, sess *core.Session, method, 
 	lp := strings.ToLower(p)
 	ab := d.adminBase()
 	lab := strings.ToLower(ab)
+	if ans, handled := d.ServeShibbolethTripwire(sess, method, p); handled {
+		return ans
+	}
+	if lp == "/robots.txt" {
+		return d.serveDecoyRobotsTxt()
+	}
+	if hasExplicitCalibrationSlug(lp) {
+		return d.personaClean404(p)
+	}
+	if ans, handled := d.serveBackupBreadcrumb(sess, method, p); handled {
+		return ans
+	}
+	if ans, handled := d.ServeUploadMirage(sess, method, p, form, meta); handled {
+		return ans
+	}
 	if ans, handled := d.ServeAgentDiscovery(sess, method, p, meta, ""); handled {
 		return ans
 	}
@@ -334,7 +351,7 @@ func (d *Decoys) ServeWithMeta(ctx context.Context, sess *core.Session, method, 
 	case d.isLoginPath(p), method == http.MethodPost && d.hasPassword(form):
 		// Any login form a trapped client posts to behaves like the fake
 		// one: it refuses a few times and then gives in.
-		return d.login(sess, method, p, form)
+		return d.loginWithBody(sess, method, p, form, meta.RawBody)
 	case strings.HasPrefix(p, ab+"/") || (d.curConfig().Network.CaseInsensitivePath && strings.HasPrefix(lp, lab+"/")) || strings.HasPrefix(p, adminBase+"/"):
 		if !d.store.IsLoggedIn(sess) {
 			return Answer{Status: 302, Location: ab + "/login", Kind: "admin_redirect"}
@@ -403,6 +420,9 @@ func (d *Decoys) ServeWithMeta(ctx context.Context, sess *core.Session, method, 
 	case lp == "/server-status" || lp == "/server-info":
 		return d.status(sess, p)
 	case strings.HasPrefix(lp, "/api/internal/"):
+		if ans, badJWT := checkInvalidBearerJWT(meta.RawAuthHeader, nil); badJWT {
+			return ans
+		}
 		res := p[len("/api/internal/"):]
 		a := d.maze.Serve(d.maze.Base()+"/api/v1/"+res, query, sid)
 		var hdrs map[string]string
@@ -414,6 +434,14 @@ func (d *Decoys) ServeWithMeta(ctx context.Context, sess *core.Session, method, 
 		return d.zipBackup(sess, p)
 	case strings.HasSuffix(lp, ".sql") || strings.HasSuffix(lp, ".sql.gz") || strings.HasSuffix(lp, ".sql.bz2"):
 		return d.sqlDump(sess, p)
+	}
+	if strings.HasPrefix(lp, "/api/") || strings.HasPrefix(lp, "/v1/") || strings.HasPrefix(lp, "/v2/") {
+		if ans, badJWT := checkInvalidBearerJWT(meta.RawAuthHeader, nil); badJWT {
+			return ans
+		}
+	}
+	if !d.isSeededMazePrefix(p) && IsCalibrationOrUnmappedProbe(p) {
+		return d.personaClean404(p)
 	}
 	a := d.maze.Serve(p, query, sid)
 	var hdrs map[string]string
@@ -977,6 +1005,10 @@ func (d *Decoys) loginThreshold(sid string) int {
 }
 
 func (d *Decoys) login(sess *core.Session, method, p string, form url.Values) Answer {
+	return d.loginWithBody(sess, method, p, form, "")
+}
+
+func (d *Decoys) loginWithBody(sess *core.Session, method, p string, form url.Values, rawBody string) Answer {
 	ab := d.adminBase()
 	product, userField, passField := d.loginSpec(p)
 	loc := d.locale()
@@ -991,6 +1023,8 @@ func (d *Decoys) login(sess *core.Session, method, p string, form url.Values) An
 	}
 	msg := ""
 	if method == http.MethodPost {
+		userVal, hasUser := d.extractLoginUsername(form, userField, rawBody)
+		badUser := isCalibrationOrInvalidLoginUsername(userVal, hasUser)
 		pass := d.extractPassword(form)
 		pwHash := ""
 		if pass != "" {
@@ -1000,12 +1034,14 @@ func (d *Decoys) login(sess *core.Session, method, p string, form url.Values) An
 		tries := d.store.LoginTry(sess)
 		hasAccepted, matchedAccepted := d.store.CheckAcceptedPassHash(sess, pwHash)
 		accept := false
-		if hasAccepted {
-			accept = matchedAccepted
-		} else if usedToken || tries >= d.loginThreshold(sess.ID) {
-			accept = true
-			if pwHash != "" {
-				d.store.SetAcceptedPassHash(sess, pwHash)
+		if !badUser {
+			if hasAccepted {
+				accept = matchedAccepted
+			} else if usedToken || tries >= d.loginThreshold(sess.ID) {
+				accept = true
+				if pwHash != "" {
+					d.store.SetAcceptedPassHash(sess, pwHash)
+				}
 			}
 		}
 		if accept {

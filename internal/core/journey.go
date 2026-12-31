@@ -69,18 +69,20 @@ func TacticalModeName(m uint8) string {
 
 // ActorPivotEdge records a bounded cross-session / cross-IP correlation link on an ActorRecord.
 type ActorPivotEdge struct {
-	FromSession string `json:"from_session"`
-	ToSession   string `json:"to_session"`
-	FromIP      string `json:"from_ip"`
-	ToIP        string `json:"to_ip"`
-	Vector      string `json:"vector"`
-	Path        string `json:"path,omitempty"`
-	Hard        bool   `json:"hard"`
-	AtUnixMs    int64  `json:"at_unix_ms"`
+	FromSession  string `json:"from_session"`
+	ToSession    string `json:"to_session"`
+	FromIP       string `json:"from_ip"`
+	ToIP         string `json:"to_ip"`
+	Vector       string `json:"vector"`
+	Path         string `json:"path,omitempty"`
+	FromPath     string `json:"from_path,omitempty"`
+	MintOffsetMs uint32 `json:"mint_offset_ms,omitempty"`
+	Hard         bool   `json:"hard"`
+	AtUnixMs     int64  `json:"at_unix_ms"`
 }
 
 // JourneyStep is a 100% pointer-free fixed-size hop record (0 strings, 0 slices, 0 GC scan cost).
-// Packing Epoch (uint32) alongside the 32-bit fields keeps sizeof(JourneyStep) == 84 bytes (0-byte arena growth).
+// Packing StatusCode (uint16) after RepeatCount and MetaBits (uint8) after PathLen keeps sizeof(JourneyStep) == 84 bytes (0-byte arena growth).
 type JourneyStep struct {
 	OffsetMs    uint32
 	HeldMs      uint32
@@ -89,13 +91,14 @@ type JourneyStep struct {
 	ScoreAfter  int16
 	PointsDelta int16
 	RepeatCount uint16
+	StatusCode  uint16
 	Stage       uint8
 	StepKind    uint8
 	MethodCode  uint8
 	SigCode     uint8
 	PathLen     uint8
+	MetaBits    uint8
 	Path        [maxJourneyPathBytes]byte
-	_           [3]byte
 }
 
 // JourneyEdge is a 100% pointer-free directed transition inside a session's kill-chain DAG.
@@ -253,6 +256,24 @@ var journeySigDict = [...]string{
 	75: "cross_role_bola_probe",
 	76: "state_space_backtrack",
 	77: "honeypot_awareness_probe",
+	78: "swarm_campaign",
+	79: "spec_then_api",
+	80: "spec_canary_hit",
+	81: "tls_many_uas",
+	82: "write_readback",
+	83: "wordlist_relay_handoff",
+	84: "distributed_proxy_swarm",
+	85: "framing_canary_query",
+	86: "framing_honeytoken_query",
+	87: "no_accept",
+	88: "unusual_ua",
+	89: "agent_discovery",
+	90: "api_fuzzer_cadence",
+	91: "bola_principal_diff",
+	92: "auth_boundary_diff",
+	93: "race_burst",
+	94: "pow_challenge",
+	95: "unknown_host_seen",
 }
 
 func encodeJourneyMethod(m string) uint8 {
@@ -340,20 +361,23 @@ func decodeJourneySig(code uint8) string {
 func classifySignalSwimlane(sigName, path string) uint8 {
 	switch sigName {
 	case "honeytoken_used", "protocol_canary", "cursor_lease_pivot", "jwks_kid_pivot", "ai_canary",
-		"actor_linked_hard", "actor_linked_soft", "dns_canary_callback", "sanctioned_token_untrusted_ip":
+		"actor_linked_hard", "actor_linked_soft", "dns_canary_callback", "sanctioned_token_untrusted_ip",
+		"spec_canary_hit", "wordlist_relay_handoff":
 		return SwimlanePivot
 	case "tls_ua_mismatch", "tls_impersonator", "tls_transport_drift", "undici_raw_socket_drift", "sec_ch_mismatch", "header_mismatch",
 		"automation_js", "headless_webgl", "no_js", "no_assets", "challenge_ignored",
-		"pow_solved", "clearance_fp_mismatch", "bad_signature":
+		"pow_solved", "clearance_fp_mismatch", "bad_signature",
+		"tls_many_uas", "framing_canary_query", "framing_honeytoken_query":
 		return SwimlaneChallenge
 	case "graphql_introspection", "graphql_introspect", "mcp_probe", "mcp_tool_call", "bola_id_enum",
 		"bola_multi_principal", "bola_principal_diff", "cross_role_bola_probe", "method_tamper", "method_tamper_loop",
-		"auth_boundary_diff", "session_ip_fanout", "agentic_killchain_cadence", "kali_mcp_chain_cadence", "schema_fuzz_cadence":
+		"auth_boundary_diff", "session_ip_fanout", "agentic_killchain_cadence", "kali_mcp_chain_cadence", "schema_fuzz_cadence",
+		"spec_then_api":
 		return SwimlaneSchema
 	case "oast_ssrf_probe", "oob_callback_probe", "differential_probe_triplet", "jwt_tamper", "graphql_alias_batch", "graphql_batch_abuse", "graphql_depth_abuse",
-		"race_burst", "login_burst", "fake_good_bot":
+		"race_burst", "login_burst", "fake_good_bot", "write_readback":
 		return SwimlaneExploit
-	case "state_space_backtrack", "honeypot_awareness_probe":
+	case "state_space_backtrack", "honeypot_awareness_probe", "swarm_campaign", "distributed_proxy_swarm":
 		return SwimlaneRecon
 	}
 	if strings.HasPrefix(sigName, "payload_") || strings.HasPrefix(sigName, "attack_") {
@@ -487,20 +511,24 @@ func (sh *storeShard) allocJourneySlotLocked(sess *Session, now time.Time) *jour
 		sl.probe.ringHead = 1
 	}
 
-	// Seed hop #1 from inline pointer-free session storage if present.
+	// Seed hop #1 (and paired hop-1 decoy response if recorded) from inline pointer-free session storage.
 	if sess.firstHopStage != 0 {
 		var st JourneyStep
 		st.OffsetMs = 0
-		st.HeldMs = sess.firstHopHeldMs
-		st.DecoyBytes = sess.firstHopBytes
+		if sess.firstHopDecoyKind == 0 {
+			st.HeldMs = sess.firstHopHeldMs
+			st.DecoyBytes = sess.firstHopBytes
+		}
 		st.ScoreAfter = sess.firstHopScore
 		st.PointsDelta = sess.firstHopPoints
 		st.Epoch = sess.trapEpoch
 		st.RepeatCount = 1
+		st.StatusCode = sess.firstHopStatus
 		st.Stage = sess.firstHopStage
 		st.StepKind = sess.firstHopKind
 		st.MethodCode = sess.firstHopMethod
 		st.SigCode = sess.firstHopSig
+		st.MetaBits = sess.firstHopMeta
 		n := int(sess.firstHopPathLen)
 		if n > len(sess.firstHopPath) {
 			n = len(sess.firstHopPath)
@@ -512,7 +540,28 @@ func (sh *storeShard) allocJourneySlotLocked(sess *Session, now time.Time) *jour
 		sl.stepWrite = 1
 		sl.lastStepIdx = 0
 		sl.stageMask |= uint8(1 << (st.Stage - 1))
-		sl.lastPathHash = pathHash32(string(st.Path[:st.PathLen]))
+		pHash0 := pathHash32(string(st.Path[:st.PathLen]))
+		sl.lastPathHash = pHash0
+
+		if sess.firstHopDecoyKind != 0 {
+			decStage := sess.firstHopDecoyStage
+			if decStage < SwimlaneRecon || decStage > SwimlanePivot {
+				decStage = sess.firstHopStage
+			}
+			st2 := st
+			st2.HeldMs = sess.firstHopHeldMs
+			st2.DecoyBytes = sess.firstHopBytes
+			st2.PointsDelta = 0
+			st2.Stage = decStage
+			st2.StepKind = sess.firstHopDecoyKind
+			st2.SigCode = sess.firstHopDecoySig
+			sl.steps[1] = st2
+			sl.stepCount = 2
+			sl.stepWrite = 2
+			sl.lastStepIdx = 1
+			sl.stageMask |= uint8(1 << (decStage - 1))
+			recordJourneyEdgeLocked(sl, pHash0, pHash0, st.Stage, decStage, JourneyEdgeSequential, 0, 1, st2.HeldMs)
+		}
 	}
 	return sl
 }
@@ -537,18 +586,49 @@ func clampUint32(v int64) uint32 {
 	return uint32(v)
 }
 
-func (s *Store) appendJourneyStepLocked(sh *storeShard, sess *Session, now time.Time, stage, stepKind, methodCode, sigCode uint8, path, refererPath string, pointsDelta, scoreAfter int, heldMs, decoyBytes int64, forceAlloc bool) {
+func hasRecentDistinctProbeLegLocked(sl *journeySlot) bool {
+	if sl == nil {
+		return false
+	}
+	var lastTwo [2]probeObsSlot
+	found := 0
+	head := int(sl.probe.ringHead)
+	for back := 1; back <= 3 && found < 2; back++ {
+		idx := (head - back + 6) % 3
+		r := sl.probe.ring[idx]
+		if r.shapeKey32 != 0 {
+			lastTwo[found] = r
+			found++
+		}
+	}
+	if found < 2 {
+		return false
+	}
+	if lastTwo[0].shapeKey32 != lastTwo[1].shapeKey32 {
+		return false
+	}
+	return lastTwo[0].probeCls != lastTwo[1].probeCls || lastTwo[0].valSig16 != lastTwo[1].valSig16
+}
+
+func (s *Store) appendJourneyStepLocked(sh *storeShard, sess *Session, now time.Time, stage, stepKind, methodCode, sigCode uint8, path, refererPath string, pointsDelta, scoreAfter int, heldMs, decoyBytes int64, statusCode uint16, metaBits uint8, forceAlloc bool) {
 	if sess == nil || stage < SwimlaneRecon || stage > SwimlanePivot {
 		return
 	}
 	if path == "" {
 		path = "/"
 	}
+	if methodCode == 0 && sess.lastReqMethod != 0 {
+		methodCode = sess.lastReqMethod
+	}
+	if metaBits == 0 && sess.banditSelected {
+		metaBits = PackJourneyMetaBits(DispositionUnknown, sess.banditArm)
+	}
 	ep, _, _, _ := s.EpochStatus()
 	if sess.trapEpoch == 0 && ep > 0 {
 		sess.trapEpoch = ep
 	}
 	sess.stageMaskInline |= uint8(1 << (stage - 1))
+	sess.hasJourneyHop.Store(true)
 
 	// 2-Hit Interactive Allocation Gate: hop #1 lives inline on Session (0 arena slots consumed
 	// for 200k-IP single-packet scanner noise) unless forceAlloc is set (e.g. hard pivot).
@@ -562,20 +642,40 @@ func (s *Store) appendJourneyStepLocked(sh *storeShard, sess *Session, now time.
 			sess.firstHopScore = clampInt16(scoreAfter)
 			sess.firstHopHeldMs = clampUint32(heldMs)
 			sess.firstHopBytes = clampUint32(decoyBytes)
+			sess.firstHopStatus = statusCode
+			sess.firstHopMeta = metaBits
 			sess.firstHopPathLen = copyUTF8Truncated(sess.firstHopPath[:], path)
 			sess.journeyHopsInline = 1
 			return
 		}
-		// Same exact (stage, path) repeated on request #1 (e.g. signalLocked + DecoyHop on the same /.env packet):
-		// enrich hop #1 in-place without allocating an arena slot until request #2!
+		// Same path on request #1 (e.g. signalLocked + DecoyHop on the same /.env packet):
+		// preserve BOTH the signal AND the decoy hop inline without allocating an arena slot until request #2!
 		firstPath := string(sess.firstHopPath[:sess.firstHopPathLen])
-		if sess.Requests <= 1 && firstPath == path && sess.firstHopStage == stage {
+		if sess.Requests <= 1 && firstPath == path && (sess.firstHopStage == stage || stepKind != sess.firstHopKind) {
+			if methodCode != 0 && sess.firstHopMethod == 0 {
+				sess.firstHopMethod = methodCode
+			}
+			if statusCode != 0 {
+				sess.firstHopStatus = statusCode
+			}
+			if metaBits != 0 {
+				sess.firstHopMeta = metaBits
+			}
 			if scoreAfter > int(sess.firstHopScore) {
 				sess.firstHopScore = clampInt16(scoreAfter)
 			}
 			sess.firstHopHeldMs += clampUint32(heldMs)
 			sess.firstHopBytes += clampUint32(decoyBytes)
-			return
+			if stepKind != sess.firstHopKind {
+				sess.firstHopDecoyKind = stepKind
+				sess.firstHopDecoySig = sigCode
+				sess.firstHopDecoyStage = stage
+				return
+			}
+			if sigCode == sess.firstHopSig {
+				sess.firstHopPoints = clampInt16(int(sess.firstHopPoints) + pointsDelta)
+				return
+			}
 		}
 	}
 
@@ -592,17 +692,30 @@ func (s *Store) appendJourneyStepLocked(sh *storeShard, sess *Session, now time.
 
 	pHash := pathHash32(path)
 
-	// Loop compression: coalesce consecutive hits on the exact same (Stage, Path) in place.
+	// Loop compression: coalesce consecutive hits ONLY when (Stage, Path, SigCode, StepKind) all match
+	// AND this is not a distinct differential probe leg on the same path!
 	if sl.stepCount > 0 {
 		prev := &sl.steps[sl.lastStepIdx]
-		if prev.Stage == stage && int(prev.PathLen) <= len(prev.Path) && string(prev.Path[:prev.PathLen]) == path {
+		if prev.Stage == stage && prev.SigCode == sigCode && prev.StepKind == stepKind &&
+			int(prev.PathLen) <= len(prev.Path) && string(prev.Path[:prev.PathLen]) == path &&
+			!hasRecentDistinctProbeLegLocked(sl) {
 			if prev.RepeatCount < math.MaxUint16 {
 				prev.RepeatCount++
 			}
+			prev.PointsDelta = clampInt16(int(prev.PointsDelta) + pointsDelta)
 			prev.HeldMs = clampUint32(int64(prev.HeldMs) + heldMs)
 			prev.DecoyBytes = clampUint32(int64(prev.DecoyBytes) + decoyBytes)
 			if clampInt16(scoreAfter) > prev.ScoreAfter {
 				prev.ScoreAfter = clampInt16(scoreAfter)
+			}
+			if methodCode != 0 && prev.MethodCode == 0 {
+				prev.MethodCode = methodCode
+			}
+			if statusCode != 0 {
+				prev.StatusCode = statusCode
+			}
+			if metaBits != 0 {
+				prev.MetaBits = metaBits
 			}
 			recordJourneyEdgeLocked(sl, pHash, pHash, stage, stage, JourneyEdgeLoop, sl.lastStepIdx, sl.lastStepIdx, clampUint32(heldMs))
 			return
@@ -636,10 +749,12 @@ func (s *Store) appendJourneyStepLocked(sh *storeShard, sess *Session, now time.
 	st.PointsDelta = clampInt16(pointsDelta)
 	st.Epoch = ep
 	st.RepeatCount = 1
+	st.StatusCode = statusCode
 	st.Stage = stage
 	st.StepKind = stepKind
 	st.MethodCode = methodCode
 	st.SigCode = sigCode
+	st.MetaBits = metaBits
 	st.PathLen = copyUTF8Truncated(st.Path[:], path)
 	sl.steps[idx] = st
 
@@ -657,6 +772,108 @@ func (s *Store) appendJourneyStepLocked(sh *storeShard, sess *Session, now time.
 	}
 	sl.lastStepIdx = idx
 	sl.lastPathHash = pHash
+}
+
+// AnnotateLastHop stamps wire HTTP StatusCode, Disposition, and BanditArm onto the most recently recorded hop on sess.
+func (s *Store) AnnotateLastHop(sess *Session, statusCode uint16, disposition, banditArm uint8) {
+	if s == nil || sess == nil || !sess.hasJourneyHop.Load() {
+		return
+	}
+	sh := s.shardForIP(sess.IP)
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
+	if banditArm == 0 && (sess.banditSelected || sess.mirageActive) {
+		if sess.banditSelected {
+			banditArm = sess.banditArm
+		} else {
+			banditArm = uint8(aidirector.ArmCausalMirage)
+		}
+	}
+	meta := PackJourneyMetaBits(disposition, banditArm)
+	if sl := sh.activeJourneySlotLocked(sess); sl != nil && sl.stepCount > 0 && sl.lastStepIdx < sl.stepCount {
+		last := &sl.steps[sl.lastStepIdx]
+		if statusCode != 0 {
+			last.StatusCode = statusCode
+		}
+		if meta != 0 {
+			last.MetaBits = meta
+		}
+		if sess.lastReqMethod != 0 && last.MethodCode == 0 {
+			last.MethodCode = sess.lastReqMethod
+		}
+		// If the immediately preceding step occurred on the same packet/path (e.g. signal + decoy), stamp its wire outcome too.
+		if sl.lastStepIdx > 0 {
+			prev := &sl.steps[sl.lastStepIdx-1]
+			if prev.PathLen == last.PathLen && prev.Path == last.Path && last.OffsetMs-prev.OffsetMs <= 25 {
+				if prev.StatusCode == 0 && statusCode != 0 {
+					prev.StatusCode = statusCode
+				}
+				if prev.MetaBits == 0 && meta != 0 {
+					prev.MetaBits = meta
+				}
+				if prev.MethodCode == 0 && last.MethodCode != 0 {
+					prev.MethodCode = last.MethodCode
+				}
+			}
+		}
+		return
+	}
+	if sess.firstHopStage != 0 {
+		if statusCode != 0 {
+			sess.firstHopStatus = statusCode
+		}
+		if meta != 0 {
+			sess.firstHopMeta = meta
+		}
+		if sess.lastReqMethod != 0 && sess.firstHopMethod == 0 {
+			sess.firstHopMethod = sess.lastReqMethod
+		}
+	}
+}
+
+// RecordChallengeHop records or annotates a Challenge gate response (PoW HTML or 403/429 JSON verification_required).
+func (s *Store) RecordChallengeHop(sess *Session, method, path string, statusCode uint16, disposition uint8) {
+	if s == nil || sess == nil {
+		return
+	}
+	sh := s.shardForIP(sess.IP)
+	now := s.now()
+	sh.mu.Lock()
+	mCode := encodeJourneyMethod(method)
+	if mCode != 0 {
+		sess.lastReqMethod = mCode
+	} else {
+		mCode = sess.lastReqMethod
+	}
+	meta := PackJourneyMetaBits(disposition, sess.banditArm)
+	scoreAfter := int(math.Round(s.scoreLockedAt(sess, now)))
+	if sl := sh.activeJourneySlotLocked(sess); sl != nil && sl.stepCount > 0 && sl.lastStepIdx < sl.stepCount {
+		last := &sl.steps[sl.lastStepIdx]
+		offNow := clampUint32(now.UnixMilli() - sl.firstSeenMs)
+		if int(last.PathLen) <= len(last.Path) && string(last.Path[:last.PathLen]) == path && offNow-last.OffsetMs <= 25 {
+			if statusCode != 0 {
+				last.StatusCode = statusCode
+			}
+			last.MetaBits = meta
+			if mCode != 0 && last.MethodCode == 0 {
+				last.MethodCode = mCode
+			}
+			sh.mu.Unlock()
+			return
+		}
+	} else if sess.firstHopStage != 0 && sess.Requests <= 1 && string(sess.firstHopPath[:sess.firstHopPathLen]) == path {
+		if statusCode != 0 {
+			sess.firstHopStatus = statusCode
+		}
+		sess.firstHopMeta = meta
+		if mCode != 0 && sess.firstHopMethod == 0 {
+			sess.firstHopMethod = mCode
+		}
+		sh.mu.Unlock()
+		return
+	}
+	s.appendJourneyStepLocked(sh, sess, now, SwimlaneChallenge, JourneyStepChallenge, mCode, encodeJourneySig("challenge_ignored"), path, "", 0, scoreAfter, 0, 0, statusCode, meta, false)
+	sh.mu.Unlock()
 }
 
 func recordJourneyEdgeLocked(sl *journeySlot, fromHash, toHash uint32, fromStage, toStage, kind, fromIdx, toIdx uint8, heldMs uint32) {
@@ -702,8 +919,29 @@ func (s *Store) DecoyHop(sess *Session, method, path, refererPath, decoyKind str
 	sess.GenNs += gen.Nanoseconds()
 	scoreAfter := int(math.Round(s.scoreLockedAt(sess, now)))
 	if path != "" || decoyKind != "" {
+		mCode := encodeJourneyMethod(method)
+		if mCode != 0 {
+			sess.lastReqMethod = mCode
+		} else {
+			mCode = sess.lastReqMethod
+		}
+		disp := DispositionDecoyMaze
+		switch {
+		case decoyKind == "decoy_mimic_404":
+			disp = DispositionClean404Mimic
+		case sess.mirageActive || strings.HasPrefix(decoyKind, "decoy_differential_mirage") || strings.HasPrefix(decoyKind, "decoy_mirage_"):
+			disp = DispositionCausalMirage
+		case held >= 150*time.Millisecond:
+			disp = DispositionHeartbeatTarpit
+		case sess.FromHubRing23:
+			disp = DispositionRing23Trap
+		}
+		arm := sess.banditArm
+		if !sess.banditSelected && sess.mirageActive {
+			arm = uint8(aidirector.ArmCausalMirage)
+		}
 		stage := classifyDecoySwimlane(decoyKind, path)
-		s.appendJourneyStepLocked(sh, sess, now, stage, JourneyStepDecoy, encodeJourneyMethod(method), encodeJourneySig(decoyKind), path, refererPath, 0, scoreAfter, held.Milliseconds(), bytes, false)
+		s.appendJourneyStepLocked(sh, sess, now, stage, JourneyStepDecoy, mCode, encodeJourneySig(decoyKind), path, refererPath, 0, scoreAfter, held.Milliseconds(), bytes, 200, PackJourneyMetaBits(disp, arm), false)
 	}
 	sh.mu.Unlock()
 
@@ -908,7 +1146,7 @@ func (s *Store) SetTacticalMode(target, operator string, mode uint8, ttl time.Du
 		s.markIPLocked(sh, sess.IP, until)
 		s.markIPHardLocked(sh, sess.IP, until)
 		scoreAfter := int(math.Round(s.scoreLockedAt(sess, now)))
-		s.appendJourneyStepLocked(sh, sess, now, SwimlaneSink, JourneyStepTactical, 0, 63, "/tactical/"+TacticalModeName(mode), "", 0, scoreAfter, 0, 0, true)
+		s.appendJourneyStepLocked(sh, sess, now, SwimlaneSink, JourneyStepTactical, 0, 63, "/tactical/"+TacticalModeName(mode), "", 0, scoreAfter, 0, 0, 0, 0, true)
 		s.emitLocked(sess, Event{Type: "tactical_" + TacticalModeName(mode), Detail: "applied by " + operator})
 		sh.mu.Unlock()
 		if !seenSess[sess.ID] {
@@ -970,6 +1208,10 @@ type ForensicDAGNode struct {
 	IP            string   `json:"ip"`
 	Method        string   `json:"method"`
 	Path          string   `json:"path"`
+	StatusCode    int      `json:"status_code,omitempty"`
+	Disposition   string   `json:"disposition,omitempty"`
+	BanditArmID   uint8    `json:"bandit_arm_id,omitempty"`
+	BanditArm     string   `json:"bandit_arm,omitempty"`
 	Kind          string   `json:"kind"` // signal | decoy | challenge | pivot | tactical
 	Label         string   `json:"label"`
 	ScoreAfter    int      `json:"score_after"`
@@ -999,22 +1241,28 @@ type ForensicDAGEdge struct {
 
 // ForensicWaterfallStep powers Option C's synchronized Suspicion Score Step-Curve & Tarpit Hold Waterfall.
 type ForensicWaterfallStep struct {
-	Seq         int    `json:"seq"`
-	SessionID   string `json:"session_id"`
-	IP          string `json:"ip"`
-	Stage       uint8  `json:"stage"`
-	Method      string `json:"method"`
-	Path        string `json:"path"`
-	Label       string `json:"label"`
-	PointsDelta int    `json:"points_delta"`
-	ScoreAfter  int    `json:"score_after"`
-	HeldMs      uint32 `json:"held_ms"`
-	DecoyBytes  uint32 `json:"decoy_bytes"`
-	RepeatCount int    `json:"repeat_count"`
-	OffsetMs    int64  `json:"offset_ms"`
-	AtUnixMs    int64  `json:"at_unix_ms"`
-	Epoch       uint32 `json:"epoch"`
-	MITREID     string `json:"mitre_id,omitempty"`
+	Seq          int    `json:"seq"`
+	SessionID    string `json:"session_id"`
+	IP           string `json:"ip"`
+	Stage        uint8  `json:"stage"`
+	Method       string `json:"method"`
+	Path         string `json:"path"`
+	StatusCode   int    `json:"status_code,omitempty"`
+	Disposition  string `json:"disposition,omitempty"`
+	BanditArm    string `json:"bandit_arm,omitempty"`
+	Label        string `json:"label"`
+	PointsDelta  int    `json:"points_delta"`
+	SessionScore int    `json:"session_score,omitempty"`
+	ScoreAfter   int    `json:"score_after"`
+	HeldMs       uint32 `json:"held_ms"`
+	DecoyBytes   uint32 `json:"decoy_bytes"`
+	RepeatCount  int    `json:"repeat_count"`
+	OffsetMs     int64  `json:"offset_ms"`
+	AtUnixMs     int64  `json:"at_unix_ms"`
+	Epoch        uint32 `json:"epoch"`
+	MITREID      string `json:"mitre_id,omitempty"`
+	IsRelay      bool   `json:"is_relay,omitempty"`
+	RelayVector  string `json:"relay_vector,omitempty"`
 }
 
 // ForensicGraph is the complete stitched Attack Story & Waterfall snapshot for an Actor or Session.
@@ -1034,6 +1282,7 @@ type ForensicGraph struct {
 	Edges        []ForensicDAGEdge          `json:"edges"`
 	Pivots       []ActorPivotEdge           `json:"pivots,omitempty"`
 	Waterfall    []ForensicWaterfallStep    `json:"waterfall"`
+	Ledger       []ForensicLedgerStep       `json:"ledger,omitempty"`
 }
 
 var swimlaneKeys = [6]string{
@@ -1164,6 +1413,9 @@ func (s *Store) SnapshotForensicRoster(limit int) []ForensicRosterItem {
 		}
 		if matchedSessions == 0 {
 			for _, rawIP := range a.IPs {
+				if net.ParseIP(strings.TrimSpace(rawIP)) == nil {
+					continue
+				}
 				disp := s.showIP(rawIP)
 				if disp != "" && !ipSet[disp] {
 					ipSet[disp] = true
@@ -1279,11 +1531,22 @@ func topSignalKeys(m map[string]int, n int) []string {
 }
 
 type sessionJourneySnap struct {
-	view     SessionView
-	hasSlot  bool
-	slot     journeySlot
-	hasHop1  bool
-	hop1Step JourneyStep
+	view          SessionView
+	hasSlot       bool
+	slot          journeySlot
+	hasHop1       bool
+	hop1Step      JourneyStep
+	hasHop1Decoy  bool
+	hop1DecoyStep JourneyStep
+}
+
+type forensicRawHop struct {
+	sessID   string
+	ip       string
+	step     JourneyStep
+	atUnixMs int64
+	nodeID   string
+	seqOrder int
 }
 
 // BuildForensicGraph constructs the stitched 6-Swimlane Attack Story DAG + Waterfall for targetID
@@ -1375,18 +1638,26 @@ func (s *Store) BuildForensicGraph(targetID string, mitreLookup func(string) (ta
 			snap.slot = *sl
 		} else if sp.firstHopStage != 0 {
 			snap.hasHop1 = true
+			hHeld := sp.firstHopHeldMs
+			hBytes := sp.firstHopBytes
+			if sp.firstHopDecoyKind != 0 {
+				hHeld = 0
+				hBytes = 0
+			}
 			snap.hop1Step = JourneyStep{
 				OffsetMs:    0,
-				HeldMs:      sp.firstHopHeldMs,
-				DecoyBytes:  sp.firstHopBytes,
+				HeldMs:      hHeld,
+				DecoyBytes:  hBytes,
 				ScoreAfter:  sp.firstHopScore,
 				PointsDelta: sp.firstHopPoints,
 				Epoch:       sp.trapEpoch,
 				RepeatCount: 1,
+				StatusCode:  sp.firstHopStatus,
 				Stage:       sp.firstHopStage,
 				StepKind:    sp.firstHopKind,
 				MethodCode:  sp.firstHopMethod,
 				SigCode:     sp.firstHopSig,
+				MetaBits:    sp.firstHopMeta,
 				PathLen:     sp.firstHopPathLen,
 			}
 			n := int(sp.firstHopPathLen)
@@ -1394,6 +1665,20 @@ func (s *Store) BuildForensicGraph(targetID string, mitreLookup func(string) (ta
 				n = len(sp.firstHopPath)
 			}
 			copy(snap.hop1Step.Path[:n], sp.firstHopPath[:n])
+			if sp.firstHopDecoyKind != 0 {
+				decStage := sp.firstHopDecoyStage
+				if decStage < SwimlaneRecon || decStage > SwimlanePivot {
+					decStage = sp.firstHopStage
+				}
+				snap.hasHop1Decoy = true
+				snap.hop1DecoyStep = snap.hop1Step
+				snap.hop1DecoyStep.HeldMs = sp.firstHopHeldMs
+				snap.hop1DecoyStep.DecoyBytes = sp.firstHopBytes
+				snap.hop1DecoyStep.PointsDelta = 0
+				snap.hop1DecoyStep.Stage = decStage
+				snap.hop1DecoyStep.StepKind = sp.firstHopDecoyKind
+				snap.hop1DecoyStep.SigCode = sp.firstHopDecoySig
+			}
 		} else if len(sv.Signals) > 0 || sv.DecoyRequests > 0 {
 			// Synthesize 1 node for pre-existing or external Ring 2/3 sessions.
 			topSig := "decoy_path"
@@ -1470,17 +1755,36 @@ func (s *Store) BuildForensicGraph(targetID string, mitreLookup func(string) (ta
 		globalOriginMs = now.UnixMilli()
 	}
 
-	type rawHop struct {
-		sessID   string
-		ip       string
-		step     JourneyStep
-		atUnixMs int64
-		nodeID   string
+	type forensicEvMeta struct {
+		exploitClass string
+		oastDomain   string
+		pocSHA256    string
 	}
-	var allHops []rawHop
-	nodeIndex := map[string]int{} // key: stage|ip|path|sig -> index in g.Nodes
+	evMetaByExact := map[string]forensicEvMeta{}
+	evMetaBySig := map[string]forensicEvMeta{}
+	s.mu.Lock()
+	for i := range s.recent {
+		ev := &s.recent[i]
+		if ev.Session == "" || (ev.ExploitClass == "" && ev.OASTDomain == "" && ev.PoCSHA256 == "") {
+			continue
+		}
+		meta := forensicEvMeta{
+			exploitClass: ev.ExploitClass,
+			oastDomain:   ev.OASTDomain,
+			pocSHA256:    ev.PoCSHA256,
+		}
+		evMetaByExact[ev.Session+"|"+ev.Signal+"|"+ev.Path] = meta
+		evMetaBySig[ev.Session+"|"+ev.Signal] = meta
+	}
+	s.mu.Unlock()
+
+	var allHops []forensicRawHop
+	var ledgerHops []forensicRawHop
+	hopsBySess := map[string][]forensicRawHop{}
+	nodeIndex := map[string]int{} // key: stage|sid|path|sig -> index in g.Nodes
 	lastNodeBySess := map[string]string{}
 	firstNodeBySess := map[string]string{}
+	seqCounter := 0
 
 	stepKindName := func(k uint8) string {
 		switch k {
@@ -1495,6 +1799,19 @@ func (s *Store) BuildForensicGraph(targetID string, mitreLookup func(string) (ta
 		default:
 			return "signal"
 		}
+	}
+
+	unpackHopMeta := func(st JourneyStep, sv SessionView) (status int, dispName string, armID uint8, armName string) {
+		status = int(st.StatusCode)
+		dCode, aCode := UnpackJourneyMetaBits(st.MetaBits)
+		dispName = DispositionName(dCode)
+		armID = aCode
+		if aCode > 0 {
+			armName = aidirector.ArmName(aidirector.ArmID(aCode))
+		} else if st.StepKind == JourneyStepDecoy && sv.BanditArm != "" {
+			armName = sv.BanditArm
+		}
+		return
 	}
 
 	for _, sn := range snaps {
@@ -1538,6 +1855,7 @@ func (s *Store) BuildForensicGraph(targetID string, mitreLookup func(string) (ta
 			if atMs > globalOriginMs {
 				relMs = clampUint32(atMs - globalOriginMs)
 			}
+			statusCode, dispName, armID, armName := unpackHopMeta(st, sn.view)
 
 			nKey := fmt.Sprintf("%d|%s|%s|%s", st.Stage, sn.view.ID, pathStr, sigLabel)
 			nIdx, exists := nodeIndex[nKey]
@@ -1562,6 +1880,10 @@ func (s *Store) BuildForensicGraph(targetID string, mitreLookup func(string) (ta
 					IP:            sn.view.IP,
 					Method:        decodeJourneyMethod(st.MethodCode),
 					Path:          pathStr,
+					StatusCode:    statusCode,
+					Disposition:   dispName,
+					BanditArmID:   armID,
+					BanditArm:     armName,
 					Kind:          stepKindName(st.StepKind),
 					Label:         sigLabel,
 					ScoreAfter:    int(st.ScoreAfter),
@@ -1587,6 +1909,12 @@ func (s *Store) BuildForensicGraph(targetID string, mitreLookup func(string) (ta
 				if int(st.ScoreAfter) > g.Nodes[nIdx].ScoreAfter {
 					g.Nodes[nIdx].ScoreAfter = int(st.ScoreAfter)
 				}
+				if g.Nodes[nIdx].StatusCode == 0 && statusCode != 0 {
+					g.Nodes[nIdx].StatusCode = statusCode
+				}
+				if g.Nodes[nIdx].Disposition == "" && dispName != "" {
+					g.Nodes[nIdx].Disposition = dispName
+				}
 			}
 
 			sw := &g.Swimlanes[st.Stage-1]
@@ -1609,26 +1937,47 @@ func (s *Store) BuildForensicGraph(targetID string, mitreLookup func(string) (ta
 			prevNodeID = nodeID
 			prevStage = st.Stage
 
-			allHops = append(allHops, rawHop{
+			seqCounter++
+			rh := forensicRawHop{
 				sessID:   sn.view.ID,
 				ip:       sn.view.IP,
 				step:     st,
 				atUnixMs: atMs,
 				nodeID:   nodeID,
+				seqOrder: seqCounter,
+			}
+			allHops = append(allHops, rh)
+			ledgerHops = append(ledgerHops, rh)
+			hopsBySess[sn.view.ID] = append(hopsBySess[sn.view.ID], rh)
+		}
+
+		// Preserve inline Hop-1 decoy step in the chronological Ledger even before arena promotion.
+		if !sn.hasSlot && sn.hasHop1 && sn.hasHop1Decoy {
+			seqCounter++
+			ledgerHops = append(ledgerHops, forensicRawHop{
+				sessID:   sn.view.ID,
+				ip:       sn.view.IP,
+				step:     sn.hop1DecoyStep,
+				atUnixMs: baseMs,
+				nodeID:   lastNodeBySess[sn.view.ID],
+				seqOrder: seqCounter,
 			})
 		}
 	}
 
-	// Stitch explicit cross-IP / cross-session ActorPivotEdges onto the DAG!
+	// Stitch explicit cross-IP / cross-session ActorPivotEdges onto the DAG,
+	// anchoring FromSession to the hop matching FromPath or <= AtUnixMs (never blindly the last maze hop!).
+	pivotsByDest := map[string][]ActorPivotEdge{}
 	if hasActor && len(actorRec.Links) > 0 {
 		for _, lk := range actorRec.Links {
 			cp := lk
 			cp.FromIP = s.showIP(cp.FromIP)
 			cp.ToIP = s.showIP(cp.ToIP)
 			g.Pivots = append(g.Pivots, cp)
+			pivotsByDest[cp.ToSession] = append(pivotsByDest[cp.ToSession], cp)
 
-			fromNID := lastNodeBySess[lk.FromSession]
-			toNID := firstNodeBySess[lk.ToSession]
+			fromNID := resolvePivotSourceNodeID(hopsBySess[lk.FromSession], lk.FromPath, lk.AtUnixMs, firstNodeBySess[lk.FromSession], lastNodeBySess[lk.FromSession])
+			toNID := resolvePivotTargetNodeID(hopsBySess[lk.ToSession], lk.Path, lk.AtUnixMs, firstNodeBySess[lk.ToSession])
 			if fromNID != "" && toNID != "" && fromNID != toNID {
 				fStage, tStage := findNodeStage(g.Nodes, fromNID), findNodeStage(g.Nodes, toNID)
 				appendForensicEdge(&g.Edges, fromNID, toNID, fStage, tStage, "cross_ip_pivot", lk.Vector, 1, 0, cp.FromIP != cp.ToIP)
@@ -1636,15 +1985,25 @@ func (s *Store) BuildForensicGraph(targetID string, mitreLookup func(string) (ta
 		}
 	}
 
+	viewBySID := make(map[string]SessionView, len(snaps))
+	for _, sn := range snaps {
+		viewBySID[sn.view.ID] = sn.view
+	}
+
 	// Build chronological Waterfall (up to 64 hops) for Option C score step-curve & tarpit hold chart.
 	sort.SliceStable(allHops, func(i, j int) bool {
-		return allHops[i].atUnixMs < allHops[j].atUnixMs
+		if allHops[i].atUnixMs != allHops[j].atUnixMs {
+			return allHops[i].atUnixMs < allHops[j].atUnixMs
+		}
+		return allHops[i].seqOrder < allHops[j].seqOrder
 	})
 	if len(allHops) > 64 {
 		allHops = allHops[len(allHops)-64:]
 	}
 	g.Waterfall = make([]ForensicWaterfallStep, 0, len(allHops))
 	runningMaxScore := 0
+	wfSessScore := map[string]int{}
+	seenRelaySessWF := map[string]bool{}
 	for idx, h := range allHops {
 		pLen := int(h.step.PathLen)
 		if pLen > len(h.step.Path) {
@@ -1655,10 +2014,15 @@ func (s *Store) BuildForensicGraph(targetID string, mitreLookup func(string) (ta
 			pStr = "/"
 		}
 		lbl := decodeJourneySig(h.step.SigCode)
-		sc := int(h.step.ScoreAfter)
+		sCur := wfSessScore[h.sessID] + int(h.step.PointsDelta)
+		if int(h.step.ScoreAfter) > sCur {
+			sCur = int(h.step.ScoreAfter)
+		}
+		wfSessScore[h.sessID] = sCur
+		sc := sCur
 		if sc > runningMaxScore {
 			runningMaxScore = sc
-		} else if sc == 0 && runningMaxScore > 0 {
+		} else if sc < runningMaxScore && len(snaps) > 1 {
 			sc = runningMaxScore
 		}
 		rep := int(h.step.RepeatCount)
@@ -1671,23 +2035,189 @@ func (s *Store) BuildForensicGraph(targetID string, mitreLookup func(string) (ta
 				mitreID = ids[0]
 			}
 		}
+		statusCode, dispName, _, armName := unpackHopMeta(h.step, viewBySID[h.sessID])
+		isRelay := false
+		relayVec := ""
+		if !seenRelaySessWF[h.sessID] {
+			seenRelaySessWF[h.sessID] = true
+			if pvs := pivotsByDest[h.sessID]; len(pvs) > 0 {
+				isRelay = true
+				relayVec = pvs[0].Vector
+			}
+		}
 		g.Waterfall = append(g.Waterfall, ForensicWaterfallStep{
-			Seq:         idx + 1,
-			SessionID:   h.sessID,
-			IP:          h.ip,
-			Stage:       h.step.Stage,
-			Method:      decodeJourneyMethod(h.step.MethodCode),
-			Path:        pStr,
-			Label:       lbl,
-			PointsDelta: int(h.step.PointsDelta),
-			ScoreAfter:  sc,
-			HeldMs:      h.step.HeldMs,
-			DecoyBytes:  h.step.DecoyBytes,
-			RepeatCount: rep,
-			OffsetMs:    max(int64(0), h.atUnixMs-globalOriginMs),
-			AtUnixMs:    h.atUnixMs,
-			Epoch:       h.step.Epoch,
-			MITREID:     mitreID,
+			Seq:          idx + 1,
+			SessionID:    h.sessID,
+			IP:           h.ip,
+			Stage:        h.step.Stage,
+			Method:       decodeJourneyMethod(h.step.MethodCode),
+			Path:         pStr,
+			StatusCode:   statusCode,
+			Disposition:  dispName,
+			BanditArm:    armName,
+			Label:        lbl,
+			PointsDelta:  int(h.step.PointsDelta),
+			SessionScore: sCur,
+			ScoreAfter:   sc,
+			HeldMs:       h.step.HeldMs,
+			DecoyBytes:   h.step.DecoyBytes,
+			RepeatCount:  rep,
+			OffsetMs:     max(int64(0), h.atUnixMs-globalOriginMs),
+			AtUnixMs:     h.atUnixMs,
+			Epoch:        h.step.Epoch,
+			MITREID:      mitreID,
+			IsRelay:      isRelay,
+			RelayVector:  relayVec,
+		})
+	}
+
+	// Build chronological numbered Causal Attacker Ledger (1..N) across all sessions,
+	// inserting explicit Kind:"relay_handoff" rows when Pivots transition FromIP -> ToIP!
+	sort.SliceStable(ledgerHops, func(i, j int) bool {
+		if ledgerHops[i].atUnixMs != ledgerHops[j].atUnixMs {
+			return ledgerHops[i].atUnixMs < ledgerHops[j].atUnixMs
+		}
+		return ledgerHops[i].seqOrder < ledgerHops[j].seqOrder
+	})
+	g.Ledger = make([]ForensicLedgerStep, 0, len(ledgerHops)+len(g.Pivots))
+	emittedPivotKey := map[string]bool{}
+	sessRunning := map[string]int{}
+	campaignRunning := 0
+	prevAtMs := int64(0)
+
+	appendLedgerRow := func(row ForensicLedgerStep) {
+		row.StepNum = len(g.Ledger) + 1
+		if row.AtUnixMs >= globalOriginMs {
+			row.OffsetMs = row.AtUnixMs - globalOriginMs
+		}
+		if row.StepNum > 1 && prevAtMs > 0 && row.AtUnixMs >= prevAtMs {
+			row.DeltaPrevMs = row.AtUnixMs - prevAtMs
+		}
+		if row.AtUnixMs > 0 {
+			prevAtMs = row.AtUnixMs
+		}
+		g.Ledger = append(g.Ledger, row)
+	}
+
+	updateCampaignTotal := func() int {
+		tot := 0
+		for _, v := range sessRunning {
+			if v > 0 {
+				tot += v
+			}
+		}
+		if tot > campaignRunning {
+			campaignRunning = tot
+		}
+		return campaignRunning
+	}
+
+	for _, h := range ledgerHops {
+		if pvs := pivotsByDest[h.sessID]; len(pvs) > 0 {
+			for _, pv := range pvs {
+				pKey := pv.FromSession + "->" + pv.ToSession + ":" + pv.Vector
+				if emittedPivotKey[pKey] {
+					continue
+				}
+				emittedPivotKey[pKey] = true
+				pvAt := pv.AtUnixMs
+				if pvAt <= 0 || pvAt > h.atUnixMs {
+					pvAt = h.atUnixMs
+				}
+				pvPath := pv.Path
+				if pvPath == "" {
+					pvPath = pv.FromPath
+				}
+				var mTac string
+				var mIDs []string
+				if mitreLookup != nil {
+					if tac, ids, ok := mitreLookup(pv.Vector); ok {
+						mTac, mIDs = tac, ids
+					}
+				}
+				appendLedgerRow(ForensicLedgerStep{
+					Kind:             "relay_handoff",
+					Stage:            SwimlanePivot,
+					SessionID:        h.sessID,
+					IP:               pv.ToIP,
+					Path:             pvPath,
+					Signal:           pv.Vector,
+					SessionScore:     sessRunning[h.sessID],
+					CampaignScore:    updateCampaignTotal(),
+					Epoch:            h.step.Epoch,
+					AtUnixMs:         pvAt,
+					MITRETactic:      mTac,
+					MITREIDs:         mIDs,
+					RelayFromIP:      pv.FromIP,
+					RelayFromSession: pv.FromSession,
+					RelayVector:      pv.Vector,
+					RelayHard:        pv.Hard,
+				})
+			}
+		}
+
+		pLen := int(h.step.PathLen)
+		if pLen > len(h.step.Path) {
+			pLen = len(h.step.Path)
+		}
+		pStr := string(h.step.Path[:pLen])
+		if pStr == "" {
+			pStr = "/"
+		}
+		sigLabel := decodeJourneySig(h.step.SigCode)
+		curSessSc := sessRunning[h.sessID] + int(h.step.PointsDelta)
+		if int(h.step.ScoreAfter) > curSessSc {
+			curSessSc = int(h.step.ScoreAfter)
+		}
+		sessRunning[h.sessID] = curSessSc
+		campSc := updateCampaignTotal()
+		if curSessSc > campSc {
+			campSc = curSessSc
+			campaignRunning = campSc
+		}
+		rep := int(h.step.RepeatCount)
+		if rep < 1 {
+			rep = 1
+		}
+		statusCode, dispName, armID, armName := unpackHopMeta(h.step, viewBySID[h.sessID])
+		var mTac string
+		var mIDs []string
+		if mitreLookup != nil {
+			if tac, ids, ok := mitreLookup(sigLabel); ok {
+				mTac, mIDs = tac, ids
+			}
+		}
+		var expCls, oastDom, pocSHA string
+		if em, ok := evMetaByExact[h.sessID+"|"+sigLabel+"|"+pStr]; ok {
+			expCls, oastDom, pocSHA = em.exploitClass, em.oastDomain, em.pocSHA256
+		} else if em, ok := evMetaBySig[h.sessID+"|"+sigLabel]; ok {
+			expCls, oastDom, pocSHA = em.exploitClass, em.oastDomain, em.pocSHA256
+		}
+		appendLedgerRow(ForensicLedgerStep{
+			Kind:          stepKindName(h.step.StepKind),
+			Stage:         h.step.Stage,
+			SessionID:     h.sessID,
+			IP:            h.ip,
+			Method:        decodeJourneyMethod(h.step.MethodCode),
+			Path:          pStr,
+			StatusCode:    statusCode,
+			Disposition:   dispName,
+			BanditArmID:   armID,
+			BanditArm:     armName,
+			Signal:        sigLabel,
+			PointsDelta:   int(h.step.PointsDelta),
+			SessionScore:  curSessSc,
+			CampaignScore: campSc,
+			RepeatCount:   rep,
+			HeldMs:        h.step.HeldMs,
+			DecoyBytes:    h.step.DecoyBytes,
+			Epoch:         h.step.Epoch,
+			AtUnixMs:      h.atUnixMs,
+			MITRETactic:   mTac,
+			MITREIDs:      mIDs,
+			ExploitClass:  expCls,
+			OASTDomain:    oastDom,
+			PoCSHA256:     pocSHA,
 		})
 	}
 
@@ -1708,6 +2238,83 @@ func findNodeStage(nodes []ForensicDAGNode, id string) uint8 {
 		}
 	}
 	return SwimlanePivot
+}
+
+func hopPathStr(st JourneyStep) string {
+	n := int(st.PathLen)
+	if n > len(st.Path) {
+		n = len(st.Path)
+	}
+	if n <= 0 {
+		return "/"
+	}
+	return string(st.Path[:n])
+}
+
+func resolvePivotSourceNodeID(hops []forensicRawHop, fromPath string, atUnixMs int64, firstFallback, lastFallback string) string {
+	if len(hops) == 0 {
+		if firstFallback != "" {
+			return firstFallback
+		}
+		return lastFallback
+	}
+	if fromPath != "" {
+		bestBefore := ""
+		anyMatch := ""
+		for _, h := range hops {
+			if hopPathStr(h.step) == fromPath {
+				if anyMatch == "" {
+					anyMatch = h.nodeID
+				}
+				if atUnixMs <= 0 || h.atUnixMs <= atUnixMs {
+					bestBefore = h.nodeID
+				}
+			}
+		}
+		if bestBefore != "" {
+			return bestBefore
+		}
+		if anyMatch != "" {
+			return anyMatch
+		}
+	}
+	if atUnixMs > 0 {
+		bestBefore := ""
+		for _, h := range hops {
+			if h.atUnixMs <= atUnixMs {
+				bestBefore = h.nodeID
+			}
+		}
+		if bestBefore != "" {
+			return bestBefore
+		}
+		if firstFallback != "" {
+			return firstFallback
+		}
+	}
+	return lastFallback
+}
+
+func resolvePivotTargetNodeID(hops []forensicRawHop, toPath string, atUnixMs int64, firstFallback string) string {
+	if len(hops) == 0 {
+		return firstFallback
+	}
+	if toPath != "" {
+		for _, h := range hops {
+			if hopPathStr(h.step) == toPath && (atUnixMs <= 0 || h.atUnixMs >= atUnixMs) {
+				return h.nodeID
+			}
+		}
+		for _, h := range hops {
+			if hopPathStr(h.step) == toPath {
+				return h.nodeID
+			}
+		}
+	}
+	if firstFallback != "" {
+		return firstFallback
+	}
+	return hops[0].nodeID
 }
 
 func appendForensicEdge(edges *[]ForensicDAGEdge, fromID, toID string, fromStage, toStage uint8, kind, vector string, count int, heldMs uint32, crossIP bool) {
@@ -2426,11 +3033,18 @@ func (s *Store) RecordBanditOutcome(sess *Session, out aidirector.Outcome) uint1
 	selected := sess.banditSelected
 	ctxID := sess.banditCtx
 	arm := aidirector.ArmID(sess.banditArm)
+	ip := sess.IP
 	sh.mu.Unlock()
 	if !selected {
 		return 0
 	}
-	return s.director.RecordOutcome(ctxID, arm, out)
+	_, net24 := NetKeysFromIP(ip)
+	subnetHash := net24
+	if subnetHash == 0 {
+		subnetHash = hashFold32(ip)
+	}
+	rew, _ := s.director.RecordBanditOutcomeAt(ctxID, arm, out, subnetHash, s.now().Unix())
+	return rew
 }
 
 // SessionBanditState returns the thread-safe adaptive deception state for sess.

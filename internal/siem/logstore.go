@@ -43,6 +43,15 @@ type StorageStats struct {
 	CompressedFiles int64  `json:"compressed_files"`
 }
 
+const coalesceBurstLimit = 8
+
+type logCoalesceSlot struct {
+	keyHash    uint64
+	epochSec   int64
+	count      uint32
+	suppressed uint32
+}
+
 type streamWriter struct {
 	name string
 	file *os.File
@@ -56,15 +65,18 @@ type streamWriter struct {
 //   - Warm tier: automatic gzip compression (.jsonl.gz) + .sha256 integrity manifest + Disk Quota Guard.
 //   - Cold tier: optional ArchiveDir copy, pure-Go S3/MinIO Object Lock upload, and offline tar.gz export.
 type LogStore struct {
-	cfg     config.LocalLogs
-	dir     string
-	s3      S3Config
-	now     func() time.Time
-	mu      sync.Mutex
-	streams map[string]*streamWriter
-	evicted int64
-	gzipped int64
-	closed  bool
+	cfg            config.LocalLogs
+	dir            string
+	s3             S3Config
+	now            func() time.Time
+	customClock    bool
+	mu             sync.Mutex
+	streams        map[string]*streamWriter
+	coalesce       [256]logCoalesceSlot
+	coalescedTotal int64
+	evicted        int64
+	gzipped        int64
+	closed         bool
 }
 
 // OpenLogStore initializes the 3-tier local log directory (under dataDir/logs if cfg.Dir is empty).
@@ -120,6 +132,7 @@ func OpenLogStore(dataDir string, cfg config.LocalLogs) (*LogStore, error) {
 func (ls *LogStore) SetClock(fn func() time.Time) {
 	ls.mu.Lock()
 	ls.now = fn
+	ls.customClock = fn != nil
 	ls.mu.Unlock()
 }
 
@@ -133,18 +146,72 @@ func (ls *LogStore) SetS3Config(s3 S3Config) {
 // Dir returns the active Hot/Warm log directory.
 func (ls *LogStore) Dir() string { return ls.dir }
 
+// CoalescedCount returns total bursty duplicate records suppressed by the AB-4.4 1-second coalescer.
+func (ls *LogStore) CoalescedCount() int64 {
+	ls.mu.Lock()
+	defer ls.mu.Unlock()
+	return ls.coalescedTotal
+}
+
+func coalesceSignalKey(rec Record) string {
+	if s := strings.TrimSpace(rec.AlertKind); s != "" {
+		return s
+	}
+	if s := strings.TrimSpace(rec.ExploitClass); s != "" {
+		return s
+	}
+	if rec.AIAttribution != nil && len(rec.AIAttribution.SignalsFired) > 0 {
+		return strings.TrimSpace(rec.AIAttribution.SignalsFired[0])
+	}
+	return ""
+}
+
+func coalesceKeyHash64(stream, ip, sig string) uint64 {
+	const (
+		offset64 = 14695981039346656037
+		prime64  = 1099511628211
+	)
+	h := uint64(offset64)
+	for i := 0; i < len(stream); i++ {
+		h ^= uint64(stream[i])
+		h *= prime64
+	}
+	h ^= '|'
+	h *= prime64
+	for i := 0; i < len(ip); i++ {
+		h ^= uint64(ip[i])
+		h *= prime64
+	}
+	h ^= '|'
+	h *= prime64
+	for i := 0; i < len(sig); i++ {
+		h ^= uint64(sig[i])
+		h *= prime64
+	}
+	if h == 0 {
+		return 1
+	}
+	return h
+}
+
+// Append appends one normalized canonical Record to logs/<stream>.jsonl, applying the AB-4.4
+// bounded [256]-slot 1-second (IP, Signal) disk-flood coalescer.
+func (ls *LogStore) Append(rec Record) error {
+	return ls.Write(rec)
+}
+
 // Write appends one normalized canonical Record to logs/<stream>.jsonl as single-line UTF-8 JSON.
 func (ls *LogStore) Write(rec Record) error {
 	if ls.dir == "" {
 		return nil
 	}
-	rec = rec.Normalize()
-	stream := validStreamName(rec.Stream)
-	line, err := json.Marshal(rec)
-	if err != nil {
-		return err
+	rawStream := rec.Stream
+	if rawStream == "" {
+		rawStream = "alerts"
 	}
-	line = append(line, '\n')
+	stream := validStreamName(rawStream)
+	ip := strings.TrimSpace(rec.SrcIP)
+	sig := coalesceSignalKey(rec)
 
 	ls.mu.Lock()
 	defer ls.mu.Unlock()
@@ -153,6 +220,59 @@ func (ls *LogStore) Write(rec Record) error {
 	}
 
 	now := ls.now().UTC()
+	epochSec := now.Unix()
+	if !ls.customClock && !rec.Timestamp.IsZero() {
+		epochSec = rec.Timestamp.UTC().Unix()
+	}
+
+	// AB-4.4 Disk-Flood Coalescer: allow first 8 identical (IP, Signal) events per 1s epoch immediately,
+	// coalesce excess bursty duplicates within the same second, and annotate [+N coalesced] on next second's event.
+	if stream != "audit" && stream != "health" && ip != "" && sig != "" {
+		kh := coalesceKeyHash64(stream, ip, sig)
+		slot := &ls.coalesce[kh&0xFF]
+		var suppressed uint32
+		if slot.keyHash == kh {
+			if slot.epochSec == epochSec {
+				if slot.count >= coalesceBurstLimit {
+					slot.suppressed++
+					ls.coalescedTotal++
+					return nil
+				}
+				slot.count++
+			} else {
+				suppressed = slot.suppressed
+				slot.epochSec = epochSec
+				slot.count = 1
+				slot.suppressed = 0
+			}
+		} else if slot.keyHash == 0 || (slot.epochSec != epochSec && slot.suppressed == 0) || (epochSec > slot.epochSec && epochSec-slot.epochSec > 60) {
+			*slot = logCoalesceSlot{
+				keyHash:  kh,
+				epochSec: epochSec,
+				count:    1,
+			}
+		}
+		if suppressed > 0 {
+			note := fmt.Sprintf("[+%d coalesced]", suppressed)
+			if rec.Detail == "" {
+				rec.Detail = note
+			} else {
+				rec.Detail = rec.Detail + " " + note
+			}
+			if rec.Message != "" {
+				rec.Message = rec.Message + " " + note
+			}
+		}
+	}
+
+	rec = rec.Normalize()
+	stream = validStreamName(rec.Stream)
+	line, err := json.Marshal(rec)
+	if err != nil {
+		return err
+	}
+	line = append(line, '\n')
+
 	today := now.Format("2006-01-02")
 	sw, err := ls.ensureStreamLocked(stream, today)
 	if err != nil {

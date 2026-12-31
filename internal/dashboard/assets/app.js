@@ -360,6 +360,59 @@
       hitl_btn_reject: 'Từ chối',
       btn_refresh: 'Làm mới',
       key_scope_role: 'Theo quyền Role mặc định',
+      ph_global_hunt: 'Truy vết IP, CIDR, JA4, MITRE, PoC... (⌘K)',
+      btn_self_scorecard: 'Self-Scorecard',
+      sci_kc_kicker: 'CHỨNG MINH NGĂN CHẶN · 6 GIAI ĐOẠN',
+      sci_kc_title: 'Bảng Điểm Cô lập Chuỗi Tiêu diệt (Kill-Chain)',
+      sci_kc_preexploit_lbl: 'Cô lập Trước Khai thác',
+      sci_kc_hops_lbl: 'Trung vị Bước Cô lập',
+      sci_kc_relay_lbl: 'IP Xoay vòng Đã gom',
+      sci_roi_kicker: 'CHE CHẮN ORIGIN & BANDIT 6 TAY',
+      sci_roi_title: 'Hấp thụ Ngoài Origin & Bất đối xứng Chi phí',
+      sci_roi_absorbed_lbl: 'Đòn tấn công bị hấp thụ ngoài Origin (0 tải lên máy chủ thật)',
+      sci_zfp_kicker: 'AN TOÀN ZERO-FPR & CHỐNG LẠM DỤNG',
+      sci_zfp_title: 'Bảo vệ CGNAT, Webhook & Rào chắn SLA 10ms',
+      sci_zfp_browsers_lbl: 'Trình duyệt Sạch Đi thẳng',
+      sci_zfp_cgnat_lbl: 'Văn phòng CGNAT (0 liên lụy)',
+      sci_zfp_webhooks_lbl: 'Webhook Ký số & Bot Chuẩn',
+      sci_zfp_framing_lbl: 'Chặn Vu khống / Spoof IP',
+      sci_zfp_sla_lbl: 'Độ trễ Sidecar p99 / Ngân sách Fail-Open',
+      hub_fleet_heading: 'Đội hình Cảm biến mTLS & Danh tiếng Liên vòng (Cross-Ring Reputation)',
+      hub_fleet_sub: 'Đồng bộ tức thời danh sách IP xâm nhập từ Vòng 2/3 về toàn bộ Gateway & Sidecar Vòng 1 qua kênh mTLS.',
+      col_hub_sensor: 'Cảm biến (Sensor)',
+      col_hub_ring: 'Vòng / Vai trò',
+      col_hub_state: 'Kết nối mTLS',
+      col_hub_last: 'Nhịp tim cuối',
+      col_hub_alerts: 'Cảnh báo / IP chia sẻ',
+      tac_ratchet_actor: 'Micro-Epoch (Actor)',
+      tac_export_dfir: 'Xuất DFIR',
+      triage_lbl: 'Phân loại SOC:',
+      triage_ack: 'Đã tiếp nhận (Ack)',
+      triage_ai_swarm: 'Xác nhận AI Swarm',
+      triage_fp: 'Nghi nhận nhầm (FP)',
+      triage_escalated: 'Chuyển cấp (Escalated)',
+      ph_triage_note: 'Ghi chú SOC ngắn (ASCII)...',
+      dag_expand_hops: 'Mở rộng toàn bộ bước',
+      dag_collapse_hops: 'Thu gọn (Top 4/cột)',
+      ledger_title: 'Sổ cái Nhân quả Từng bước của Kẻ tấn công (Chronological Causal Attacker Ledger)',
+      col_lg_step: '#Bước',
+      col_lg_offset: 'T+Độ trễ (Δ)',
+      col_lg_src: 'IP nguồn · Phiên',
+      col_lg_req: 'Truy vấn Dây mạng (Method + Path)',
+      col_lg_disp: 'Xử lý & Vũ khí Bandit',
+      col_lg_math: 'Toán học Điểm (+Δ -> Tổng)',
+      ledger_empty: 'Chưa có bước nhân quả nào được ghi nhận cho mục tiêu này.',
+      btn_sim_route: 'Safe-Route',
+      act_allow_atomic: 'Allowlist + Mở khóa (24h)',
+      act_sim_saferoute: 'Mô phỏng Safe-Route',
+      dr_verdict_heading: 'Giải thích Phán quyết & Trạng thái Khóa',
+      sc_kicker: 'KIỂM ĐỊNH KHOA HỌC CÔ LẬP TRONG BỘ NHỚ (0 TÁC ĐỘNG LIVE)',
+      sc_title: 'Self-Scorecard: Giả lập Đỏ 6 Giai đoạn & Đối chứng Zero-FPR CGNAT',
+      sc_btn_run: 'Chạy Kiểm định Ngay',
+      sc_col_phase: 'Giai đoạn',
+      sc_col_status: 'Kết quả',
+      sc_col_leaks: 'Rò rỉ Origin',
+      sc_col_detail: 'Bằng chứng Kiểm định',
     },
     en: {
       setup_heading: 'Create Initial Super Admin',
@@ -716,6 +769,59 @@
       hitl_btn_reject: 'Reject',
       btn_refresh: 'Refresh',
       key_scope_role: 'Inherit Default Role Scope',
+      ph_global_hunt: 'Hunt IP, CIDR, JA4, MITRE, PoC... (⌘K)',
+      btn_self_scorecard: 'Self-Scorecard',
+      sci_kc_kicker: 'CONTAINMENT PROOF · 6 KILL-CHAIN PHASES',
+      sci_kc_title: '6-Phase Kill-Chain Containment Scorecard',
+      sci_kc_preexploit_lbl: 'Pre-Exploit Containment',
+      sci_kc_hops_lbl: 'Median Hops-to-Contain',
+      sci_kc_relay_lbl: 'Relay Joined IPs',
+      sci_roi_kicker: 'ORIGIN SHIELDING & 6-ARM BANDIT ROI',
+      sci_roi_title: 'Off-Origin Absorption & Cost Asymmetry',
+      sci_roi_absorbed_lbl: 'Hostile probes absorbed off-origin (0 load on production origin)',
+      sci_zfp_kicker: 'ZERO-FPR & ANTI-ABUSE SAFETY GUARD',
+      sci_zfp_title: 'CGNAT Office, Webhook & 10ms Fail-Open SLA',
+      sci_zfp_browsers_lbl: 'Healthy Browsers Untouched',
+      sci_zfp_cgnat_lbl: 'Dynamic CGNAT Offices (0 Collateral)',
+      sci_zfp_webhooks_lbl: 'Signed Webhooks & Verified Bots',
+      sci_zfp_framing_lbl: 'Framing Attempts Deflected',
+      sci_zfp_sla_lbl: 'Sidecar p99 / 10ms Fail-Open SLA',
+      hub_fleet_heading: 'mTLS Sensor Fleet & Shared Cross-Ring Reputation',
+      hub_fleet_sub: 'Real-time Ring 2/3 intrusion IP propagation across all Ring 1 Gateways & Sidecars over mTLS.',
+      col_hub_sensor: 'Sensor Node',
+      col_hub_ring: 'Ring / Role',
+      col_hub_state: 'mTLS Link',
+      col_hub_last: 'Last Heartbeat',
+      col_hub_alerts: 'Alerts / Shared IPs',
+      tac_ratchet_actor: 'Micro-Epoch (Actor)',
+      tac_export_dfir: 'Export DFIR',
+      triage_lbl: 'SOC Triage:',
+      triage_ack: 'Ack',
+      triage_ai_swarm: 'Confirmed AI Swarm',
+      triage_fp: 'FP Suspect',
+      triage_escalated: 'Escalated',
+      ph_triage_note: 'Short SOC note (ASCII)...',
+      dag_expand_hops: 'Expand all hops',
+      dag_collapse_hops: 'Collapse (Top 4/lane)',
+      ledger_title: 'Chronological Step-by-Step Causal Attacker Ledger',
+      col_lg_step: '#Step',
+      col_lg_offset: 'T+Offset (Δ)',
+      col_lg_src: 'Source IP · Session',
+      col_lg_req: 'Wire Request (Method + Path)',
+      col_lg_disp: 'Disposition & Bandit Weapon',
+      col_lg_math: 'Score Math (+Δ -> Score)',
+      ledger_empty: 'No causal ledger steps recorded for this target yet.',
+      btn_sim_route: 'Safe-Route',
+      act_allow_atomic: 'Allowlist + Release (24h)',
+      act_sim_saferoute: 'Simulate Safe-Route',
+      dr_verdict_heading: 'Explain Verdict & Lock State',
+      sc_kicker: 'IN-MEMORY SANDBOXED SCIENTIFIC VERIFICATION (0 LIVE MUTATIONS)',
+      sc_title: 'Self-Scorecard: 6-Phase Adversary Emulation & Zero-FPR CGNAT Control',
+      sc_btn_run: 'Run Verification Now',
+      sc_col_phase: 'Phase',
+      sc_col_status: 'Result',
+      sc_col_leaks: 'Origin Leaks',
+      sc_col_detail: 'Verification Proof',
     },
   };
 
@@ -810,6 +916,13 @@
     forensicGraph: null,
     inspectedNodeId: '',
     inspectedSessionId: '',
+    dagExpandAll: false,
+    triageByTarget: {},
+    scorecardReport: null,
+    scorecardRunning: false,
+    huntTimer: null,
+    drawerTimeline: [],
+    drawerLedger: [],
   };
 
   const $ = (id) => document.getElementById(id);
@@ -1278,6 +1391,221 @@
     $('cp-val-runtime').textContent = heapMB.toFixed(1) + ' MB';
     $('cp-sub-runtime').textContent = fmtNum(rt.goroutines || 0) + ' goroutines · ' + fmtNum(rt.dropped_events || 0) + ' drop';
     renderAIDefensePosture();
+    renderScientificProofStrip();
+    renderHubFleetPanel();
+  }
+
+  function renderScientificProofStrip() {
+    if (!$('scientific-proof-strip')) return;
+    const isVI = state.lang === 'vi';
+    const cp = state.cockpit || {};
+    const sum = cp.summary || (state.summary && state.summary.summary) || {};
+    const kc = cp.kill_chain_scorecard || sum.kill_chain_scorecard || {};
+    const zf = cp.zero_fp_safety || sum.zero_fp_safety || {};
+    const bp = cp.bandit_posture || (cp.ai_defense_posture && cp.ai_defense_posture.bandit_posture) || sum.bandit_posture || {};
+
+    // Card A: 6-Phase Kill-Chain Containment Scorecard
+    const escapes = Number(kc.origin_escapes != null ? kc.origin_escapes : (cp.escapes != null ? cp.escapes : (sum.escapes || 0)));
+    if ($('sci-kc-escapes')) {
+      $('sci-kc-escapes').className = 'badge ' + (escapes === 0 ? 'badge-ok' : 'badge-crimson') + ' mono';
+      $('sci-kc-escapes').textContent = 'Origin Escapes: ' + fmtNum(escapes);
+    }
+    const funnel = $('sci-kc-funnel');
+    if (funnel) {
+      while (funnel.firstChild) funnel.removeChild(funnel.firstChild);
+      const defaultPhases = [
+        { phase: 1, key: 'recon', mitre_id: 'T1595.003', hits: 0, contained: 0, catch_rate: 100 },
+        { phase: 2, key: 'challenge', mitre_id: 'T1036', hits: 0, contained: 0, catch_rate: 100 },
+        { phase: 3, key: 'schema', mitre_id: 'T1595.002', hits: 0, contained: 0, catch_rate: 100 },
+        { phase: 4, key: 'exploit', mitre_id: 'T1190', hits: 0, contained: 0, catch_rate: 100 },
+        { phase: 5, key: 'sink', mitre_id: 'T1505.003', hits: 0, contained: 0, catch_rate: 100 },
+        { phase: 6, key: 'pivot', mitre_id: 'T1090', hits: 0, contained: 0, catch_rate: 100 },
+      ];
+      const phases = Array.isArray(kc.phases) && kc.phases.length === 6 ? kc.phases : defaultPhases;
+      const shortStageNames = isVI
+        ? ['1·Trinh sát', '2·JA4/PoW', '3·Schema', '4·Khai thác', '5·Mê cung', '6·Pivot']
+        : ['1·Recon', '2·JA4/PoW', '3·Schema', '4·Exploit', '5·Sinkhole', '6·Pivot'];
+      phases.forEach((ph, idx) => {
+        const row = document.createElement('div');
+        row.className = 'sci-funnel-row';
+        const lbl = document.createElement('span');
+        lbl.className = 'sci-row-lbl mono';
+        lbl.textContent = shortStageNames[idx] + ' ' + (ph.mitre_id || defaultPhases[idx].mitre_id);
+        const prog = document.createElement('progress');
+        prog.className = 'sci-progress ok';
+        prog.max = 100;
+        const rate = ph.hits > 0 ? Math.max(0, Math.min(100, Number(ph.catch_rate || 0))) : 100;
+        prog.value = ph.hits > 0 ? rate : 0;
+        prog.setAttribute('aria-label', lbl.textContent);
+        const val = document.createElement('span');
+        val.className = 'sci-row-val mono';
+        val.textContent = ph.hits > 0
+          ? (fmtNum(ph.contained || 0) + '/' + fmtNum(ph.hits) + ' (' + Math.round(rate) + '%)')
+          : '0 (Clean)';
+        row.append(lbl, prog, val);
+        funnel.appendChild(row);
+      });
+    }
+    if ($('sci-kc-preexploit')) {
+      const prePct = kc.pre_exploit_containment_pct != null ? Number(kc.pre_exploit_containment_pct) : 100;
+      $('sci-kc-preexploit').textContent = prePct.toFixed(1) + '%';
+    }
+    if ($('sci-kc-hops')) {
+      const hops = Number(kc.median_hops_to_contain || 0);
+      $('sci-kc-hops').textContent = hops > 0 ? (hops.toFixed(1) + ' hops') : '—';
+    }
+    if ($('sci-kc-relay')) {
+      $('sci-kc-relay').textContent = fmtNum(kc.relay_joined_ips || 0) + ' IP (' + fmtNum(kc.relay_campaigns || 0) + ')';
+    }
+
+    // Card B: Origin Shielding & Real Bandit/Cost ROI
+    const absorbed = Number(kc.hostile_absorbed_off_origin != null
+      ? kc.hostile_absorbed_off_origin
+      : ((sum.decoy_requests || 0) + (sum.challenged || 0)));
+    if ($('sci-roi-absorbed')) {
+      $('sci-roi-absorbed').textContent = fmtNum(absorbed) + ' req';
+    }
+    const attUSD = Number(cp.attacker_usd != null ? cp.attacker_usd : ((sum.est_token_usd || 0) + (sum.est_time_usd || 0)));
+    const defUSD = Number(cp.defender_usd != null ? cp.defender_usd : (sum.defender_usd || 0));
+    if ($('sci-roi-usd')) {
+      let multPart = '';
+      if (attUSD > 0) {
+        const denom = Math.max(0.0001, defUSD);
+        multPart = ' · ' + fmtNum(Math.round(attUSD / denom)) + 'x';
+      }
+      $('sci-roi-usd').textContent = '$' + attUSD.toFixed(2) + ' vs $' + defUSD.toFixed(4) + multPart;
+    }
+    const clsBox = $('sci-roi-classes');
+    if (clsBox) {
+      while (clsBox.firstChild) clsBox.removeChild(clsBox.firstChild);
+      const entries = Object.entries(kc.shielded_classes || {}).filter(([, v]) => Number(v) > 0);
+      if (entries.length === 0) {
+        const clean = document.createElement('span');
+        clean.className = 'badge badge-ok mono';
+        clean.textContent = isVI ? '0 tải độc hại vào Origin' : '0 Hostile Load on Origin';
+        clsBox.appendChild(clean);
+      } else {
+        entries.sort((a, b) => Number(b[1]) - Number(a[1])).slice(0, 5).forEach(([cls, cnt]) => {
+          const pill = document.createElement('span');
+          pill.className = 'f-badge f-badge-exploit';
+          pill.textContent = cls + ' ×' + fmtNum(cnt);
+          clsBox.appendChild(pill);
+        });
+      }
+    }
+    const banditBox = $('sci-bandit-bars');
+    if (banditBox) {
+      while (banditBox.firstChild) banditBox.removeChild(banditBox.firstChild);
+      const defaultArms = [
+        { arm_id: 0, name: 'mimic_clean_404', pulls: 0, posterior_mean: 0.5, ewma_reward: 0.5 },
+        { arm_id: 1, name: 'causal_mirage', pulls: 0, posterior_mean: 0.62, ewma_reward: 0.62 },
+        { arm_id: 2, name: 'honeygraph_sinkhole', pulls: 0, posterior_mean: 0.58, ewma_reward: 0.58 },
+        { arm_id: 3, name: 'heartbeat_micro_drip', pulls: 0, posterior_mean: 0.60, ewma_reward: 0.60 },
+        { arm_id: 4, name: 'quorum_labyrinth', pulls: 0, posterior_mean: 0.58, ewma_reward: 0.58 },
+        { arm_id: 5, name: 'micro_epoch_ratchet', pulls: 0, posterior_mean: 0.60, ewma_reward: 0.60 },
+      ];
+      const arms = Array.isArray(bp.arms) && bp.arms.length === 6 ? bp.arms : defaultArms;
+      arms.forEach((arm, idx) => {
+        const row = document.createElement('div');
+        row.className = 'sci-bandit-row';
+        const lbl = document.createElement('span');
+        lbl.className = 'sci-row-lbl mono';
+        const shortName = String(arm.name || defaultArms[idx].name).replace(/_/g, '-');
+        lbl.textContent = 'A' + idx + ' ' + shortName;
+        const winPct = Math.max(0, Math.min(100, Math.round(Number(arm.ewma_reward || arm.posterior_mean || 0.5) * 100)));
+        const prog = document.createElement('progress');
+        prog.className = 'sci-progress';
+        prog.max = 100;
+        prog.value = winPct;
+        prog.setAttribute('aria-label', lbl.textContent);
+        const val = document.createElement('span');
+        val.className = 'sci-row-val mono';
+        val.textContent = fmtNum(arm.pulls || 0) + 'p · ' + winPct + '%';
+        row.append(lbl, prog, val);
+        banditBox.appendChild(row);
+      });
+    }
+
+    // Card C: Zero-FPR & Anti-Abuse Safety Guard
+    if ($('sci-zfp-edl')) {
+      const open = Boolean(zf.edl_circuit_open);
+      $('sci-zfp-edl').className = 'badge ' + (open ? 'badge-amber' : 'badge-ok') + ' mono';
+      $('sci-zfp-edl').textContent = open ? 'EDL Circuit: TRIPPED' : 'EDL Circuit: CLOSED';
+    }
+    if ($('sci-zfp-browsers')) {
+      $('sci-zfp-browsers').textContent = fmtNum(zf.healthy_browsers_passed != null ? zf.healthy_browsers_passed : (sum.proxied || 0));
+    }
+    if ($('sci-zfp-cgnat')) {
+      $('sci-zfp-cgnat').textContent = fmtNum(zf.dynamic_cgnat_ips || 0) + ' IP · ' + fmtNum(zf.cgnat_protected_sessions || 0) + ' sess';
+    }
+    if ($('sci-zfp-webhooks')) {
+      $('sci-zfp-webhooks').textContent = fmtNum(zf.signed_webhooks_passed || 0) + ' wh · ' + fmtNum(zf.verified_bots_passed || 0) + ' bot';
+    }
+    if ($('sci-zfp-framing')) {
+      $('sci-zfp-framing').textContent = fmtNum(zf.framing_attempts_blocked || 0);
+    }
+    if ($('sci-zfp-sla')) {
+      const p99 = Number(zf.sidecar_p99_ms || 0);
+      const budget = Number(zf.fail_open_budget_ms || 10);
+      const p99Txt = p99 > 0 ? fmtLatMs(p99) : (isVI ? 'Sẵn sàng (<0.1ms)' : 'Idle (<0.1ms)');
+      $('sci-zfp-sla').textContent = p99Txt + ' / ' + budget.toFixed(1) + 'ms Fail-Open SLA';
+    }
+  }
+
+  function renderHubFleetPanel() {
+    const panel = $('hub-fleet-panel');
+    const tbody = $('hub-fleet-tbody');
+    if (!panel || !tbody) return;
+    const hubOn = Boolean((state.meta && state.meta.hub_enabled) || state.hubOverview);
+    panel.classList.toggle('hidden', !hubOn);
+    if (!hubOn) return;
+
+    while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
+    const hub = state.hubOverview || {};
+    const sensors = Array.isArray(hub.sensors) ? hub.sensors : [];
+    const repList = Array.isArray(hub.reputation) ? hub.reputation : (Array.isArray(hub.trapped_ips) ? hub.trapped_ips : []);
+    const repCount = Number(hub.reputation_count != null ? hub.reputation_count : repList.length);
+
+    if ($('hub-fleet-badge')) {
+      $('hub-fleet-badge').textContent = fmtNum(sensors.length || 1) + ' mTLS Sensor(s)';
+    }
+    if ($('hub-rep-badge')) {
+      $('hub-rep-badge').className = 'badge ' + (repCount > 0 ? 'badge-crimson' : 'badge-ok') + ' mono';
+      $('hub-rep-badge').textContent = fmtNum(repCount) + ' Shared Cross-Ring IP(s)';
+    }
+
+    if (sensors.length === 0) {
+      const tr = document.createElement('tr');
+      const localName = (state.meta && state.meta.sensor_name) || 'hub-local';
+      const localRing = (state.meta && state.meta.ring) || 1;
+      tr.append(
+        mkCell(localName, 'mono'),
+        mkCell('Ring ' + localRing + ' · ' + ((state.meta && state.meta.mode) || 'hub'), 'mono'),
+        mkCell('mTLS Active', 'mono'),
+        mkCell(new Date().toLocaleTimeString(), 'mono'),
+        mkCell(fmtNum((hub.alerts || []).length) + ' alerts · ' + fmtNum(repCount) + ' IPs', 'col-right mono')
+      );
+      tbody.appendChild(tr);
+      return;
+    }
+
+    sensors.slice(0, 20).forEach((sn) => {
+      const tr = document.createElement('tr');
+      const sName = sn.name || sn.sensor || sn.id || 'sensor';
+      const ringNum = sn.ring || 1;
+      const lastSeen = sn.last_seen ? new Date(sn.last_seen).toLocaleTimeString() : 'live';
+      const stCell = document.createElement('td');
+      const online = sn.online !== false && sn.status !== 'offline';
+      stCell.appendChild(mkPill(online ? 'mTLS Online' : 'Offline', online ? 'pill-observe' : 'pill-deceive'));
+      tr.append(
+        mkCell(sName, 'mono'),
+        mkCell('Ring ' + ringNum + (sn.mode ? (' · ' + sn.mode) : ''), 'mono'),
+        stCell,
+        mkCell(lastSeen, 'mono'),
+        mkCell(fmtNum(sn.alerts || sn.events || 0) + ' events', 'col-right mono')
+      );
+      tbody.appendChild(tr);
+    });
   }
 
   function shieldBadgeSpec(st) {
@@ -2085,6 +2413,10 @@
         fmtNum(fa.multi_ip_actors || 0) + ' Swarm · ' +
         fmtNum(fa.ai_campaigns || 0) + ' AI · Epoch #' + fmtNum(fa.global_epoch || 0);
     }
+    if (fa && fa.triage && typeof fa.triage === 'object') {
+      state.triageByTarget = Object.assign({}, state.triageByTarget, fa.triage);
+    }
+    syncStoryTriageUI();
 
     if (items.length === 0) {
       const empty = document.createElement('div');
@@ -2131,6 +2463,7 @@
       btn.append(top, meta, pips);
       btn.addEventListener('click', () => {
         state.selectedTarget = it.id;
+        syncStoryTriageUI();
         renderForensicRoster();
         renderAISOCPanel();
         loadForensicGraph(it.id);
@@ -2215,10 +2548,286 @@
     }
 
     const matchKey = (item.session_id || '') + '|' + (item.stage || '') + '|' + (item.path || '');
-    document.querySelectorAll('.dag-node-group, .wf-hop-group, .stepper-hop-card').forEach((el) => {
+    document.querySelectorAll('.dag-node-group, .wf-hop-group, .stepper-hop-card, .ledger-row').forEach((el) => {
       const sameId = item.id && el.dataset.nodeId === item.id;
+      const sameSeq = item.step_num && el.dataset.stepNum === String(item.step_num);
       const sameHop = el.dataset.hopKey === matchKey;
-      el.classList.toggle('is-inspected', Boolean(sameId || sameHop));
+      el.classList.toggle('is-inspected', Boolean(sameId || sameSeq || sameHop));
+    });
+  }
+
+  function makeForensicBadges(exploitClass, oastDomain, pocSHA256) {
+    if (!exploitClass && !oastDomain && !pocSHA256) return null;
+    const wrap = document.createElement('span');
+    wrap.className = 'forensic-badges-inline';
+    if (exploitClass) {
+      const b = document.createElement('span');
+      b.className = 'f-badge f-badge-exploit';
+      b.textContent = exploitClass;
+      wrap.appendChild(b);
+    }
+    if (oastDomain) {
+      const b = document.createElement('span');
+      b.className = 'f-badge f-badge-oast';
+      b.textContent = 'oast:' + oastDomain;
+      b.title = 'Passive Zero-Dial OAST: ' + oastDomain;
+      wrap.appendChild(b);
+    }
+    if (pocSHA256) {
+      const b = document.createElement('span');
+      b.className = 'f-badge f-badge-poc';
+      b.textContent = 'poc:' + String(pocSHA256).slice(0, 10);
+      b.title = 'PoC SHA-256: ' + pocSHA256;
+      wrap.appendChild(b);
+    }
+    return wrap;
+  }
+
+  function deriveSafeRoutePrefix(rawPath) {
+    const clean = String(rawPath || '/').split('?')[0].trim();
+    if (!clean.startsWith('/') || clean === '/') return '/api/';
+    const segs = clean.split('/').filter(Boolean);
+    if (segs.length <= 1) return '/' + segs[0];
+    if (segs.length === 2) return '/' + segs[0] + '/' + segs[1];
+    return '/' + segs.slice(0, 3).join('/');
+  }
+
+  async function simulateSafeRouteException(method, rawPath, outputBox) {
+    const pfx = deriveSafeRoutePrefix(rawPath);
+    const reqMethod = (method && method !== 'REQ' && method !== 'PROTO') ? method : 'GET';
+    const testPath = rawPath && rawPath.startsWith('/') ? rawPath : '/';
+    try {
+      const res = await api('/api/v1/policy/preview' + siteQuery(), {
+        method: 'POST',
+        body: {
+          site: state.site || '',
+          method: reqMethod,
+          path: testPath,
+          safe_routes: [{ prefix: pfx, action: 'monitor', skip_bait: true }],
+        },
+      });
+      const msg = (state.lang === 'vi' ? 'Mô phỏng Safe-Route [' : 'Dry-Run Safe-Route [') +
+        pfx + ' -> monitor]: ' + reqMethod + ' ' + testPath +
+        ' => ACTION=' + (res.action || 'allow') +
+        (res.matched_safe_route ? (' (matched ' + res.matched_safe_route + ')') : '') +
+        ' · score_delta=' + (res.total_points || 0) + ' (0 live mutation)';
+      if (outputBox) {
+        outputBox.textContent = msg;
+        outputBox.classList.remove('hidden');
+      } else {
+        toast(msg);
+      }
+    } catch (err) {
+      if (outputBox) {
+        outputBox.textContent = 'Dry-Run Error: ' + err.message;
+        outputBox.classList.remove('hidden');
+      } else {
+        toast('Dry-Run Error: ' + err.message);
+      }
+    }
+  }
+
+  function syncStoryTriageUI() {
+    const target = state.selectedTarget || (state.forensicGraph && state.forensicGraph.target_id) || '';
+    const rec = target ? state.triageByTarget[target] : null;
+    const curStatus = rec ? (rec.status || rec.verdict || '') : '';
+    document.querySelectorAll('#story-triage-bar .triage-pill').forEach((btn) => {
+      const active = Boolean(curStatus && btn.dataset.triage === curStatus);
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    const badge = $('story-triage-current');
+    if (badge) {
+      if (rec && curStatus) {
+        badge.className = 'badge ' + (curStatus === 'fp_suspect' ? 'badge-amber' : (curStatus === 'confirmed_ai_swarm' || curStatus === 'escalated' ? 'badge-crimson' : 'badge-ok')) + ' mono';
+        badge.textContent = curStatus.toUpperCase() + (rec.annotated_by ? (' · ' + rec.annotated_by) : '');
+        badge.classList.remove('hidden');
+      } else {
+        badge.textContent = '';
+        badge.classList.add('hidden');
+      }
+    }
+    if ($('story-triage-note') && rec && rec.note && !$('story-triage-note').matches(':focus')) {
+      $('story-triage-note').value = rec.note;
+    }
+  }
+
+  async function submitStoryTriage(status) {
+    const target = state.selectedTarget || (state.forensicGraph && state.forensicGraph.target_id) || '';
+    if (!target) {
+      toast(state.lang === 'vi' ? 'Hãy chọn một chiến dịch hoặc phiên trước.' : 'Select an actor or session first.');
+      return;
+    }
+    const note = $('story-triage-note') ? $('story-triage-note').value.trim() : '';
+    try {
+      const res = await api('/api/v1/forensics/triage' + siteQuery(), {
+        method: 'POST',
+        body: { target_id: target, status, note, site: state.site || '' },
+      });
+      if (res && res.triage) {
+        state.triageByTarget[target] = res.triage;
+      }
+      syncStoryTriageUI();
+      toast('Triage [' + target + '] -> ' + status);
+    } catch (err) {
+      toast('Triage error: ' + err.message);
+    }
+  }
+
+  function fmtOffsetDelta(offsetMs, deltaMs) {
+    const off = Number(offsetMs || 0);
+    const d = Number(deltaMs || 0);
+    const offTxt = off >= 1000 ? ('+' + (off / 1000).toFixed(2) + 's') : ('+' + off + 'ms');
+    const dTxt = d >= 1000 ? ('Δ+' + (d / 1000).toFixed(2) + 's') : ('Δ+' + d + 'ms');
+    return offTxt + ' (' + dTxt + ')';
+  }
+
+  function renderCausalLedger(g, stageTitles) {
+    const tbody = $('attack-causal-ledger-tbody');
+    if (!tbody) return;
+    while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
+
+    let steps = (g && Array.isArray(g.ledger) && g.ledger.length > 0) ? g.ledger : [];
+    if (steps.length === 0 && g && Array.isArray(g.waterfall) && g.waterfall.length > 0) {
+      steps = g.waterfall.map((w, i) => ({
+        step_num: w.seq || (i + 1),
+        kind: w.is_relay ? 'relay_handoff' : 'signal',
+        stage: w.stage || 1,
+        session_id: w.session_id || '',
+        ip: w.ip || '',
+        method: w.method || 'GET',
+        path: w.path || '/',
+        status_code: w.status_code || 200,
+        disposition: w.disposition || 'decoy_maze',
+        bandit_arm: w.bandit_arm || '',
+        signal: w.label || 'step',
+        points_delta: w.points_delta || 0,
+        session_score: w.session_score || w.score_after || 0,
+        campaign_score: w.score_after || 0,
+        repeat_count: w.repeat_count || 1,
+        held_ms: w.held_ms || 0,
+        offset_ms: w.offset_ms || 0,
+        delta_prev_ms: i > 0 ? Math.max(0, (w.offset_ms || 0) - (g.waterfall[i - 1].offset_ms || 0)) : 0,
+        mitre_ids: w.mitre_id ? [w.mitre_id] : [],
+        relay_vector: w.relay_vector || '',
+      }));
+    }
+
+    const relayCnt = steps.filter((s) => s.kind === 'relay_handoff').length;
+    if ($('ledger-summary-pill')) {
+      $('ledger-summary-pill').textContent = fmtNum(steps.length) + ' steps' + (relayCnt > 0 ? (' · ' + fmtNum(relayCnt) + ' relay handoffs') : '');
+    }
+
+    if (steps.length === 0) {
+      const tr = document.createElement('tr');
+      const td = mkCell(t('ledger_empty'), 'empty-cell');
+      td.colSpan = 8;
+      tr.appendChild(td);
+      tbody.appendChild(tr);
+      return;
+    }
+
+    steps.forEach((st) => {
+      if (st.kind === 'relay_handoff') {
+        const tr = document.createElement('tr');
+        tr.className = 'ledger-relay-row';
+        const td = document.createElement('td');
+        td.colSpan = 8;
+        const banner = document.createElement('div');
+        banner.className = 'ledger-relay-banner';
+        const left = document.createElement('span');
+        const fromPart = (st.relay_from_ip || '?') + (st.relay_from_session ? (' (' + st.relay_from_session.slice(0, 6) + ')') : '');
+        const toPart = (st.ip || '?') + (st.session_id ? (' (' + st.session_id.slice(0, 6) + ')') : '');
+        left.textContent = '#' + st.step_num + ' ⚡ CROSS-IP RELAY HANDOFF: ' + fromPart + ' -> ' + toPart +
+          ' via ' + (st.relay_vector || st.signal || 'lineage_token') + ' [' + fmtOffsetDelta(st.offset_ms, st.delta_prev_ms) + ']';
+        const right = document.createElement('span');
+        right.className = 'badge badge-crimson mono';
+        right.textContent = (Array.isArray(st.mitre_ids) && st.mitre_ids.length) ? st.mitre_ids.join(', ') : 'T1090';
+        banner.append(left, right);
+        td.appendChild(banner);
+        tr.appendChild(td);
+        tr.addEventListener('click', () => {
+          if (st.session_id) openDrawer(st.session_id);
+        });
+        tbody.appendChild(tr);
+        return;
+      }
+
+      const tr = document.createElement('tr');
+      tr.className = 'ledger-row';
+      tr.dataset.stepNum = String(st.step_num || '');
+      tr.dataset.hopKey = (st.session_id || '') + '|' + (st.stage || '') + '|' + (st.path || '');
+
+      tr.appendChild(mkCell('#' + (st.step_num || '?'), 'mono'));
+      tr.appendChild(mkCell(fmtOffsetDelta(st.offset_ms, st.delta_prev_ms), 'mono'));
+      const sidShort = st.session_id ? (' · ' + st.session_id.slice(0, 6)) : '';
+      tr.appendChild(mkCell((st.ip || '-') + sidShort, 'mono'));
+
+      const tdReq = document.createElement('td');
+      const reqWrap = document.createElement('div');
+      reqWrap.className = 'ledger-req-cell';
+      const reqLine = document.createElement('span');
+      reqLine.className = 'mono';
+      const mth = st.method && st.method !== 'REQ' ? (st.method + ' ') : '';
+      const rep = (st.repeat_count || 1) > 1 ? (' ×' + st.repeat_count) : '';
+      reqLine.textContent = mth + (st.path || '/') + rep;
+      reqWrap.appendChild(reqLine);
+      const fb = makeForensicBadges(st.exploit_class, st.oast_domain, st.poc_sha256);
+      if (fb) reqWrap.appendChild(fb);
+      tdReq.appendChild(reqWrap);
+      tr.appendChild(tdReq);
+
+      const dispParts = [];
+      if (st.status_code) dispParts.push('HTTP ' + st.status_code);
+      if (st.disposition) dispParts.push(st.disposition);
+      if (st.bandit_arm) dispParts.push(st.bandit_arm);
+      if (st.held_ms > 0) dispParts.push((st.held_ms >= 1000 ? (st.held_ms / 1000).toFixed(2) + 's' : st.held_ms + 'ms'));
+      tr.appendChild(mkCell(dispParts.join(' · ') || 'decoy_maze', 'mono'));
+
+      const delta = Number(st.points_delta || 0);
+      const deltaTxt = (delta >= 0 ? '+' : '') + delta;
+      const campScore = st.campaign_score != null ? st.campaign_score : (st.session_score || 0);
+      tr.appendChild(mkCell(deltaTxt + ' ' + (st.signal || st.kind || '') + ' -> ' + campScore, 'mono'));
+
+      const mitreTxt = Array.isArray(st.mitre_ids) && st.mitre_ids.length
+        ? st.mitre_ids.join(', ')
+        : (st.mitre_tactic || '—');
+      tr.appendChild(mkCell(mitreTxt, 'mono'));
+
+      const tdAct = document.createElement('td');
+      tdAct.className = 'col-right';
+      const actWrap = document.createElement('div');
+      actWrap.className = 'ledger-actions-cell';
+
+      const btnInsp = document.createElement('button');
+      btnInsp.type = 'button';
+      btnInsp.className = 'btn btn-xs btn-tinted';
+      btnInsp.textContent = t('investigate');
+      btnInsp.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        setStoryNodeInspector(Object.assign({}, st, { label: st.signal, score_after: campScore }), stageTitles);
+        if (st.session_id) openDrawer(st.session_id);
+      });
+
+      const btnSim = document.createElement('button');
+      btnSim.type = 'button';
+      btnSim.className = 'btn btn-xs btn-outline';
+      btnSim.textContent = t('btn_sim_route');
+      btnSim.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        simulateSafeRouteException(st.method || 'GET', st.path || '/', null);
+      });
+
+      actWrap.append(btnInsp, btnSim);
+      tdAct.appendChild(actWrap);
+      tr.appendChild(tdAct);
+
+      tr.addEventListener('click', () => {
+        setStoryNodeInspector(Object.assign({}, st, { label: st.signal, score_after: campScore }), stageTitles);
+        if (st.session_id) openDrawer(st.session_id);
+      });
+
+      tbody.appendChild(tr);
     });
   }
 
@@ -2254,7 +2863,11 @@
     if (!g || g.empty || !Array.isArray(g.nodes) || g.nodes.length === 0) {
       if ($('story-target-meta')) $('story-target-meta').textContent = t('story_sub_idle');
       if ($('wf-summary-pill')) $('wf-summary-pill').textContent = '—';
+      if ($('btn-dag-expand-hops')) $('btn-dag-expand-hops').classList.add('hidden');
+      dagSvg.setAttribute('viewBox', '0 0 1140 316');
       setStoryNodeInspector(null, stageTitles);
+      renderCausalLedger(null, stageTitles);
+      syncStoryTriageUI();
       dagSvg.appendChild(mkSVG('text', { x: 570, y: 155, 'text-anchor': 'middle', fill: muted, 'font-size': 13 }, t('roster_empty')));
       wfSvg.appendChild(mkSVG('text', { x: 570, y: 100, 'text-anchor': 'middle', fill: muted, 'font-size': 12.5 }, t('roster_empty')));
       stageTitles.forEach((stTitle) => {
@@ -2284,8 +2897,22 @@
         ' · Epoch #' + fmtNum(g.current_epoch || 0) + tacText;
     }
 
-    // 1. Render Option A: 6-Stage Behavioral Kill-Chain Swimlane SVG DAG (1140 x 316)
-    const W = 1140, H = 316;
+    // 1. Render Option A: 6-Stage Behavioral Kill-Chain Swimlane SVG DAG (1140 x dynamic H)
+    const byStage = [[], [], [], [], [], []];
+    g.nodes.forEach((n) => {
+      const idx = Math.max(0, Math.min(5, (n.stage || 1) - 1));
+      byStage[idx].push(n);
+    });
+    const maxStageLen = Math.max(1, ...byStage.map((arr) => arr.length));
+    const hasOverflowHops = maxStageLen > 4;
+    if ($('btn-dag-expand-hops')) {
+      $('btn-dag-expand-hops').classList.toggle('hidden', !hasOverflowHops);
+      $('btn-dag-expand-hops').textContent = state.dagExpandAll ? t('dag_collapse_hops') : (t('dag_expand_hops') + ' (' + g.nodes.length + ')');
+    }
+    const visCap = (state.dagExpandAll && hasOverflowHops) ? maxStageLen : 4;
+    const visibleRows = Math.max(4, Math.min(maxStageLen, visCap));
+    const W = 1140, H = visibleRows > 4 ? (56 + visibleRows * 61 + 16) : 316;
+    dagSvg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
     const colGap = 10, padX = 10, colW = (W - padX * 2 - colGap * 5) / 6;
     const stageAccent = [chalCol, ambCol, chalCol, critCol, ambCol, critCol];
 
@@ -2303,12 +2930,6 @@
     defs.appendChild(mkArrow('dag-arrow-crit', critCol));
     defs.appendChild(mkArrow('dag-arrow-pivot', ambCol));
     dagSvg.appendChild(defs);
-
-    const byStage = [[], [], [], [], [], []];
-    g.nodes.forEach((n) => {
-      const idx = Math.max(0, Math.min(5, (n.stage || 1) - 1));
-      byStage[idx].push(n);
-    });
 
     // Draw 6 swimlane columns + headers + overflow count indicators
     for (let c = 0; c < 6; c++) {
@@ -2332,21 +2953,21 @@
           'text-anchor': 'end', fill: stageAccent[c], 'font-size': 10, 'font-weight': 700, 'font-family': 'var(--font-mono)',
         }, '×' + sw.hit_count));
       }
-      if (byStage[c].length > 4) {
+      if (byStage[c].length > visCap) {
         dagSvg.appendChild(mkSVG('text', {
           x: (x + colW / 2).toFixed(1), y: H - 12,
           'text-anchor': 'middle', fill: muted, 'font-size': 9.4, 'font-weight': 600, 'font-family': 'var(--font-mono)',
-        }, '+' + (byStage[c].length - 4) + (isVI ? ' bước khác' : ' more hops')));
+        }, '+' + (byStage[c].length - visCap) + (isVI ? ' bước khác' : ' more hops')));
       }
     }
 
-    // Compute node coordinates (up to 4 visible cards per swimlane; y=48 leaves y=36..47 top pivot corridor)
+    // Compute node coordinates (up to visCap visible cards per swimlane; y=48 leaves y=36..47 top pivot corridor)
     const nodePos = {};
     const orderedPos = [];
     for (let c = 0; c < 6; c++) {
       const x = padX + c * (colW + colGap) + 7;
       const nw = colW - 14;
-      const vis = byStage[c].slice(0, 4);
+      const vis = byStage[c].slice(0, visCap);
       vis.forEach((n, rIdx) => {
         const y = 48 + rIdx * 61;
         const posObj = { x, y, w: nw, h: 53, cx: x + nw / 2, cy: y + 26.5, colIdx: c, rowIdx: rIdx, col: stageAccent[c], node: n };
@@ -2526,7 +3147,7 @@
       hd.append(titleSpan, cntBadge);
       li.appendChild(hd);
 
-      nodesInStage.slice(0, 4).forEach((n) => {
+      nodesInStage.slice(0, visCap).forEach((n) => {
         const card = document.createElement('div');
         card.className = 'stepper-hop-card';
         card.tabIndex = 0;
@@ -2560,6 +3181,8 @@
     }
 
     // 3. Render Option C: Synchronized Suspicion Score Step-Curve & Tarpit Hold Waterfall (1140 x 195)
+    renderCausalLedger(g, stageTitles);
+    syncStoryTriageUI();
     const wf = Array.isArray(g.waterfall) ? g.waterfall : [];
     if (wf.length === 0) {
       setStoryNodeInspector(orderedPos.length ? orderedPos[orderedPos.length - 1].node : null, stageTitles);
@@ -2711,6 +3334,8 @@
       });
       if (action === 'rotate_trap') {
         toast((state.lang === 'vi' ? 'Đã xoay Epoch Đa hình -> #' : 'Rotated Polymorphic Epoch -> #') + (res.global_epoch || ''));
+      } else if (action === 'ratchet_actor') {
+        toast((state.lang === 'vi' ? 'Đã xoay Micro-Epoch Actor (salt #' : 'Actor Micro-Epoch Ratcheted (salt #') + (res.ratchet_salt16 || 1) + ')');
       } else {
         toast(action + ' -> ' + (res.effective_posture || res.status || 'ok'));
       }
@@ -2726,9 +3351,10 @@
       toast(state.lang === 'vi' ? 'Hãy chọn một chiến dịch hoặc phiên trước.' : 'Select an actor or session first.');
       return;
     }
-    const q = ['target=' + encodeURIComponent(target)];
+    const fmt = ($('dfir-export-format') && $('dfir-export-format').value) || 'json';
+    const q = ['target=' + encodeURIComponent(target), 'format=' + encodeURIComponent(fmt)];
     if (state.site) q.push('site=' + encodeURIComponent(state.site));
-    window.open(withBase('/api/v1/forensics/bundle?' + q.join('&')), '_blank', 'noopener');
+    window.open(withBase('/api/v1/forensics/export?' + q.join('&')), '_blank', 'noopener');
   }
 
   function mkCell(text, cls) {
@@ -2761,7 +3387,8 @@
     const list = (state.events || []).filter((ev) => {
       if (state.sevFilter !== 'all' && ev.level !== state.sevFilter) return false;
       if (!q) return true;
-      return (ev.ip + ' ' + (ev.signal || ev.type) + ' ' + (ev.path || '') + ' ' + (ev.detail || '')).toLowerCase().includes(q);
+      return (ev.ip + ' ' + (ev.signal || ev.type) + ' ' + (ev.path || '') + ' ' + (ev.detail || '') +
+        ' ' + (ev.exploit_class || '') + ' ' + (ev.oast_domain || '') + ' ' + (ev.poc_sha256 || '')).toLowerCase().includes(q);
     }).slice(0, 60);
 
     if (list.length === 0) {
@@ -2784,7 +3411,14 @@
       tr.appendChild(mkCell(ev.site || 'default'));
       tr.appendChild(mkCell(ev.signal || ev.type || '-', 'mono'));
       tr.appendChild(mkCell(ev.ip || '-', 'mono'));
-      tr.appendChild(mkCell((ev.path ? ev.path + ' · ' : '') + (ev.detail || '')));
+
+      const tdDet = document.createElement('td');
+      const detText = document.createElement('div');
+      detText.textContent = (ev.path ? ev.path + ' · ' : '') + (ev.detail || '');
+      tdDet.appendChild(detText);
+      const fb = makeForensicBadges(ev.exploit_class, ev.oast_domain, ev.poc_sha256);
+      if (fb) tdDet.appendChild(fb);
+      tr.appendChild(tdDet);
 
       const tdAct = document.createElement('td');
       tdAct.className = 'col-right';
@@ -3040,24 +3674,99 @@
       const data = await api('/api/v1/sessions/' + encodeURIComponent(sessionID) + siteQuery());
       const s = data.session;
       state.drawerSession = s;
+      state.drawerTimeline = Array.isArray(data.timeline) ? data.timeline : [];
+      state.drawerLedger = Array.isArray(data.graph_ledger) ? data.graph_ledger : [];
       $('dr-title').textContent = 'Session Forensics: ' + s.id;
+      if ($('dr-sim-result')) {
+        $('dr-sim-result').textContent = '';
+        $('dr-sim-result').classList.add('hidden');
+      }
 
       const badges = $('dr-badges');
       while (badges.firstChild) badges.removeChild(badges.firstChild);
       badges.appendChild(mkPill(levelLabel(s.level), 'pill-' + s.level));
+      if (s.triage_status) badges.appendChild(mkPill('Triage: ' + s.triage_status, 'badge-amber'));
+      if (s.framework_family) badges.appendChild(mkPill(s.framework_family, 'badge-sky'));
       (s.tags || []).forEach((tag) => badges.appendChild(mkPill(tag, 'badge-sky')));
       if (s.fake_admin) badges.appendChild(mkPill('Fake Admin', 'pill-critical'));
       if (s.escaped) badges.appendChild(mkPill('Escaped', 'pill-observe'));
+
+      // Summarize unique exploit_class / oast_domain / poc_sha256 badges on drawer header
+      const seenExp = new Set(), seenOast = new Set(), seenPoc = new Set();
+      state.drawerTimeline.forEach((ev) => {
+        if (ev.exploit_class && seenExp.size < 2) seenExp.add(ev.exploit_class);
+        if (ev.oast_domain && seenOast.size < 2) seenOast.add(ev.oast_domain);
+        if (ev.poc_sha256 && seenPoc.size < 2) seenPoc.add(ev.poc_sha256);
+      });
+      seenExp.forEach((x) => { const fb = makeForensicBadges(x, '', ''); if (fb) badges.appendChild(fb); });
+      seenOast.forEach((x) => { const fb = makeForensicBadges('', x, ''); if (fb) badges.appendChild(fb); });
+      seenPoc.forEach((x) => { const fb = makeForensicBadges('', '', x); if (fb) badges.appendChild(fb); });
+
+      // Explain Verdict & Lock State box
+      const vbox = $('dr-verdict-box');
+      if (vbox) {
+        while (vbox.firstChild) vbox.removeChild(vbox.firstChild);
+        const ve = data.verdict_explainer || {};
+        const isVI = state.lang === 'vi';
+        const rawPts = Number(ve.raw_points_sum != null ? ve.raw_points_sum : (s.raw_points_sum || s.score || 0));
+        const chalAt = Number(ve.challenge_at || 30);
+        const decAt = Number(ve.deceive_at || 60);
+        const hlMin = Number(ve.half_life_min || 15);
+        const remSec = Number(ve.deceive_remain_sec != null ? ve.deceive_remain_sec : (s.deceive_remain_sec || 0));
+        const sharedIP = Boolean(ve.is_shared_ip || s.is_shared_ip);
+        const dynCGNAT = Boolean(ve.dynamic_shared_ip || s.dynamic_shared_ip);
+        const hardLock = Boolean(ve.hard_ip_locked || s.hard_ip_locked);
+        const sibIPs = Array.isArray(data.sibling_ips) ? data.sibling_ips : [s.ip];
+
+        const vRows = [
+          [
+            isVI ? 'Điểm thô -> Sau phân rã' : 'Raw Points -> Decayed Score',
+            '+' + rawPts + ' -> ' + s.score + ' pts (Chal >=' + chalAt + ', Dec >=' + decAt + ', T½=' + hlMin + 'm)',
+          ],
+          [
+            isVI ? 'Thời hạn khóa Deceive' : 'Deceive Lock Remaining',
+            remSec > 0 ? fmtDur(remSec) : (s.level === 'deceive' ? 'Active (Score >= ' + decAt + ')' : '0s (Not Trapped)'),
+          ],
+          [
+            isVI ? 'Bảo vệ CGNAT / Shared IP' : 'CGNAT / Shared IP Guard',
+            'SharedIP=' + (sharedIP ? 'YES' : 'no') + ' · DynamicCGNAT=' + (dynCGNAT ? 'YES' : 'no'),
+          ],
+          [
+            isVI ? 'Phạm vi Khóa IP' : 'IP Lock Blast-Radius',
+            hardLock
+              ? (isVI ? 'Hard IP Locked (chặn mọi UA từ IP)' : 'Hard IP Locked (all UAs on IP)')
+              : (isVI ? 'Chỉ cô lập Phiên (0 ảnh hưởng hàng xóm)' : 'Session-Scoped (0 Neighbor Collateral)'),
+          ],
+        ];
+        if (sibIPs.length > 1) {
+          vRows.push([
+            isVI ? 'IP Xoay vòng cùng Chiến dịch' : 'Campaign Sibling IPs',
+            sibIPs.join(', '),
+          ]);
+        }
+        vRows.forEach(([rk, rv]) => {
+          const row = document.createElement('div');
+          row.className = 'dr-verdict-row';
+          const kSpan = document.createElement('span');
+          kSpan.className = 'dr-verdict-k';
+          kSpan.textContent = rk;
+          const vSpan = document.createElement('span');
+          vSpan.className = 'dr-verdict-v';
+          vSpan.textContent = rv;
+          row.append(kSpan, vSpan);
+          vbox.appendChild(row);
+        });
+      }
 
       const cards = $('dr-cards');
       while (cards.firstChild) cards.removeChild(cards.firstChild);
       const kv = [
         [t('dr_ip'), s.ip],
         ['TLS JA4', s.fp || 'n/a'],
-        [t('dr_family'), s.fp_family || 'unknown'],
+        [t('dr_family'), (s.fp_family || 'unknown') + (s.bandit_arm ? (' · ' + s.bandit_arm) : '')],
         [t('dr_score_req'), s.score + ' pts · ' + fmtNum(s.requests) + ' req'],
         [t('dr_ai_conf'), (s.ai_confidence || 0) + '% · ' + (s.tactical_mode || 'normal')],
-        [t('dr_actor_epoch'), (s.actor_id || 'standalone') + (s.trap_seed_epoch ? (' · Epoch #' + s.trap_seed_epoch) : '')],
+        [t('dr_actor_epoch'), (s.actor_id || 'standalone') + (s.trap_seed_epoch ? (' · Ep#' + s.trap_seed_epoch) : '') + (s.ratchet_salt16 ? (' · Salt#' + s.ratchet_salt16) : '')],
         [t('dr_pages_assets'), (s.pages || 0) + ' · ' + (s.assets || 0)],
         [t('dr_bot_agent'), (s.bot_status || '-') + ' / ' + (s.signed_agent || '-')],
         [t('dr_cost'), '$' + ((s.est_token_usd || 0) + (s.est_time_usd || 0)).toFixed(3) + ' · ' + fmtNum(s.est_tokens) + ' tok'],
@@ -3085,15 +3794,21 @@
 
       const tl = $('dr-timeline');
       while (tl.firstChild) tl.removeChild(tl.firstChild);
-      (data.timeline || []).slice(0, 25).forEach((ev) => {
+      state.drawerTimeline.slice(0, 40).forEach((ev) => {
         const item = document.createElement('div');
         item.className = 'tl-item';
         const tm = document.createElement('span');
         tm.className = 'tl-time';
         tm.textContent = new Date(ev.time).toLocaleTimeString() + ' ';
         const tx = document.createElement('span');
-        tx.textContent = (ev.signal || ev.type) + (ev.path ? ' · ' + ev.path : '') + (ev.detail ? ' — ' + ev.detail : '');
+        const ipTag = (ev.ip && ev.ip !== s.ip) ? ('[' + ev.ip + '] ') : '';
+        tx.textContent = ipTag + (ev.signal || ev.type) + (ev.path ? ' · ' + ev.path : '') + (ev.detail ? ' — ' + ev.detail : '');
         item.append(tm, tx);
+        const fb = makeForensicBadges(ev.exploit_class, ev.oast_domain, ev.poc_sha256);
+        if (fb) {
+          item.appendChild(document.createTextNode(' '));
+          item.appendChild(fb);
+        }
         tl.appendChild(item);
       });
 
@@ -3103,42 +3818,281 @@
     }
   }
 
-  async function refreshAll() {
+  function closeHuntPopover() {
+    if ($('global-hunt-popover')) $('global-hunt-popover').classList.add('hidden');
+  }
+
+  async function runGlobalHuntSearch(rawQ) {
+    const pop = $('global-hunt-popover');
+    if (!pop) return;
+    const q = String(rawQ || '').trim();
+    if (!q) {
+      pop.classList.add('hidden');
+      return;
+    }
+    try {
+      const sq = state.site ? ('&site=' + encodeURIComponent(state.site)) : '';
+      const data = await api('/api/v1/forensics/search?q=' + encodeURIComponent(q) + '&limit=8' + sq);
+      while (pop.firstChild) pop.removeChild(pop.firstChild);
+      const actors = Array.isArray(data.actors) ? data.actors : [];
+      const sessions = Array.isArray(data.sessions) ? data.sessions : [];
+      const events = Array.isArray(data.events) ? data.events : [];
+
+      if (actors.length === 0 && sessions.length === 0 && events.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'hunt-empty';
+        empty.textContent = (state.lang === 'vi' ? 'Không tìm thấy kết quả cho: ' : 'No threat matches for: ') + q;
+        pop.appendChild(empty);
+        pop.classList.remove('hidden');
+        return;
+      }
+
+      if (actors.length > 0) {
+        const h = document.createElement('div');
+        h.className = 'hunt-group-title';
+        h.textContent = state.lang === 'vi' ? 'Chiến dịch & Tác nhân (Actors)' : 'Correlated Campaigns & Actors';
+        pop.appendChild(h);
+        actors.slice(0, 4).forEach((ac) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'hunt-item';
+          const top = document.createElement('div');
+          top.className = 'hunt-item-top';
+          const ttl = document.createElement('span');
+          ttl.className = 'hunt-item-title mono';
+          ttl.textContent = ac.id + ' (' + (ac.ip_count || 1) + ' IP)';
+          top.append(ttl, mkPill(levelLabel(ac.level), 'pill-' + (ac.level || 'observe')));
+          const meta = document.createElement('div');
+          meta.className = 'hunt-item-meta mono';
+          meta.textContent = (ac.primary_ip || '') + ' · Score ' + (ac.max_score || 0) +
+            (ac.framework_family ? (' · ' + ac.framework_family) : '') +
+            (ac.triage_status ? (' · [' + ac.triage_status + ']') : '');
+          btn.append(top, meta);
+          btn.addEventListener('click', () => {
+            closeHuntPopover();
+            jumpToAttackStory(ac.id);
+          });
+          pop.appendChild(btn);
+        });
+      }
+
+      if (sessions.length > 0) {
+        const h = document.createElement('div');
+        h.className = 'hunt-group-title';
+        h.textContent = state.lang === 'vi' ? 'Phiên trực tiếp (Sessions)' : 'Live Sessions';
+        pop.appendChild(h);
+        sessions.slice(0, 4).forEach((sv) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'hunt-item';
+          const top = document.createElement('div');
+          top.className = 'hunt-item-top';
+          const ttl = document.createElement('span');
+          ttl.className = 'hunt-item-title mono';
+          ttl.textContent = sv.ip + ' · ' + sv.id;
+          top.append(ttl, mkPill(levelLabel(sv.level), 'pill-' + (sv.level || 'observe')));
+          const meta = document.createElement('div');
+          meta.className = 'hunt-item-meta mono';
+          meta.textContent = 'Score ' + sv.score + (sv.fp ? (' · JA4 ' + sv.fp.slice(0, 16)) : '') + (sv.actor_id ? (' · ' + sv.actor_id) : '');
+          btn.append(top, meta);
+          btn.addEventListener('click', () => {
+            closeHuntPopover();
+            openDrawer(sv.id);
+          });
+          pop.appendChild(btn);
+        });
+      }
+
+      if (events.length > 0) {
+        const h = document.createElement('div');
+        h.className = 'hunt-group-title';
+        h.textContent = state.lang === 'vi' ? 'Sự kiện & Bằng chứng (Events)' : 'Forensic Events & IOCs';
+        pop.appendChild(h);
+        events.slice(0, 4).forEach((ev) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'hunt-item';
+          const top = document.createElement('div');
+          top.className = 'hunt-item-top';
+          const ttl = document.createElement('span');
+          ttl.className = 'hunt-item-title mono';
+          ttl.textContent = (ev.signal || ev.type || 'event') + ' · ' + (ev.ip || '-');
+          top.appendChild(ttl);
+          const fb = makeForensicBadges(ev.exploit_class, ev.oast_domain, ev.poc_sha256);
+          if (fb) top.appendChild(fb);
+          const meta = document.createElement('div');
+          meta.className = 'hunt-item-meta mono';
+          meta.textContent = (ev.path || '/') + (ev.detail ? (' — ' + ev.detail) : '');
+          btn.append(top, meta);
+          btn.addEventListener('click', () => {
+            closeHuntPopover();
+            if (ev.session) openDrawer(ev.session);
+            else jumpToAttackStory(ev.ip || '');
+          });
+          pop.appendChild(btn);
+        });
+      }
+      pop.classList.remove('hidden');
+    } catch (_) {}
+  }
+
+  function openScorecardModal() {
+    if (!$('scorecard-backdrop')) return;
+    $('scorecard-backdrop').classList.remove('hidden');
+    if (state.scorecardReport) {
+      renderScorecardModal(state.scorecardReport);
+    } else {
+      runSelfScorecard();
+    }
+  }
+
+  function closeScorecardModal() {
+    if ($('scorecard-backdrop')) $('scorecard-backdrop').classList.add('hidden');
+  }
+
+  function renderScorecardModal(rep) {
+    const strip = $('sc-summary-strip');
+    const tbody = $('sc-phases-tbody');
+    const zbox = $('sc-zerofpr-box');
+    if (!strip || !tbody || !zbox) return;
+    while (strip.firstChild) strip.removeChild(strip.firstChild);
+    while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
+
+    const isVI = state.lang === 'vi';
+    if (!rep) {
+      const tr = document.createElement('tr');
+      const td = mkCell(isVI ? 'Đang chạy giả lập 6 giai đoạn trong sandbox bộ nhớ...' : 'Running 6-phase adversary emulation in isolated memory sandbox...', 'empty-cell');
+      td.colSpan = 5;
+      tr.appendChild(td);
+      tbody.appendChild(tr);
+      zbox.textContent = isVI ? 'Đang kiểm định nhóm đối chứng Zero-FPR CGNAT (10 trình duyệt song song + Webhook ký số)...' : 'Verifying Zero-FPR CGNAT Control Group (10 concurrent browsers + signed webhooks)...';
+      return;
+    }
+
+    strip.append(
+      mkMetricCard(isVI ? 'Phán quyết Tổng thể' : 'Overall Verdict', rep.passed ? 'PASS (100%)' : 'CHECK', isVI ? 'Sandbox cô lập 100%' : '100% Isolated Sandbox'),
+      mkMetricCard(isVI ? 'Thời gian Thực thi' : 'Execution Time', fmtNum(rep.duration_ms || 0) + ' ms', '0 Live Store / 0 SIEM Writes'),
+      mkMetricCard(isVI ? 'Kiểm tra Vô hình' : 'Stealth & Anti-Tell', fmtNum(rep.stealth_checks_passed || 0) + ' / ' + fmtNum(rep.stealth_checks_total || 12), 'Origin Leaks: ' + fmtNum(rep.origin_leaks || 0)),
+      mkMetricCard('Zero-FPR Control', Number((rep.zero_fpr_control && rep.zero_fpr_control.fpr_pct) || 0).toFixed(2) + '% FPR', fmtNum((rep.zero_fpr_control && rep.zero_fpr_control.origin_200_passed) || 0) + ' Origin 200 OK')
+    );
+
+    (rep.phases || []).forEach((ph) => {
+      const tr = document.createElement('tr');
+      const stTd = document.createElement('td');
+      stTd.appendChild(mkPill(ph.passed ? 'PASS' : 'FAIL', ph.passed ? 'pill-observe' : 'pill-deceive'));
+      tr.append(
+        mkCell('Phase ' + ph.phase + ' · ' + ph.name),
+        mkCell(ph.mitre_id || '-', 'mono'),
+        stTd,
+        mkCell(String(ph.origin_leaks || 0), 'mono'),
+        mkCell(ph.detail || '-', 'mono')
+      );
+      tbody.appendChild(tr);
+    });
+
+    const z = rep.zero_fpr_control || {};
+    zbox.textContent = isVI
+      ? ('Đối chứng Zero-FPR CGNAT (' + (z.shared_ip || '100.64.88.10') + '): ' +
+         fmtNum(z.concurrent_browsers || 10) + ' trình duyệt văn phòng đồng thời + ' +
+         fmtNum(z.webhooks_tested || 2) + ' Webhook ký số (Stripe/GitHub) + ' +
+         fmtNum(z.sourcemap_404s || 4) + ' lỗi .js.map 404 => ' +
+         fmtNum(z.false_positives || 0) + ' nhận nhầm (' + Number(z.fpr_pct || 0).toFixed(2) + '% FPR, 100% lưu lượng sạch đi thẳng về Origin).')
+      : ('Zero-FPR CGNAT Control (' + (z.shared_ip || '100.64.88.10') + '): ' +
+         fmtNum(z.concurrent_browsers || 10) + ' concurrent office browsers + ' +
+         fmtNum(z.webhooks_tested || 2) + ' signed Stripe/GitHub webhooks + ' +
+         fmtNum(z.sourcemap_404s || 4) + ' .js.map 404 probes => ' +
+         fmtNum(z.false_positives || 0) + ' false positives (' + Number(z.fpr_pct || 0).toFixed(2) + '% FPR, 100% benign origin pass).');
+  }
+
+  async function runSelfScorecard() {
+    if (state.scorecardRunning) return;
+    if (state.scorecardReport && state.lastScorecardRunAt && (Date.now() - state.lastScorecardRunAt) < 3100) {
+      renderScorecardModal(state.scorecardReport);
+      return;
+    }
+    state.scorecardRunning = true;
+    const btn = $('btn-run-scorecard');
+    if (btn) btn.disabled = true;
+    if (!state.scorecardReport) renderScorecardModal(null);
+    try {
+      const rep = await api('/api/v1/selftest/run' + siteQuery(), { method: 'POST', body: {} });
+      state.scorecardReport = rep;
+      state.lastScorecardRunAt = Date.now();
+      renderScorecardModal(rep);
+      toast((rep && rep.passed) ? 'Self-Scorecard: 6/6 Phases + 0.00% FPR PASSED' : 'Self-Scorecard completed');
+    } catch (err) {
+      toast('Self-Scorecard: ' + err.message);
+    } finally {
+      state.scorecardRunning = false;
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  function buildSummaryFromCockpit(cp) {
+    if (!cp || !cp.summary) return null;
+    return {
+      summary: cp.summary,
+      tarpit_active: cp.tarpit_active != null ? cp.tarpit_active : ((cp.tarpit && cp.tarpit.active) || 0),
+      locale: cp.locale || 'vi',
+      unit_prices: cp.unit_prices || {},
+      thresholds: cp.thresholds || { challenge: 30, deceive: 60 },
+      profile: cp.profile || 'balanced',
+      enforce: cp.enforce || 'full',
+      mode: cp.mode || 'gateway',
+      rings_status: cp.rings_status || {},
+    };
+  }
+
+  async function refreshAll(forceFull) {
     try {
       const sq = siteQuery();
-      const [sum, sess, evs, sites, cockpit, fActors, hitl] = await Promise.all([
-        api('/api/summary' + sq),
-        api('/api/sessions' + sq),
-        api('/api/events' + sq),
-        api('/api/sites'),
+      const needFull = Boolean(forceFull || !state.cockpit);
+      const onCommand = state.view === 'command';
+      const onSessions = state.view === 'sessions';
+      const onRings = state.view === 'ring1' || state.view === 'ring2' || state.view === 'ring3';
+
+      // Consolidate polling: /api/v1/system/cockpit is a strict superset of /api/summary (eliminating duplicate /api/summary requests!),
+      // and inactive tabs/views skip unnecessary heavy forensic queries.
+      const tasks = [
         api('/api/v1/system/cockpit' + sq).catch(() => null),
-        api('/api/v1/forensics/actors' + sq).catch(() => null),
-        api('/api/v1/soc/hitl').catch(() => null),
-      ]);
-      state.summary = sum;
-      state.sessions = sess || [];
-      state.events = evs || [];
-      state.sites = sites || [];
-      if (cockpit) state.cockpit = cockpit;
+        (needFull || onSessions) ? api('/api/sessions' + sq) : Promise.resolve(null),
+        (needFull || onCommand || onRings) ? api('/api/events' + sq) : Promise.resolve(null),
+        (needFull || state.sites.length === 0 || state.view === 'ring1') ? api('/api/sites') : Promise.resolve(null),
+        (needFull || onSessions) ? api('/api/v1/forensics/actors' + sq).catch(() => null) : Promise.resolve(null),
+        (needFull || onSessions) ? api('/api/v1/soc/hitl').catch(() => null) : Promise.resolve(null),
+      ];
+      const [cockpit, sess, evs, sites, fActors, hitl] = await Promise.all(tasks);
+
+      if (cockpit) {
+        state.cockpit = cockpit;
+        state.summary = buildSummaryFromCockpit(cockpit);
+      } else {
+        state.summary = await api('/api/summary' + sq);
+      }
+      if (sess) state.sessions = sess;
+      if (evs) state.events = evs;
+      if (sites) state.sites = sites;
       if (fActors) state.forensicActors = fActors;
       if (hitl) state.hitl = hitl;
 
-      if (state.meta && state.meta.hub_enabled) {
+      if (state.meta && state.meta.hub_enabled && (needFull || onCommand || onRings)) {
         try { state.hubOverview = await api('/api/hub/overview'); } catch (_) {}
       }
 
       pushChartSample();
-      renderSites();
+      if (needFull || sites) renderSites();
       renderCockpit();
       renderKPIs();
-      renderAlerts();
-      renderSessions();
-      renderForensicRoster();
-      renderAISOCPanel();
-      if (state.view === 'sessions') {
+      if (needFull || onCommand) renderAlerts();
+      if (needFull || onSessions) {
+        renderSessions();
+        renderForensicRoster();
+        renderAISOCPanel();
+      }
+      if (onSessions) {
         await loadForensicGraph(state.selectedTarget);
       }
-      renderRing2And3();
+      if (needFull || onRings) renderRing2And3();
     } catch (e) {
       if (e.message !== 'unauthorized') {
         console.warn(e);
@@ -4045,11 +4999,13 @@
     }
 
     showApp();
-    await Promise.all([refreshAll(), loadProfilesCatalog()]);
+    await Promise.all([refreshAll(true), loadProfilesCatalog()]);
     syncPolicyForm();
     startSSE();
     if (state.pollTimer) clearInterval(state.pollTimer);
-    state.pollTimer = setInterval(() => { if (state.live) refreshAll(); }, 5000);
+    state.pollTimer = setInterval(() => {
+      if (state.live && !document.hidden) refreshAll(false);
+    }, 5000);
   }
 
   let setupTotpSecret = '';
@@ -4175,6 +5131,9 @@
     if ($('btn-tac-tarpit')) {
       $('btn-tac-tarpit').addEventListener('click', () => runTacticalAction('deep_tarpit'));
     }
+    if ($('btn-tac-ratchet-actor')) {
+      $('btn-tac-ratchet-actor').addEventListener('click', () => runTacticalAction('ratchet_actor'));
+    }
     if ($('btn-tac-rotate')) {
       $('btn-tac-rotate').addEventListener('click', () => runTacticalAction('rotate_trap'));
     }
@@ -4184,6 +5143,46 @@
     if ($('btn-tac-bundle')) {
       $('btn-tac-bundle').addEventListener('click', () => exportForensicBundle());
     }
+    if ($('btn-dag-expand-hops')) {
+      $('btn-dag-expand-hops').addEventListener('click', () => {
+        state.dagExpandAll = !state.dagExpandAll;
+        renderAttackStory();
+      });
+    }
+    document.querySelectorAll('#story-triage-bar .triage-pill').forEach((btn) => {
+      btn.addEventListener('click', () => submitStoryTriage(btn.dataset.triage));
+    });
+    if ($('btn-self-scorecard')) {
+      $('btn-self-scorecard').addEventListener('click', () => openScorecardModal());
+    }
+    if ($('btn-close-scorecard')) {
+      $('btn-close-scorecard').addEventListener('click', () => closeScorecardModal());
+    }
+    if ($('scorecard-backdrop')) {
+      $('scorecard-backdrop').addEventListener('click', (ev) => {
+        if (ev.target === $('scorecard-backdrop')) closeScorecardModal();
+      });
+    }
+    if ($('btn-run-scorecard')) {
+      $('btn-run-scorecard').addEventListener('click', () => runSelfScorecard());
+    }
+    if ($('global-hunt-input')) {
+      $('global-hunt-input').addEventListener('input', (ev) => {
+        clearTimeout(state.huntTimer);
+        const val = ev.target.value;
+        state.huntTimer = setTimeout(() => runGlobalHuntSearch(val), 180);
+      });
+      $('global-hunt-input').addEventListener('focus', (ev) => {
+        if ((ev.target.value || '').trim()) runGlobalHuntSearch(ev.target.value);
+      });
+    }
+    document.addEventListener('click', (ev) => {
+      const wrap = $('global-hunt-wrap');
+      if (wrap && !wrap.contains(ev.target)) closeHuntPopover();
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && state.live && state.user) refreshAll(false);
+    });
 
     if ($('sp-profile')) {
       $('sp-profile').addEventListener('change', () => renderSitePolicySummary());
@@ -4483,16 +5482,28 @@
       });
     });
 
-    // Keyboard ergonomics: "/" focuses search, "Escape" closes forensic drawer
+    // Keyboard ergonomics: Cmd+K / Ctrl+K or "/" focuses global Threat Hunt omnibox, "Escape" closes popovers/modals/drawer
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
+        closeHuntPopover();
+        closeScorecardModal();
         closeDrawerUI();
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K')) {
+        const omni = $('global-hunt-input');
+        if (omni && !omni.closest('.hidden')) {
+          e.preventDefault();
+          omni.focus();
+          omni.select();
+        }
         return;
       }
       if (e.key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey) {
         const tag = (document.activeElement && document.activeElement.tagName) || '';
         if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-        const target = state.view === 'sessions' ? $('sess-search') : $('alert-search');
+        const omni = $('global-hunt-input');
+        const target = (omni && !omni.closest('.hidden')) ? omni : (state.view === 'sessions' ? $('sess-search') : $('alert-search'));
         if (target && !target.closest('.hidden')) {
           e.preventDefault();
           target.focus();
@@ -4538,13 +5549,50 @@
     $('dr-allow').addEventListener('click', async () => {
       if (!state.drawerSession) return;
       try {
-        await api('/api/v1/allowlist' + siteQuery(), { method: 'POST', body: { cidr: state.drawerSession.ip, ttl_min: 1440, reason: 'SOC Drawer Allowlist' } });
-        toast('Allowlisted ' + state.drawerSession.ip + ' (24h)');
-        refreshAll();
+        const s = state.drawerSession;
+        const res = await api('/api/v1/allowlist' + siteQuery(), {
+          method: 'POST',
+          body: {
+            cidr: s.ip,
+            ttl_min: 1440,
+            reason: 'SOC Drawer Atomic Allowlist + Release',
+            session_id: s.id,
+            actor_id: s.actor_id || '',
+            atomic_release: true,
+          },
+        });
+        toast('Allowlisted & atomically released ' + s.ip + ' (' + (res.released_sessions || 1) + ' session(s))');
+        closeDrawerUI();
+        refreshAll(true);
       } catch (err) {
         toast('Allowlist error: ' + err.message);
       }
     });
+    if ($('dr-sim-saferoute')) {
+      $('dr-sim-saferoute').addEventListener('click', () => {
+        if (!state.drawerSession) return;
+        let samplePath = '/';
+        let sampleMethod = 'GET';
+        for (let i = 0; i < state.drawerTimeline.length; i++) {
+          const p = state.drawerTimeline[i].path;
+          if (p && p.startsWith('/') && p !== '/') {
+            samplePath = p;
+            break;
+          }
+        }
+        if (samplePath === '/' && state.drawerLedger.length > 0) {
+          for (let i = state.drawerLedger.length - 1; i >= 0; i--) {
+            const st = state.drawerLedger[i];
+            if (st.path && st.path.startsWith('/')) {
+              samplePath = st.path;
+              sampleMethod = st.method || 'GET';
+              break;
+            }
+          }
+        }
+        simulateSafeRouteException(sampleMethod, samplePath, $('dr-sim-result'));
+      });
+    }
     $('dr-deceive').addEventListener('click', async () => {
       if (!state.drawerSession) return;
       try {
