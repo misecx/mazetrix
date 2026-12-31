@@ -13,6 +13,15 @@ Mazetrix는 검증된 검색 엔진과 실제 방문자를 Sidecar 중앙값 `0.
 
 <div align="center">
   <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../assets/mazetrix-labyrinth-dark.jpg" />
+    <source media="(prefers-color-scheme: light)" srcset="../../assets/mazetrix-labyrinth-light.jpg" />
+    <img alt="Mazetrix Zero-FPR Fast Path and Polymorphic Deception Labyrinth Architecture" src="../../assets/mazetrix-labyrinth-light.jpg" width="920" />
+  </picture>
+  <p><sub><strong>오탐 제로 고속 경로 및 다형성 기만 미궁(Active Deception Labyrinth):</strong> 실제 브라우저, CGNAT 오피스 및 RFC 9421 봇은 <code>0.04–0.17 ms</code> 만에 원본 서버로 직통 통과하며(<code>&lt;= 10 ms</code> Fail-Open, 오탐률 <code>0.00%</code>), AI 모의해킹 에이전트와 프록시 스웜은 다형성 미궁으로 격리되어(원본 DB 부하 <code>0</code>) 콘솔 <code>:9090</code>에 단계별로 기록됩니다.</sub></p>
+</div>
+
+<div align="center">
+  <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/console-overview-dark.png" />
     <source media="(prefers-color-scheme: light)" srcset="../../assets/screenshots/console-overview-light.png" />
     <img alt="Mazetrix CE Command Console Overview" src="../../assets/screenshots/console-overview-light.png" width="920" />

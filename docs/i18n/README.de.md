@@ -13,6 +13,15 @@ Mazetrix leitet verifizierte Suchmaschinen und echte Besucher in `0,05–0,17 ms
 
 <div align="center">
   <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../assets/mazetrix-labyrinth-dark.jpg" />
+    <source media="(prefers-color-scheme: light)" srcset="../../assets/mazetrix-labyrinth-light.jpg" />
+    <img alt="Mazetrix Zero-FPR Fast Path and Polymorphic Deception Labyrinth Architecture" src="../../assets/mazetrix-labyrinth-light.jpg" width="920" />
+  </picture>
+  <p><sub><strong>Zero-FPR-Schnellpfad &amp; Polymorphes Täuschungslabyrinth:</strong> Echte Browser, CGNAT-Büronetze und RFC-9421-Bots erreichen den Ursprungsserver direkt in <code>0,04–0,17 ms</code> (<code>&lt;= 10 ms</code> Fail-Open, <code>0,00%</code> Fehlalarme), während KI-Pentest-Agenten und rotierende Proxy-Schwärme im polymorphen Labyrinth isoliert (<code>0</code> Origin-DB-Zugriffe) und Schritt für Schritt auf Konsole <code>:9090</code> protokolliert werden.</sub></p>
+</div>
+
+<div align="center">
+  <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/console-overview-dark.png" />
     <source media="(prefers-color-scheme: light)" srcset="../../assets/screenshots/console-overview-light.png" />
     <img alt="Mazetrix CE Command Console Overview" src="../../assets/screenshots/console-overview-light.png" width="920" />

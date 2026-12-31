@@ -13,6 +13,15 @@ Mazetrix encamina a los buscadores verificados y visitantes reales directamente 
 
 <div align="center">
   <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../assets/mazetrix-labyrinth-dark.jpg" />
+    <source media="(prefers-color-scheme: light)" srcset="../../assets/mazetrix-labyrinth-light.jpg" />
+    <img alt="Mazetrix Zero-FPR Fast Path and Polymorphic Deception Labyrinth Architecture" src="../../assets/mazetrix-labyrinth-light.jpg" width="920" />
+  </picture>
+  <p><sub><strong>Ruta Rápida Zero-FPR y Laberinto de Engaño Polimórfico:</strong> Navegadores reales, redes CGNAT y bots RFC 9421 llegan directo al origen en <code>0.04–0.17 ms</code> (Fail-Open <code>&lt;= 10 ms</code>, <code>0.00%</code> falsos positivos), mientras los agentes de pentesting IA y enjambres de proxies quedan atrapados en el laberinto polimórfico (<code>0</code> consultas a la BD real) y trazados paso a paso en la Consola <code>:9090</code>.</sub></p>
+</div>
+
+<div align="center">
+  <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/console-overview-dark.png" />
     <source media="(prefers-color-scheme: light)" srcset="../../assets/screenshots/console-overview-light.png" />
     <img alt="Mazetrix CE Command Console Overview" src="../../assets/screenshots/console-overview-light.png" width="920" />

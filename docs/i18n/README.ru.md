@@ -13,6 +13,15 @@ Mazetrix пропускает проверенных поисковых робо
 
 <div align="center">
   <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../assets/mazetrix-labyrinth-dark.jpg" />
+    <source media="(prefers-color-scheme: light)" srcset="../../assets/mazetrix-labyrinth-light.jpg" />
+    <img alt="Mazetrix Zero-FPR Fast Path and Polymorphic Deception Labyrinth Architecture" src="../../assets/mazetrix-labyrinth-light.jpg" width="920" />
+  </picture>
+  <p><sub><strong>Быстрый тракт Zero-FPR и полиморфный лабиринт обмана:</strong> Реальные браузеры, офисные сети CGNAT и боты RFC 9421 проходят напрямую к серверу за <code>0,04–0,17 мс</code> (Fail-Open <code>&lt;= 10 мс</code>, <code>0,00%</code> ложных срабатываний), а ИИ-агенты пентеста и рои прокси изолируются в полиморфном лабиринте (<code>0</code> обращений к реальной БД) с пошаговой трассировкой в консоли <code>:9090</code>.</sub></p>
+</div>
+
+<div align="center">
+  <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/console-overview-dark.png" />
     <source media="(prefers-color-scheme: light)" srcset="../../assets/screenshots/console-overview-light.png" />
     <img alt="Mazetrix CE Command Console Overview" src="../../assets/screenshots/console-overview-light.png" width="920" />

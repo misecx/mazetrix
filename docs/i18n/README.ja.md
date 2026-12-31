@@ -13,6 +13,15 @@ Mazetrix は検証済み検索エンジンと正規訪問者を Sidecar 中央�
 
 <div align="center">
   <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../assets/mazetrix-labyrinth-dark.jpg" />
+    <source media="(prefers-color-scheme: light)" srcset="../../assets/mazetrix-labyrinth-light.jpg" />
+    <img alt="Mazetrix Zero-FPR Fast Path and Polymorphic Deception Labyrinth Architecture" src="../../assets/mazetrix-labyrinth-light.jpg" width="920" />
+  </picture>
+  <p><sub><strong>誤検知ゼロ高速パスとポリモーフィック欺瞞迷宮（Active Deception Labyrinth）：</strong>正規ブラウザ・CGNAT オフィス網・RFC 9421 ボットは <code>0.04–0.17 ms</code> でオリジンへ直通し（<code>&lt;= 10 ms</code> Fail-Open、誤検知 <code>0.00%</code>）、AI ペンテストエージェントと回転プロキシ群はポリモーフィック迷宮へ隔離され（オリジン DB 負荷 <code>0</code>）、コンソール <code>:9090</code> で全ステップが追跡されます。</sub></p>
+</div>
+
+<div align="center">
+  <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/console-overview-dark.png" />
     <source media="(prefers-color-scheme: light)" srcset="../../assets/screenshots/console-overview-light.png" />
     <img alt="Mazetrix CE Command Console Overview" src="../../assets/screenshots/console-overview-light.png" width="920" />

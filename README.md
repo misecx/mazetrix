@@ -13,6 +13,15 @@ Mazetrix routes verified search engines and real visitors straight to your origi
 
 <div align="center">
   <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/mazetrix-labyrinth-dark.jpg" />
+    <source media="(prefers-color-scheme: light)" srcset="./assets/mazetrix-labyrinth-light.jpg" />
+    <img alt="Mazetrix Zero-FPR Fast Path and Polymorphic Deception Labyrinth Architecture" src="./assets/mazetrix-labyrinth-light.jpg" width="920" />
+  </picture>
+  <p><sub><strong>Zero-FPR Fast Path &amp; Polymorphic Deception Labyrinth:</strong> Real browsers, CGNAT offices &amp; RFC 9421 bots reach origin untouched in <code>0.04–0.17 ms</code> (<code>&lt;= 10 ms</code> Fail-Open, <code>0.00%</code> FPR), while AI red-team agents &amp; rotating proxy swarms are trapped inside the polymorphic labyrinth (<code>0</code> origin DB hits) and traced step-by-step on Console <code>:9090</code>.</sub></p>
+</div>
+
+<div align="center">
+  <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./assets/screenshots/console-overview-dark.png" />
     <source media="(prefers-color-scheme: light)" srcset="./assets/screenshots/console-overview-light.png" />
     <img alt="Mazetrix CE Command Console Overview" src="./assets/screenshots/console-overview-light.png" width="920" />

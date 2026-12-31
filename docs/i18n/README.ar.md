@@ -17,6 +17,15 @@
 
 <div align="center">
   <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../assets/mazetrix-labyrinth-dark.jpg" />
+    <source media="(prefers-color-scheme: light)" srcset="../../assets/mazetrix-labyrinth-light.jpg" />
+    <img alt="Mazetrix Zero-FPR Fast Path and Polymorphic Deception Labyrinth Architecture" src="../../assets/mazetrix-labyrinth-light.jpg" width="920" />
+  </picture>
+  <p dir="rtl"><sub><strong>المسار السريع بدون إيجابيات كاذبة ومتاهة الخداع متعددة الأشكال:</strong> تمر المتصفحات الحقيقية وشبكات CGNAT وبوتات RFC 9421 مباشرة إلى الخادم الأصلي خلال <code>0.04–0.17 ms</code> (مع Fail-Open أقل من <code>10 ms</code> ونسبة خطأ <code>0.00%</code>)، بينما تُستدرج وكلاء الاختبار بالذكاء الاصطناعي وأسراب البروكسي إلى المتاهة المعزولة (<code>0</code> وصول لقاعدة البيانات) مع تتبع كل خطوة على لوحة <code>:9090</code>.</sub></p>
+</div>
+
+<div align="center">
+  <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/console-overview-dark.png" />
     <source media="(prefers-color-scheme: light)" srcset="../../assets/screenshots/console-overview-light.png" />
     <img alt="Mazetrix CE Command Console Overview" src="../../assets/screenshots/console-overview-light.png" width="920" />

@@ -13,6 +13,15 @@ Mazetrix cho người dùng thật và máy tìm kiếm hợp lệ đi thẳng t
 
 <div align="center">
   <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../assets/mazetrix-labyrinth-dark.jpg" />
+    <source media="(prefers-color-scheme: light)" srcset="../../assets/mazetrix-labyrinth-light.jpg" />
+    <img alt="Mazetrix Zero-FPR Fast Path and Polymorphic Deception Labyrinth Architecture" src="../../assets/mazetrix-labyrinth-light.jpg" width="920" />
+  </picture>
+  <p><sub><strong>Luồng Nhanh Zero-FPR &amp; Mê Trận Đánh Lừa Đa Hình:</strong> Trình duyệt thật, mạng CGNAT văn phòng &amp; bot RFC 9421 đi thẳng tới máy chủ gốc trong <code>0.04–0.17 ms</code> (<code>&lt;= 10 ms</code> Fail-Open, <code>0.00%</code> chặn nhầm), trong khi tác nhân pentest AI &amp; bầy proxy xoay vòng bị hút vào mê trận đa hình (<code>0</code> truy vấn chạm DB thật) và ghi nhận từng bước trên Console <code>:9090</code>.</sub></p>
+</div>
+
+<div align="center">
+  <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/console-overview-dark.png" />
     <source media="(prefers-color-scheme: light)" srcset="../../assets/screenshots/console-overview-light.png" />
     <img alt="Mazetrix CE Command Console Overview" src="../../assets/screenshots/console-overview-light.png" width="920" />

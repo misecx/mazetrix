@@ -13,6 +13,15 @@ Mazetrix 让通过验签的搜索引擎与真实访客以 `0.04–0.17 ms` 的 S
 
 <div align="center">
   <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../assets/mazetrix-labyrinth-dark.jpg" />
+    <source media="(prefers-color-scheme: light)" srcset="../../assets/mazetrix-labyrinth-light.jpg" />
+    <img alt="Mazetrix Zero-FPR Fast Path and Polymorphic Deception Labyrinth Architecture" src="../../assets/mazetrix-labyrinth-light.jpg" width="920" />
+  </picture>
+  <p><sub><strong>零误报快速通道与多态欺骗迷阵（Active Deception Labyrinth）：</strong>真实浏览器、CGNAT 办公网与 RFC 9421 合规爬虫以 <code>0.04–0.17 ms</code> 直达源站（<code>&lt;= 10 ms</code> Fail-Open，<code>0.00%</code> 误报），而 AI 渗透代理与无 Cookie 代理集群被静默引流至多态迷阵（<code>0</code> 源站数据库命中），并在 <code>:9090</code> 控制台逐跳溯源。</sub></p>
+</div>
+
+<div align="center">
+  <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/console-overview-dark.png" />
     <source media="(prefers-color-scheme: light)" srcset="../../assets/screenshots/console-overview-light.png" />
     <img alt="Mazetrix CE Command Console Overview" src="../../assets/screenshots/console-overview-light.png" width="920" />
