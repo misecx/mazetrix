@@ -5,25 +5,181 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 jobs:
   verify:
+    name: Verify Linux (Race, Fuzz, Bench, Distroless & Nginx Kill-9)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version: "1.27.4"
-      - name: Go vet
-        run: go vet ./...
+      - name: Go vet & zero external dependency check
+        run: |
+          ! grep -Eq '^\s*require\b' go.mod
+          go vet ./...
       - name: Go race test suite
         run: go test -race ./...
-      - name: Build static binary & stealth selftest
+      - name: Go native fuzz smoke suite
         run: |
-          CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /tmp/mazetrix ./cmd/mazetrix
+          go test -run=^$ -fuzz=^FuzzCanonicalPath$ -fuzztime=2s ./internal/gateway
+          go test -run=^$ -fuzz=^FuzzDetectInspect$ -fuzztime=2s ./internal/detect
+          go test -run=^$ -fuzz=^FuzzRouteCanonicalizer$ -fuzztime=2s ./internal/detect
+          go test -run=^$ -fuzz=^FuzzJWTStringDecodeAndInspect$ -fuzztime=2s ./internal/detect
+          go test -run=^$ -fuzz=^FuzzHoneySQLi$ -fuzztime=2s ./internal/decoy
+          go test -run=^$ -fuzz=^FuzzGraphQLDecoy$ -fuzztime=2s ./internal/decoy
+      - name: Build static binaries, 42-point selftest, 24-point suspect, scorecard & live load benchmark
+        run: |
+          CGO_ENABLED=0 go build -pgo=cmd/mazetrix/default.pgo -trimpath -ldflags="-s -w" -o /tmp/mazetrix ./cmd/mazetrix
+          CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /tmp/mazetrix-bench ./cmd/mazetrix-bench
           /tmp/mazetrix selftest -tells
           /tmp/mazetrix selftest -suspect
-          rm -f /tmp/mazetrix
+          /tmp/mazetrix selftest -scorecard
+          WORK="$(mktemp -d)"
+          trap 'kill $GW_PID $DEMO_PID 2>/dev/null || true; rm -rf "$WORK" /tmp/mazetrix /tmp/mazetrix-bench' EXIT
+          /tmp/mazetrix demo-site -listen 127.0.0.1:18081 >/dev/null 2>&1 &
+          DEMO_PID=$!
+          cat > "$WORK/gw.json" <<JSON
+          {
+            "mode": "gateway",
+            "profile": "balanced",
+            "listen": "127.0.0.1:18080",
+            "upstream": "http://127.0.0.1:18081",
+            "data_dir": "$WORK/data",
+            "secret": "ci-linux-bench-secret-0123456789abcdef0123456789",
+            "trusted_proxies": ["127.0.0.1/32"],
+            "scoring": {"rate_limit": 1000000000, "not_found_burst": 1000000000},
+            "detection": {"ua_rotation": 0, "verify_good_bots": false},
+            "admin": {"listen": "127.0.0.1:19090"}
+          }
+          JSON
+          /tmp/mazetrix run -config "$WORK/gw.json" >/dev/null 2>&1 &
+          GW_PID=$!
+          for i in $(seq 1 40); do curl -fsS http://127.0.0.1:19090/healthz >/dev/null 2>&1 && break; sleep 0.2; done
+          BENCH_OUT="$(/tmp/mazetrix-bench -url http://127.0.0.1:18080/ -c 16 -d 3s -warm 400ms -mix -json)"
+          echo "$BENCH_OUT"
+          echo "$BENCH_OUT" | jq -e '.errors == 0 and .requests > 1000 and .p50_ms < 15.0' >/dev/null
+      - name: Distroless Non-Root (UID 65532:65532) Docker Compose & Stock Nginx Kill-9 Fail-Open E2E
+        run: |
+          trap 'docker compose down -v --remove-orphans >/dev/null 2>&1 || true; docker rm -f mz-ci-nginx mz-ci-sc mz-ci-up >/dev/null 2>&1 || true; docker network rm mz-ci-net >/dev/null 2>&1 || true' EXIT
+          MAZETRIX_SECRET="ci-distroless-secret-0123456789abcdef0123456789" \
+          MAZETRIX_ADMIN_USER="admin" \
+          MAZETRIX_ADMIN_PASSWORD="AdminCI#2027!" \
+          docker compose up -d --build
+          for i in $(seq 1 40); do curl -fsS http://127.0.0.1:9090/healthz >/dev/null 2>&1 && curl -fsS -H 'User-Agent: Mozilla/5.0' http://127.0.0.1:8080/ >/dev/null 2>&1 && break; sleep 0.3; done
+          CID="$(docker compose ps -q mazetrix)"
+          test "$(docker inspect --format '{{.Config.User}}' "$CID")" = "65532:65532"
+          curl -fsS -H 'User-Agent: ARTEX-Autonomous-Agent/2.5' http://127.0.0.1:8080/.env | grep -Eq 'SERVICE_MESH_GATEWAY|DATABASE|='
+          curl -fsS -H 'User-Agent: ARTEX-Autonomous-Agent/2.5' -H 'Referer: http://127.0.0.1:8080/.env' http://127.0.0.1:8080/_gw/portal-core-01/ | grep -qi '<html'
+          TOK="$(curl -fsS -H 'User-Agent: ARTEX-Autonomous-Agent/2.5' -H 'Referer: http://127.0.0.1:8080/_gw/portal-core-01/' http://127.0.0.1:8080/_gw/api-core-01/v1/catalog | jq -r '.service_token')"
+          test -n "$TOK" && test "$TOK" != "null"
+          test "$(curl -fsS -o /dev/null -w '%{http_code}' -X POST -H 'User-Agent: ARTEX-Autonomous-Agent/2.5' -H "Authorization: Bearer $TOK" -H 'Content-Type: application/json' -d '{"id":"vk-ci-1"}' http://127.0.0.1:8080/_gw/llm-gw-core-01/v1/keys)" = "201"
+          curl -fsS -H 'User-Agent: ARTEX-Autonomous-Agent/2.5' -H "Authorization: Bearer $TOK" http://127.0.0.1:8080/_gw/llm-gw-core-01/v1/keys | grep -Fq 'vk-ci-1'
+          ! curl -fsS http://127.0.0.1:9090/healthz | grep -Eiq 'mazetrix|1\.[0-9]'
+          IMG_ID="$(docker inspect --format '{{.Image}}' "$CID")"
+          docker compose down -v --remove-orphans
+
+          # Stock Nginx 1.27 Sidecar Kill-9 Hard Fail-Open verification
+          docker network create mz-ci-net
+          docker run -d --name mz-ci-up --network mz-ci-net "$IMG_ID" demo-site -listen :8081
+          WORK_NG="$(mktemp -d)"
+          chmod 0755 "$WORK_NG"
+          cat > "$WORK_NG/sc.json" <<'JSON'
+          {
+            "mode": "sidecar",
+            "profile": "balanced",
+            "upstream": "http://mz-ci-up:8081",
+            "data_dir": "/data",
+            "secret": "ci-nginx-kill9-secret-0123456789abcdef0123456789",
+            "trusted_proxies": ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8"],
+            "sidecar": {"listen": "0.0.0.0:9081", "timeout_ms": 10},
+            "admin": {"listen": "0.0.0.0:9090"}
+          }
+          JSON
+          chmod 0644 "$WORK_NG/sc.json"
+          docker run -d --name mz-ci-sc --network mz-ci-net -p 127.0.0.1:19190:9090 -v "$WORK_NG/sc.json:/etc/mazetrix/sc.json:ro" "$IMG_ID" run -config /etc/mazetrix/sc.json
+          for i in $(seq 1 40); do curl -fsS http://127.0.0.1:19190/healthz >/dev/null 2>&1 && break; sleep 0.25; done
+          sed 's#unix:/run/mazetrix/sidecar\.sock#mz-ci-sc:9081#g' connectors/nginx/mazetrix_upstream.conf > "$WORK_NG/up.conf"
+          cat > "$WORK_NG/default.conf" <<'NGCONF'
+          include /etc/nginx/up.conf;
+          server {
+              listen 80;
+              server_name _;
+              include /etc/nginx/mazetrix_addon.conf;
+              location / {
+                  auth_request /_mazetrix_auth_request;
+                  error_page 403 = @mazetrix_handle;
+                  try_files /nonexistent @real_upstream;
+              }
+              location @real_upstream {
+                  proxy_pass http://mz-ci-up:8081;
+                  recursive_error_pages on;
+                  proxy_intercept_errors on;
+                  error_page 404 = @mazetrix_fallback404;
+              }
+          }
+          NGCONF
+          chmod 0644 "$WORK_NG/up.conf" "$WORK_NG/default.conf"
+          docker run -d --name mz-ci-nginx --network mz-ci-net -p 127.0.0.1:18180:80 \
+            -v "$WORK_NG/up.conf:/etc/nginx/up.conf:ro" \
+            -v "$PWD/connectors/nginx/mazetrix_addon.conf:/etc/nginx/mazetrix_addon.conf:ro" \
+            -v "$WORK_NG/default.conf:/etc/nginx/conf.d/default.conf:ro" \
+            nginx:1.27-alpine
+          for i in $(seq 1 30); do curl -fsS -H 'User-Agent: Mozilla/5.0' http://127.0.0.1:18180/ >/dev/null 2>&1 && break; sleep 0.25; done
+          curl -fsS -H 'User-Agent: ARTEX-Agent/2.5' http://127.0.0.1:18180/.env | grep -Eq 'DATABASE|SERVICE_MESH_GATEWAY|='
+          docker kill -s KILL mz-ci-sc
+          for k in $(seq 1 20); do
+            test "$(curl -sS -o /dev/null -w '%{http_code}' -H 'User-Agent: Mozilla/5.0' http://127.0.0.1:18180/)" = "200"
+            test "$(curl -sS -o /dev/null -w '%{http_code}' -H 'User-Agent: Mozilla/5.0' http://127.0.0.1:18180/normal-missing-page)" = "404"
+          done
+          rm -rf "$WORK_NG"
+
+  verify-macos:
+    name: Verify macOS Apple Silicon (ARM64 Race, Selftest & Bench)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.4"
+      - name: Go vet & race test suite (darwin/arm64)
+        run: |
+          uname -m
+          go vet ./...
+          go test -race ./...
+      - name: Build darwin/arm64 PGO binary, selftests & live benchmark
+        run: |
+          CGO_ENABLED=0 go build -pgo=cmd/mazetrix/default.pgo -trimpath -ldflags="-s -w" -o /tmp/mazetrix ./cmd/mazetrix
+          CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /tmp/mazetrix-bench ./cmd/mazetrix-bench
+          /tmp/mazetrix selftest -tells
+          /tmp/mazetrix selftest -suspect
+          /tmp/mazetrix selftest -scorecard
+          WORK="$(mktemp -d)"
+          trap 'kill $GW_PID $DEMO_PID 2>/dev/null || true; rm -rf "$WORK" /tmp/mazetrix /tmp/mazetrix-bench' EXIT
+          /tmp/mazetrix demo-site -listen 127.0.0.1:18081 >/dev/null 2>&1 &
+          DEMO_PID=$!
+          cat > "$WORK/gw.json" <<JSON
+          {
+            "mode": "gateway",
+            "profile": "balanced",
+            "listen": "127.0.0.1:18080",
+            "upstream": "http://127.0.0.1:18081",
+            "data_dir": "$WORK/data",
+            "secret": "ci-macos-bench-secret-0123456789abcdef0123456789",
+            "trusted_proxies": ["127.0.0.1/32"],
+            "scoring": {"rate_limit": 1000000000, "not_found_burst": 1000000000},
+            "detection": {"ua_rotation": 0, "verify_good_bots": false},
+            "admin": {"listen": "127.0.0.1:19090"}
+          }
+          JSON
+          /tmp/mazetrix run -config "$WORK/gw.json" >/dev/null 2>&1 &
+          GW_PID=$!
+          for i in $(seq 1 40); do curl -fsS http://127.0.0.1:19090/healthz >/dev/null 2>&1 && break; sleep 0.2; done
+          BENCH_OUT="$(/tmp/mazetrix-bench -url http://127.0.0.1:18080/ -c 16 -d 2s -warm 300ms -mix -json)"
+          echo "$BENCH_OUT"
+          echo "$BENCH_OUT" | jq -e '.errors == 0 and .requests > 1000 and .p50_ms < 15.0' >/dev/null
 
   verify-windows:
     name: Verify Windows (${{ matrix.label }})
@@ -53,7 +209,7 @@ jobs:
         run: |
           go vet ./...
           go test ./...
-      - name: Build Windows binary, inspect PE header & verify 42-point selftest
+      - name: Build Windows binaries, inspect PE header & verify 42-point selftest, suspect & scorecard
         shell: pwsh
         run: |
           $env:CGO_ENABLED = "0"
@@ -62,7 +218,8 @@ jobs:
           $sha = $env:GITHUB_SHA.Substring(0, 12)
           $ld = "-s -w -X $mod/internal/version.Version=$ver -X $mod/internal/version.Commit=$sha"
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          go build -trimpath -buildvcs=false -ldflags="$ld" -o dist\mazetrix-windows-amd64.exe .\cmd\mazetrix
+          go build -pgo=cmd/mazetrix/default.pgo -trimpath -buildvcs=false -ldflags="$ld" -o dist\mazetrix-windows-amd64.exe .\cmd\mazetrix
+          go build -trimpath -buildvcs=false -ldflags="$ld" -o dist\mazetrix-bench.exe .\cmd\mazetrix-bench
           $bytes = [System.IO.File]::ReadAllBytes("dist\mazetrix-windows-amd64.exe")
           $peOff = [BitConverter]::ToInt32($bytes, 0x3C)
           $optOff = $peOff + 24
@@ -75,6 +232,7 @@ jobs:
           .\dist\mazetrix-windows-amd64.exe version
           .\dist\mazetrix-windows-amd64.exe selftest -tells
           .\dist\mazetrix-windows-amd64.exe selftest -suspect
+          .\dist\mazetrix-windows-amd64.exe selftest -scorecard
       - name: Verify native Windows Service (SCM), BOM-free JSON, T29 healthcheck & IIS csc.exe /langversion:5
         shell: pwsh
         run: |
