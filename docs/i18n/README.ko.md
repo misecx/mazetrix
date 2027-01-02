@@ -58,27 +58,27 @@ docker compose up -d
 
 ```bash
 # Debian / Ubuntu (.deb — amd64 또는 arm64)
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.8.0/mazetrix_1.8.0_linux_amd64.deb
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.8.0/SHA256SUMS
-sha256sum -c --ignore-missing SHA256SUMS && sudo dpkg -i mazetrix_1.8.0_linux_amd64.deb
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.8.1/mazetrix_1.8.1_linux_amd64.deb
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.8.1/SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS && sudo dpkg -i mazetrix_1.8.1_linux_amd64.deb
 
 # RHEL 9 / Rocky 9 / AlmaLinux 9 / Oracle Linux 9 / CentOS Stream 9 (.el9.rpm, GOAMD64=v2)
-sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/download/v1.8.0/mazetrix-1.8.0-1.el9.x86_64.rpm
+sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/download/v1.8.1/mazetrix-1.8.1-1.el9.x86_64.rpm
 
 # RHEL 8 / Rocky 8 / AlmaLinux 8 / Oracle Linux 8 / CentOS 7-8 (.el8.rpm, GOAMD64=v1)
-sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/download/v1.8.0/mazetrix-1.8.0-1.el8.x86_64.rpm
+sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/download/v1.8.1/mazetrix-1.8.1-1.el8.x86_64.rpm
 
 # Alpine Linux (.apk — x86_64 또는 aarch64, OpenRC /etc/init.d/mazetrix 포함)
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.8.0/mazetrix_1.8.0_linux_x86_64.apk
-sudo apk add --allow-untrusted mazetrix_1.8.0_linux_x86_64.apk
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.8.1/mazetrix_1.8.1_linux_x86_64.apk
+sudo apk add --allow-untrusted mazetrix_1.8.1_linux_x86_64.apk
 ```
 
 또는 독립형 정적 바이너리(`linux/amd64`, `linux/arm64`, `darwin/arm64`, `windows/amd64`)를 직접 설치할 수 있습니다:
 
 ```bash
 # 예시: Linux x86_64 (ARM / Apple Silicon에서는 mazetrix-linux-arm64 또는 mazetrix-darwin-arm64 사용)
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.8.0/mazetrix-linux-amd64
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.8.0/SHA256SUMS
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.8.1/mazetrix-linux-amd64
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.8.1/SHA256SUMS
 sha256sum -c --ignore-missing SHA256SUMS && sudo install -m 0755 mazetrix-linux-amd64 /usr/local/bin/mazetrix
 mazetrix selftest -tells
 mazetrix selftest -suspect
@@ -106,8 +106,8 @@ Go 툴체인, Visual Studio, 외부 SDK 없이 PowerShell에서 사전 빌드된
 
 ```powershell
 # 1. 사전 빌드된 Windows x86_64 바이너리 다운로드 및 SHA-256 해시 검증 (Server 2016–2025)
-Invoke-WebRequest -Uri "https://github.com/misecx/mazetrix/releases/download/v1.8.0/mazetrix-windows-amd64.exe" -OutFile .\mazetrix-windows-amd64.exe
-Invoke-WebRequest -Uri "https://github.com/misecx/mazetrix/releases/download/v1.8.0/SHA256SUMS" -OutFile .\SHA256SUMS
+Invoke-WebRequest -Uri "https://github.com/misecx/mazetrix/releases/download/v1.8.1/mazetrix-windows-amd64.exe" -OutFile .\mazetrix-windows-amd64.exe
+Invoke-WebRequest -Uri "https://github.com/misecx/mazetrix/releases/download/v1.8.1/SHA256SUMS" -OutFile .\SHA256SUMS
 $expected = ((Select-String -Path .\SHA256SUMS -Pattern "mazetrix-windows-amd64\.exe$").Line -split '\s+')[0]
 if ((Get-FileHash .\mazetrix-windows-amd64.exe -Algorithm SHA256).Hash.ToLower() -ne $expected.ToLower()) { throw "SHA256 mismatch" }
 

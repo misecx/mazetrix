@@ -3,6 +3,14 @@
 All notable changes to Mazetrix Community Edition (GNU AGPL-3.0) are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.8.1] - 2027-01-02
+
+### Fixed
+- **Stock Nginx `@mazetrix_fallback404` Hard Fail-Open (`0` HTTP 502/504 on Sidecar Outage):** Added `recursive_error_pages on;`, `proxy_intercept_errors on;`, and an internal `@mazetrix_404_failopen` (`return 404;`) handler in `connectors/nginx/mazetrix_addon.conf` so that when optional `404` fallback inspection is enabled and the Sidecar process is stopped or unreachable (`kill -9`), unmapped origin `404` routes continue returning clean `HTTP 404` responses instead of `502`/`504`.
+- **Sandboxed Self-Test & Console Self-Scorecard Diagnostic Isolation:** Isolated ephemeral in-memory diagnostic gateways (`mazetrix selftest -tells`, `mazetrix selftest -scorecard`, and Console `POST /api/v1/selftest/run`) via `EnableSelftestSandbox()` strictly when bound to the internal `demosite.Handler()` test harness.
+- **Docker Compose Healthcheck & ThreadSanitizer (`-race`) Latency Budget Calibration:** Disabled redundant container healthcheck probes on the `demosite` Quickstart service (`docker-compose.yml`) and separated `-race` vs. native latency budgets in `internal/estate` (`S24` statistical anti-fingerprinting audit) so parallel `go test -race` runs remain deterministic under heavy CI CPU load while keeping native median Estate generation at `~3 µs`.
+- **WCAG 2.2 AA Accessible Label Parity & Mobile Narrow-Viewport Layout (`:9090`):** Aligned `aria-label` accessible names with visible SVG/chip text across `#view-command` and `#view-sessions` (`WCAG 2.5.3 Label in Name`), clamped high-conversion bait funnel display (`100% · N×`), and prevented flex height collapse on `<= 960px` mobile viewports.
+
 ## [1.8.0] - 2027-01-02
 
 ### Added
