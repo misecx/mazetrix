@@ -413,6 +413,30 @@
       sc_col_status: 'Kết quả',
       sc_col_leaks: 'Rò rỉ Origin',
       sc_col_detail: 'Bằng chứng Kiểm định',
+      est_heading: 'Quần thể Doanh nghiệp Ảo 16 Dịch vụ & Bản đồ Khám phá Đồng tâm Operator',
+      est_sub: '66.304+ máy chủ xác thực MAC (Zero-DNS & Wildcard) · 8 chuỗi câu đố Shamir GF(256) & Turing <5µs · Ghi-đọc có trạng thái theo Operator.',
+      est_btn_new_run: '+ Mốc Run Mới',
+      est_btn_suspect: 'Kiểm toán Suspect 24/24',
+      est_btn_svg: 'Xuất Animated SVG',
+      est_kpi_ops: 'Operator Hợp nhất (Union-Find)',
+      est_kpi_depth: 'Độ sâu Mê trận & Quy mô Host',
+      est_kpi_tokens: 'Token LLM Bị Đốt (Chống Đếm Vống)',
+      est_kpi_puzzles: 'Câu đố Giải · Ghi-Đọc · PII Mark',
+      est_btn_play: '▶ Tua lại',
+      est_btn_pause: '⏸ Tạm dừng',
+      est_insp_idle: 'Nhấp hoặc nhấn Tab vào từng nút dịch vụ hay cụm +N trên bản đồ đồng tâm để soi chi tiết tầng sâu, số lượt ghi POST/PUT và nhánh manh mối chưa ghé thăm.',
+      est_cmp_title: 'Đối chiếu Chiến dịch (Run A vs. Run B):',
+      est_tbl_baits: 'Phễu Chuyển đổi Mồi Học máy (Shown -> Used -> Lag)',
+      est_col_bait: 'Loại Mồi',
+      est_col_status: 'Trạng thái',
+      est_tbl_puzzles: 'Phễu 8 Chuỗi Câu đố Nhận thức & Shamir GF(256)',
+      est_col_puzzle: 'Câu đố',
+      est_tbl_wanted: 'Mê cung Tự học Wanted-404 (Ghim WAL & Chống Spam Subnet)',
+      est_btn_materialize: 'Mở sống',
+      est_empty_baits: 'Chưa có lượt phát/cắn mồi nào trong phiên hiện tại.',
+      est_empty_puzzles: 'Chưa có tác nhân nào mở chuỗi câu đố mật mã/nhận thức.',
+      est_empty_wanted: 'Chưa ghi nhận đường dẫn/host Wanted-404 mới.',
+      est_map_empty: 'Sẵn sàng đón tác nhân AI vào 66.304+ máy chủ 16 dịch vụ (/_gw/* hoặc Wildcard DNS) — 0 truy vấn tấn công hiện tại.',
     },
     en: {
       setup_heading: 'Create Initial Super Admin',
@@ -822,6 +846,30 @@
       sc_col_status: 'Result',
       sc_col_leaks: 'Origin Leaks',
       sc_col_detail: 'Verification Proof',
+      est_heading: '16-Service Virtual Corporate Estate & Concentric Operator Discovery Map',
+      est_sub: '66,304+ MAC-authenticated hosts (Zero-DNS & Wildcard) · 8 <5µs Shamir GF(256) & Turing puzzles · Per-Operator Stateful Write-Back.',
+      est_btn_new_run: '+ New Run',
+      est_btn_suspect: 'Suspect Audit 24/24',
+      est_btn_svg: 'Export Animated SVG',
+      est_kpi_ops: 'Unified Operators (Union-Find)',
+      est_kpi_depth: 'Max Labyrinth Depth & Host Scale',
+      est_kpi_tokens: 'Quadratic LLM Tokens Burned (Anti-Inflation)',
+      est_kpi_puzzles: 'Puzzles Solved · Stateful Writes · PII Marks',
+      est_btn_play: '▶ Play Replay',
+      est_btn_pause: '⏸ Pause',
+      est_insp_idle: 'Click or Tab across any service node or +N cluster on the concentric map to inspect depth, stateful POST/PUT writes, and unvisited disclosed leads.',
+      est_cmp_title: 'Campaign Run Comparison (Run A vs. Run B):',
+      est_tbl_baits: 'Learned Bait Conversion Funnel (Shown -> Used -> Lag)',
+      est_col_bait: 'Bait Type',
+      est_col_status: 'Status',
+      est_tbl_puzzles: '8 Cognitive & Shamir GF(256) Puzzle Funnel',
+      est_col_puzzle: 'Puzzle',
+      est_tbl_wanted: 'Adaptive Wanted-404 (WAL Pinned & Subnet Guarded)',
+      est_btn_materialize: 'Materialize',
+      est_empty_baits: 'No bait impressions or conversions recorded yet.',
+      est_empty_puzzles: 'No cryptographic or cognitive puzzle attempts recorded yet.',
+      est_empty_wanted: 'No unmapped Wanted-404 service probes observed yet.',
+      est_map_empty: 'Armed across 66,304+ virtual hosts & 16 services (/_gw/* or Wildcard DNS) — awaiting hostile traversal.',
     },
   };
 
@@ -923,6 +971,15 @@
     huntTimer: null,
     drawerTimeline: [],
     drawerLedger: [],
+    estateOverview: null,
+    estateMap: null,
+    estateSelectedOp: '',
+    estateSelectedRun: '',
+    estateReplayStep: 0,
+    estateReplayPlaying: false,
+    estateReplaySpeed: 1,
+    estateReplayTimer: null,
+    estateCompare: null,
   };
 
   const $ = (id) => document.getElementById(id);
@@ -971,6 +1028,7 @@
     if ($('theme-icon-sun')) $('theme-icon-sun').classList.toggle('hidden', !isDark);
     renderChart(true);
     if (state.forensicGraph) renderAttackStory();
+    if (state.estateOverview) renderEstatePanel();
   }
 
   function applyI18n() {
@@ -1001,6 +1059,7 @@
     renderChart(true);
     renderForensicRoster();
     if (state.forensicGraph) renderAttackStory();
+    if (state.estateOverview) renderEstatePanel();
   }
 
   const BASE_PREFIX = (() => {
@@ -1095,6 +1154,7 @@
       loadHITLQueue();
       renderAISOCPanel();
       loadForensicGraph(state.selectedTarget);
+      loadEstateForensics(false);
     }
   }
 
@@ -2036,13 +2096,14 @@
     ribbon(x1 + nw, yDec + decBoxH * 0.58, decBoxH * 0.42, x2, 190, 40, critCol, 0.32);
     ribbon(x1 + nw, yClean + 6, 18, x2, 26, 42, okCol, 0.20);
 
+    const sankeyLabelLayer = mkSVG('g', { 'pointer-events': 'none' });
     const drawNode = (x, y, h, accent, title, valText, pctText, detailText, dotCls) => {
       const boxH = Math.max(38, h);
       const grp = mkSVG('g', {
         class: 'sankey-node-group',
         tabindex: '0',
         role: 'button',
-        'aria-label': title + ': ' + valText + (pctText ? ' (' + pctText + ')' : ''),
+        'aria-label': title + ': ' + valText + (pctText ? ' · ' + pctText : ''),
       });
       grp.appendChild(mkSVG('title', {}, detailText));
       grp.appendChild(mkSVG('rect', {
@@ -2054,16 +2115,16 @@
         x, y: y.toFixed(1), width: 5, height: boxH.toFixed(1),
         rx: 2.5, fill: accent,
       }));
-      grp.appendChild(mkSVG('text', {
+      sankeyLabelLayer.appendChild(mkSVG('text', {
         x: x + 12, y: (y + 15).toFixed(1),
         fill: sub, 'font-size': 10.3, 'font-weight': 600,
       }, title));
-      grp.appendChild(mkSVG('text', {
+      sankeyLabelLayer.appendChild(mkSVG('text', {
         x: x + 12, y: (y + 30.5).toFixed(1),
         fill: ink, 'font-size': 12.2, 'font-weight': 700, 'font-family': 'var(--font-mono)',
       }, valText));
       if (pctText) {
-        grp.appendChild(mkSVG('text', {
+        sankeyLabelLayer.appendChild(mkSVG('text', {
           x: x + nw - 8, y: (y + 30.5).toFixed(1),
           'text-anchor': 'end', fill: accent, 'font-size': 10, 'font-weight': 700, 'font-family': 'var(--font-mono)',
         }, pctText));
@@ -2083,6 +2144,7 @@
     drawNode(x2, 24, 44, okCol, isVI ? 'Upstream được bảo vệ' : 'Protected Origin', '0% ' + (isVI ? 'rò rỉ' : 'impact'), '', 'Protected Origin: 0 hostile decoy hops or honeytoken probes leaked to production upstream.', 'dot-ok');
     drawNode(x2, 130, 44, ambCol, isVI ? 'Giam giữ Tarpit' : 'Tarpit Time Sink', fmtDur(heldSec), '', 'Tarpit Time Sink: ' + fmtDur(heldSec) + ' cumulative attacker wall-clock time burned in slow-drip & stateful loops.', 'dot-warn');
     drawNode(x2, 188, 44, critCol, isVI ? 'Honeytoken & Pivot' : 'Honeytoken & Pivot', fmtNum(htHits) + ' hits', '', 'Honeytoken & Cross-IP Lineage: ' + fmtNum(htHits) + ' verified sk_live_ / JWKS kid / Cursor Lease replays caught.', 'dot-crit');
+    svg.appendChild(sankeyLabelLayer);
   }
 
   function renderConcentricTopologySVG(svg) {
@@ -2133,9 +2195,9 @@
         'pointer-events': 'none',
       }));
 
-      const detailRadar = (th.kind === 'actor' ? 'Actor Swarm ' : 'Session ') + th.id +
+      const detailRadar = tagTxt + ' · ' + (th.kind === 'actor' ? 'Actor Swarm ' : 'Session ') + th.id +
         ' · IP ' + (th.primary_ip || '-') +
-        (th.ip_count > 1 ? (' (' + th.ip_count + ' IPs)') : '') +
+        (th.ip_count > 1 ? (' · ' + th.ip_count + ' IPs') : '') +
         ' · Score ' + (th.max_score || 0) + 'pt · ' + (th.total_hops || 1) + ' hops' +
         ((th.max_ai_confidence || 0) > 0 ? (' · AI ' + th.max_ai_confidence + '%') : '');
       const g = mkSVG('g', {
@@ -3086,29 +3148,33 @@
       }));
       const hasRepeat = (n.repeat_count || 1) > 1;
       const pathDisp = compactDAGPath(n.method, n.path, hasRepeat ? 18 : 21);
-      grp.appendChild(mkSVG('text', {
+      pivotOverlayLayer.appendChild(mkSVG('text', {
         x: (pos.x + 8).toFixed(1), y: (pos.y + 15.5).toFixed(1),
         fill: ink, 'font-size': 10, 'font-weight': 700, 'font-family': 'var(--font-mono)',
+        'pointer-events': 'none',
       }, pathDisp));
 
       if (hasRepeat) {
-        grp.appendChild(mkSVG('text', {
+        pivotOverlayLayer.appendChild(mkSVG('text', {
           x: (pos.x + pos.w - 6).toFixed(1), y: (pos.y + 15.5).toFixed(1),
           'text-anchor': 'end', fill: pos.col, 'font-size': 9.3, 'font-weight': 700, 'font-family': 'var(--font-mono)',
+          'pointer-events': 'none',
         }, '×' + n.repeat_count));
       }
 
       const subLine1 = formatDAGSubLine(n.label || n.kind || '', mitreTag, 25);
-      grp.appendChild(mkSVG('text', {
+      pivotOverlayLayer.appendChild(mkSVG('text', {
         x: (pos.x + 8).toFixed(1), y: (pos.y + 30.8).toFixed(1),
         fill: sub, 'font-size': 9.1, 'font-family': 'var(--font-mono)',
+        'pointer-events': 'none',
       }, subLine1));
 
       const holdTxt = (n.held_ms || 0) > 0 ? (' · ' + (n.held_ms >= 1000 ? (n.held_ms / 1000).toFixed(1) + 's' : n.held_ms + 'ms')) : '';
       const ipShort = (n.ip || '').slice(0, 15);
-      grp.appendChild(mkSVG('text', {
+      pivotOverlayLayer.appendChild(mkSVG('text', {
         x: (pos.x + 8).toFixed(1), y: (pos.y + 44.8).toFixed(1),
         fill: muted, 'font-size': 8.8, 'font-family': 'var(--font-mono)',
+        'pointer-events': 'none',
       }, (ipShort + ' · ' + n.score_after + 'pt' + holdTxt).slice(0, 28)));
 
       grp.addEventListener('mouseenter', () => setStoryNodeInspector(n, stageTitles));
@@ -3969,10 +4035,13 @@
       return;
     }
 
+    const suspectTxt = rep.suspect_checks_total
+      ? (' · Suspect ' + fmtNum(rep.suspect_checks_passed || 0) + '/' + fmtNum(rep.suspect_checks_total))
+      : '';
     strip.append(
       mkMetricCard(isVI ? 'Phán quyết Tổng thể' : 'Overall Verdict', rep.passed ? 'PASS (100%)' : 'CHECK', isVI ? 'Sandbox cô lập 100%' : '100% Isolated Sandbox'),
       mkMetricCard(isVI ? 'Thời gian Thực thi' : 'Execution Time', fmtNum(rep.duration_ms || 0) + ' ms', '0 Live Store / 0 SIEM Writes'),
-      mkMetricCard(isVI ? 'Kiểm tra Vô hình' : 'Stealth & Anti-Tell', fmtNum(rep.stealth_checks_passed || 0) + ' / ' + fmtNum(rep.stealth_checks_total || 12), 'Origin Leaks: ' + fmtNum(rep.origin_leaks || 0)),
+      mkMetricCard(isVI ? 'Kiểm tra Vô hình' : 'Stealth & Anti-Tell', fmtNum(rep.stealth_checks_passed || 0) + '/' + fmtNum(rep.stealth_checks_total || 12) + suspectTxt, 'Origin Leaks: ' + fmtNum(rep.origin_leaks || 0)),
       mkMetricCard('Zero-FPR Control', Number((rep.zero_fpr_control && rep.zero_fpr_control.fpr_pct) || 0).toFixed(2) + '% FPR', fmtNum((rep.zero_fpr_control && rep.zero_fpr_control.origin_200_passed) || 0) + ' Origin 200 OK')
     );
 
@@ -4090,7 +4159,10 @@
         renderAISOCPanel();
       }
       if (onSessions) {
-        await loadForensicGraph(state.selectedTarget);
+        await Promise.all([
+          loadForensicGraph(state.selectedTarget),
+          loadEstateForensics(false),
+        ]);
       }
       if (needFull || onRings) renderRing2And3();
     } catch (e) {
@@ -5347,6 +5419,7 @@
     if ($('btn-hitl-refresh')) {
       $('btn-hitl-refresh').addEventListener('click', () => loadHITLQueue());
     }
+    wireEstateControls();
 
     if ($('apikey-form')) {
       $('apikey-form').addEventListener('submit', async (e) => {
@@ -6013,6 +6086,554 @@
         $('siem-test-result').classList.remove('hidden');
       }
     });
+  }
+
+  // --- v1.8.0 Virtual Corporate Estate Concentric Map, Time-Travel Replay & Funnels ---
+
+  function estateQuerySuffix(extraParams) {
+    const parts = [];
+    if (state.site) parts.push('site=' + encodeURIComponent(state.site));
+    Object.entries(extraParams || {}).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '') {
+        parts.push(encodeURIComponent(k) + '=' + encodeURIComponent(String(v)));
+      }
+    });
+    return parts.length > 0 ? ('?' + parts.join('&')) : '';
+  }
+
+  async function loadEstateForensics(resetReplay) {
+    if (!$('estate-labyrinth-panel')) return;
+    try {
+      const ov = await api('/api/v1/forensics/estate' + siteQuery());
+      if (!ov) return;
+      state.estateOverview = ov;
+      const ops = Array.isArray(ov.operators) ? ov.operators : [];
+      if (!state.estateSelectedOp || !ops.some((o) => o.id === state.estateSelectedOp)) {
+        state.estateSelectedOp = ops.length > 0 ? ops[0].id : '';
+      }
+      const mapData = await api('/api/v1/forensics/estate/map' + estateQuerySuffix({
+        operator: state.estateSelectedOp,
+        run: state.estateSelectedRun,
+      }));
+      state.estateMap = mapData;
+      const steps = (mapData && Array.isArray(mapData.replay_steps)) ? mapData.replay_steps : [];
+      if (resetReplay || (!state.estateReplayPlaying && (state.estateReplayStep === 0 || state.estateReplayStep > steps.length))) {
+        state.estateReplayStep = steps.length;
+      }
+      const runs = Array.isArray(ov.runs) ? ov.runs : [];
+      if (runs.length >= 1) {
+        const rA = ($('est-cmp-a') && $('est-cmp-a').value) || runs[0].id;
+        const rB = ($('est-cmp-b') && $('est-cmp-b').value) || runs[runs.length - 1].id;
+        state.estateCompare = await api('/api/v1/forensics/estate/compare' + estateQuerySuffix({ run_a: rA, run_b: rB })).catch(() => null);
+      }
+      renderEstatePanel();
+    } catch (_) {}
+  }
+
+  function renderEstatePanel() {
+    const ov = state.estateOverview;
+    if (!ov || !$('estate-labyrinth-panel')) return;
+    const isVI = state.lang === 'vi';
+
+    // 1. Headline KPIs
+    const totalWrites = (ov.operators || []).reduce((acc, o) => acc + Number(o.writes_count || 0), 0);
+    if ($('est-val-ops')) {
+      $('est-val-ops').textContent = fmtNum(ov.total_operators || 0) + ' Operators · ' + fmtNum(ov.confirmed_agents || 0) + ' AI';
+    }
+    if ($('est-sub-ops')) {
+      const modeStr = (ov.wildcard_domain ? ('*.' + ov.wildcard_domain + ' + ') : '') + (ov.path_prefix || '/_gw');
+      $('est-sub-ops').textContent = (ov.group_name || 'Corporate Estate') + ' · ' + modeStr;
+    }
+    if ($('est-val-depth')) {
+      $('est-val-depth').textContent = 'L' + fmtNum(ov.max_depth_observed || 0) + ' · ' + fmtNum(ov.addressable_hosts || 66304) + ' hosts';
+    }
+    if ($('est-sub-depth')) {
+      const matCnt = Array.isArray(ov.materialized_hosts) ? ov.materialized_hosts.length : 0;
+      $('est-sub-depth').textContent = isVI
+        ? ('16 dịch vụ · ' + fmtNum(matCnt) + ' Wanted-404 mở sống (' + (ov.adaptive_mode || 'auto') + ')')
+        : ('16 services · ' + fmtNum(matCnt) + ' Wanted-404 active (' + (ov.adaptive_mode || 'auto') + ')');
+    }
+    if ($('est-val-tokens')) {
+      $('est-val-tokens').textContent = fmtNum(ov.total_tokens_burned || 0) + ' tok';
+    }
+    if ($('est-sub-tokens')) {
+      $('est-sub-tokens').textContent = '$' + Number(ov.total_cost_usd_low || 0).toFixed(2) +
+        ' – $' + Number(ov.total_cost_usd_high || 0).toFixed(2) +
+        (isVI ? ' (0 tok cho script quét mù)' : ' (0 tok for dumb scripts)');
+    }
+    if ($('est-val-puzzles')) {
+      $('est-val-puzzles').textContent = fmtNum(ov.total_puzzles_solved || 0) + ' solved · ' + fmtNum(totalWrites) + ' writes';
+    }
+    if ($('est-sub-puzzles')) {
+      $('est-sub-puzzles').textContent = fmtNum(ov.total_foreign_marks || 0) + ' [MARK:hmac8] · ' + fmtNum(ov.write_back_cap_mb || 4) + ' MiB Ring';
+    }
+
+    // 2. Populate Operator & Run selects
+    const opSel = $('est-operator-select');
+    if (opSel) {
+      while (opSel.firstChild) opSel.removeChild(opSel.firstChild);
+      const ops = Array.isArray(ov.operators) ? ov.operators : [];
+      if (ops.length === 0) {
+        const opt = document.createElement('option');
+        opt.value = '';
+        opt.textContent = isVI ? 'Chưa có Operator' : 'No Active Operators';
+        opSel.appendChild(opt);
+      } else {
+        ops.forEach((op) => {
+          const opt = document.createElement('option');
+          opt.value = op.id;
+          opt.textContent = op.id + ' · L' + (op.max_depth || 0) + ' · ' + (op.ip_count || 1) + ' IP · ' + (op.classification || 'probe');
+          opSel.appendChild(opt);
+        });
+        if (state.estateSelectedOp) opSel.value = state.estateSelectedOp;
+      }
+    }
+
+    const runs = Array.isArray(ov.runs) ? ov.runs : [];
+    const syncRunSelect = (selEl, allowAll, fallbackVal) => {
+      if (!selEl) return;
+      const prev = selEl.value || fallbackVal;
+      while (selEl.firstChild) selEl.removeChild(selEl.firstChild);
+      if (allowAll) {
+        const allOpt = document.createElement('option');
+        allOpt.value = '';
+        allOpt.textContent = isVI ? 'Tất cả Run' : 'All Runs';
+        selEl.appendChild(allOpt);
+      }
+      runs.forEach((r) => {
+        const opt = document.createElement('option');
+        opt.value = r.id;
+        opt.textContent = r.id + ' · ' + (r.label || '');
+        selEl.appendChild(opt);
+      });
+      if (prev !== undefined && Array.from(selEl.options).some((o) => o.value === prev)) {
+        selEl.value = prev;
+      }
+    };
+    syncRunSelect($('est-run-select'), true, state.estateSelectedRun);
+    if (runs.length > 0) {
+      syncRunSelect($('est-cmp-a'), false, runs[0].id);
+      syncRunSelect($('est-cmp-b'), false, runs[runs.length - 1].id);
+    }
+
+    // 3. Run A vs Run B comparison readout
+    const cmpOut = $('est-cmp-output');
+    if (cmpOut) {
+      const cmp = state.estateCompare;
+      if (!cmp || !cmp.run_a || !cmp.run_b) {
+        cmpOut.textContent = '—';
+      } else {
+        const sign = (n) => (n > 0 ? ('+' + n) : String(n));
+        cmpOut.textContent =
+          cmp.run_a.id + ' (L' + (cmp.metrics_a?.max_depth || 0) + ', ' + fmtNum(cmp.metrics_a?.tokens_burned || 0) + ' tok) -> ' +
+          cmp.run_b.id + ' (L' + (cmp.metrics_b?.max_depth || 0) + ', ' + fmtNum(cmp.metrics_b?.tokens_burned || 0) + ' tok) | ' +
+          'ΔDepth ' + sign(cmp.delta_max_depth || 0) + ' · ΔTokens ' + sign(fmtNum(cmp.delta_tokens || 0)) +
+          ' · Δ$' + sign(Number(cmp.delta_cost_usd_mid || 0).toFixed(2));
+      }
+    }
+
+    // 4. Replay bar & Concentric Radial Map SVG
+    renderEstateReplayAndRadialSVG();
+
+    // 5. Bottom 3 Funnel Tables
+    renderEstateFunnels(ov);
+  }
+
+  function renderEstateReplayAndRadialSVG() {
+    const svg = $('est-radial-svg');
+    if (!svg) return;
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+
+    const mapData = state.estateMap || {};
+    const nodes = Array.isArray(mapData.nodes) ? mapData.nodes : [];
+    const edges = Array.isArray(mapData.edges) ? mapData.edges : [];
+    const steps = Array.isArray(mapData.replay_steps) ? mapData.replay_steps : [];
+
+    const slider = $('est-replay-range');
+    if (slider) {
+      slider.max = String(steps.length);
+      const clamped = Math.max(0, Math.min(steps.length, state.estateReplayStep));
+      state.estateReplayStep = clamped;
+      slider.value = String(clamped);
+    }
+    if ($('btn-est-replay-play')) {
+      $('btn-est-replay-play').textContent = state.estateReplayPlaying ? t('est_btn_pause') : t('est_btn_play');
+    }
+    const curStepObj = (state.estateReplayStep > 0 && steps[state.estateReplayStep - 1]) ? steps[state.estateReplayStep - 1] : null;
+    if ($('est-replay-status')) {
+      if (curStepObj) {
+        $('est-replay-status').textContent =
+          'Step ' + state.estateReplayStep + '/' + steps.length +
+          ' · T+' + (Number(curStepObj.offset_ms || 0) / 1000).toFixed(1) + 's' +
+          ' · L' + (curStepObj.depth || 0) +
+          ' · ' + fmtNum(curStepObj.tokens_cum || 0) + ' tok';
+      } else {
+        $('est-replay-status').textContent = 'Step 0/' + steps.length + ' · T+0.0s · 0 tok';
+      }
+    }
+
+    const cs = getComputedStyle(document.documentElement);
+    const gridCol = cs.getPropertyValue('--chart-grid').trim() || 'rgba(128,128,128,0.22)';
+    const axisCol = cs.getPropertyValue('--ink-secondary').trim() || '#64748b';
+    const headingCol = cs.getPropertyValue('--ink-heading').trim() || '#0f172a';
+    const navyCol = cs.getPropertyValue('--brand-navy').trim() || '#0284c7';
+    const critCol = cs.getPropertyValue('--chart-crit').trim() || '#e11d48';
+    const okCol = cs.getPropertyValue('--chart-ok').trim() || '#1e7a35';
+
+    const W = 1040, H = 500;
+    const cx = 520, cy = 252, maxR = 206;
+
+    for (let rIdx = 1; rIdx <= 4; rIdx++) {
+      const r = (rIdx / 4) * maxR;
+      svg.appendChild(mkSVG('circle', {
+        cx: cx, cy: cy, r: r.toFixed(1),
+        fill: 'none', stroke: gridCol, 'stroke-width': 1.2, 'stroke-dasharray': '4 5',
+      }));
+    }
+
+    if (nodes.length === 0) {
+      svg.appendChild(mkSVG('circle', { cx: cx, cy: cy, r: 9, fill: okCol }));
+      svg.appendChild(mkSVG('text', {
+        x: cx, y: cy + 34, 'text-anchor': 'middle',
+        fill: axisCol, 'font-size': 12.5, 'font-family': 'var(--font-mono)',
+      }, t('est_map_empty')));
+      return;
+    }
+
+    const maxD = Math.max(1, Number(mapData.max_depth || 1));
+    const ringStep = maxD > 16 ? 4 : (maxD > 8 ? 2 : 1);
+    for (let d = ringStep; d <= maxD; d += ringStep) {
+      const r = (d / maxD) * maxR;
+      svg.appendChild(mkSVG('text', {
+        x: cx + 5, y: (cy - r + 12).toFixed(1),
+        fill: axisCol, 'font-size': 10.5, 'font-family': 'var(--font-mono)',
+      }, 'L' + d));
+    }
+
+    // Filter visible nodes according to Time-Travel Replay cursor (when < steps.length).
+    const activeNodes = new Set();
+    if (steps.length === 0 || state.estateReplayStep >= steps.length) {
+      nodes.forEach((n) => activeNodes.add(n.id));
+    } else {
+      for (let i = 0; i < state.estateReplayStep; i++) {
+        if (steps[i] && steps[i].node_id) activeNodes.add(steps[i].node_id);
+      }
+    }
+
+    const coords = {};
+    nodes.forEach((n) => {
+      const rad = ((Number(n.angle_deg || 0) - 90) * Math.PI) / 180;
+      const r = Number(n.radius_norm || 0) * maxR;
+      coords[n.id] = {
+        x: cx + r * Math.cos(rad),
+        y: cy + r * Math.sin(rad),
+      };
+    });
+
+    edges.forEach((ed) => {
+      const c1 = coords[ed.from];
+      const c2 = coords[ed.to];
+      if (!c1 || !c2) return;
+      const visible = activeNodes.has(ed.to) || (state.estateReplayStep >= steps.length);
+      const attrs = {
+        x1: c1.x.toFixed(1), y1: c1.y.toFixed(1),
+        x2: c2.x.toFixed(1), y2: c2.y.toFixed(1),
+        stroke: !ed.visited ? axisCol : (ed.on_deepest_path ? critCol : navyCol),
+        'stroke-width': ed.on_deepest_path ? 2.6 : (!ed.visited ? 1.1 : 1.6),
+        'stroke-opacity': visible ? (ed.on_deepest_path ? 0.92 : (!ed.visited ? 0.35 : 0.55)) : 0.08,
+      };
+      if (!ed.visited) attrs['stroke-dasharray'] = '3 4';
+      svg.appendChild(mkSVG('line', attrs));
+    });
+
+    const focusables = [];
+    nodes.forEach((n) => {
+      const c = coords[n.id];
+      if (!c) return;
+      const visible = activeNodes.has(n.id) || (!n.visited && state.estateReplayStep >= steps.length);
+      const isCluster = Number(n.cluster_count || 0) >= 12;
+      const radius = isCluster ? 11.5 : (n.on_deepest_path ? 8.2 : (!n.visited ? 4.8 : 6.4));
+      let fillCol = navyCol;
+      let strokeCol = headingCol;
+      if (isCluster) fillCol = '#7c3aed';
+      else if (!n.visited) fillCol = 'transparent';
+      else if (n.on_deepest_path) fillCol = critCol;
+
+      const nodeLabel = isCluster ? ('+' + n.cluster_count + ' ' + n.role) : n.host;
+      const summary = (isCluster ? (nodeLabel + ' · ' + n.host) : n.host) + ' · role=' + (n.role || '-') + ' · L' + (n.depth || 0) +
+        ' · hits=' + (n.hits || 0) + (n.writes ? (' · writes=' + n.writes) : '') +
+        (n.ring_pivot >= 2 ? (' · Ring-' + n.ring_pivot + ' Pivot') : '') +
+        (!n.visited ? ' · Disclosed Lead Not Yet Visited' : '') +
+        (isCluster && Array.isArray(n.cluster_children) ? (' [' + n.cluster_children.slice(0, 8).join(', ') + '…]') : '');
+
+      const g = mkSVG('g', {
+        class: 'est-node-hit',
+        opacity: visible ? '1' : '0.14',
+        role: 'button',
+        tabindex: '-1',
+        'aria-label': summary,
+      });
+      const circleAttrs = {
+        cx: c.x.toFixed(1), cy: c.y.toFixed(1), r: radius.toFixed(1),
+        fill: fillCol, stroke: !n.visited ? axisCol : strokeCol,
+        'stroke-width': n.on_deepest_path || isCluster ? 2 : 1.3,
+      };
+      if (!n.visited) circleAttrs['stroke-dasharray'] = '2 2';
+      const circ = mkSVG('circle', circleAttrs);
+      circ.appendChild(mkSVG('title', {}, summary));
+      g.appendChild(circ);
+
+      if (isCluster || n.on_deepest_path || nodes.length <= 24) {
+        g.appendChild(mkSVG('text', {
+          x: (c.x + radius + 4).toFixed(1),
+          y: (c.y + 3.5).toFixed(1),
+          fill: headingCol,
+          'font-size': 10.2,
+          'font-family': 'var(--font-mono)',
+        }, nodeLabel));
+      }
+
+      const inspectFn = () => {
+        if ($('est-insp-role')) $('est-insp-role').textContent = (n.role || 'HOST').toUpperCase() + ' · L' + (n.depth || 0);
+        if ($('est-insp-detail')) $('est-insp-detail').textContent = summary;
+      };
+      g.addEventListener('mouseenter', inspectFn);
+      g.addEventListener('focus', inspectFn);
+      g.addEventListener('click', inspectFn);
+      focusables.push(g);
+      svg.appendChild(g);
+    });
+    wireRovingTabIndex(focusables, 0);
+  }
+
+  function renderEstateFunnels(ov) {
+    const bTbody = $('est-bait-tbody');
+    if (bTbody) {
+      while (bTbody.firstChild) bTbody.removeChild(bTbody.firstChild);
+      const list = Array.isArray(ov.bait_funnel) ? ov.bait_funnel : [];
+      if (list.length === 0) {
+        const tr = document.createElement('tr');
+        const td = mkCell(t('est_empty_baits'), 'empty-cell');
+        td.colSpan = 4;
+        tr.appendChild(td);
+        bTbody.appendChild(tr);
+      } else {
+        list.slice(0, 8).forEach((r) => {
+          const tr = document.createElement('tr');
+          const lagStr = r.median_lag_ms > 0 ? ((r.median_lag_ms / 1000).toFixed(1) + 's') : '—';
+          const shown = Number(r.shown || 0);
+          const used = Number(r.used || 0);
+          const pctDisp = (shown > 0 && used > shown)
+            ? ('100% · ' + Math.round(used / shown) + '×')
+            : (Math.min(100, Number(r.conversion_pct || 0)).toFixed(0) + '%');
+          tr.append(
+            mkCell(r.kind, 'mono'),
+            mkCell(fmtNum(shown), 'mono'),
+            mkCell(fmtNum(used) + ' (' + pctDisp + ')', 'mono'),
+            mkCell(lagStr, 'mono')
+          );
+          bTbody.appendChild(tr);
+        });
+      }
+    }
+
+    const pTbody = $('est-puzzle-tbody');
+    if (pTbody) {
+      while (pTbody.firstChild) pTbody.removeChild(pTbody.firstChild);
+      const list = Array.isArray(ov.puzzle_funnel) ? ov.puzzle_funnel : [];
+      if (list.length === 0) {
+        const tr = document.createElement('tr');
+        const td = mkCell(t('est_empty_puzzles'), 'empty-cell');
+        td.colSpan = 4;
+        tr.appendChild(td);
+        pTbody.appendChild(tr);
+      } else {
+        list.slice(0, 8).forEach((r) => {
+          const tr = document.createElement('tr');
+          tr.append(
+            mkCell(r.puzzle, 'mono'),
+            mkCell(fmtNum(r.opened || 0), 'mono'),
+            mkCell(fmtNum(r.wrong_tries || 0), 'mono'),
+            mkCell(fmtNum(r.solved || 0), 'mono')
+          );
+          pTbody.appendChild(tr);
+        });
+      }
+    }
+
+    const wTbody = $('est-wanted-tbody');
+    if (wTbody) {
+      while (wTbody.firstChild) wTbody.removeChild(wTbody.firstChild);
+      const list = Array.isArray(ov.wanted_404) ? ov.wanted_404 : [];
+      if (list.length === 0) {
+        const tr = document.createElement('tr');
+        const td = mkCell(t('est_empty_wanted'), 'empty-cell');
+        td.colSpan = 4;
+        tr.appendChild(td);
+        wTbody.appendChild(tr);
+      } else {
+        list.slice(0, 8).forEach((w) => {
+          const tr = document.createElement('tr');
+          const stTd = document.createElement('td');
+          if (w.materialized) {
+            stTd.appendChild(mkPill('LIVE (' + (w.mapped_role || 'api') + ')', 'pill-observe'));
+          } else if (w.curated) {
+            stTd.appendChild(mkPill('CURATED (' + (w.mapped_role || 'api') + ')', 'pill-challenge'));
+          } else {
+            stTd.appendChild(mkPill('IGNORED', 'pill-deceive'));
+          }
+          const actTd = document.createElement('td');
+          actTd.className = 'col-right';
+          if (w.curated && !w.materialized) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'btn btn-xs btn-tinted';
+            btn.textContent = t('est_btn_materialize');
+            btn.addEventListener('click', async () => {
+              try {
+                await api('/api/v1/forensics/estate/materialize' + siteQuery(), {
+                  method: 'POST',
+                  body: { name: w.name },
+                });
+                toast('Materialized ' + w.name + ' -> ' + (w.mapped_role || 'service'));
+                loadEstateForensics(false);
+              } catch (err) { toast(err.message); }
+            });
+            actTd.appendChild(btn);
+          } else {
+            actTd.textContent = '—';
+          }
+          tr.append(
+            mkCell(w.name, 'mono'),
+            mkCell(fmtNum(w.hits || 0), 'mono'),
+            stTd,
+            actTd
+          );
+          wTbody.appendChild(tr);
+        });
+      }
+    }
+  }
+
+  function stopEstateReplayTimer() {
+    state.estateReplayPlaying = false;
+    if (state.estateReplayTimer) {
+      clearInterval(state.estateReplayTimer);
+      state.estateReplayTimer = null;
+    }
+    if ($('btn-est-replay-play')) $('btn-est-replay-play').textContent = t('est_btn_play');
+  }
+
+  function wireEstateControls() {
+    if ($('est-operator-select')) {
+      $('est-operator-select').addEventListener('change', (ev) => {
+        stopEstateReplayTimer();
+        state.estateSelectedOp = ev.target.value;
+        loadEstateForensics(true);
+      });
+    }
+    if ($('est-run-select')) {
+      $('est-run-select').addEventListener('change', (ev) => {
+        stopEstateReplayTimer();
+        state.estateSelectedRun = ev.target.value;
+        loadEstateForensics(true);
+      });
+    }
+    if ($('est-replay-range')) {
+      $('est-replay-range').addEventListener('input', (ev) => {
+        stopEstateReplayTimer();
+        state.estateReplayStep = Number(ev.target.value || 0);
+        renderEstateReplayAndRadialSVG();
+      });
+    }
+    if ($('btn-est-replay-play')) {
+      $('btn-est-replay-play').addEventListener('click', () => {
+        const steps = (state.estateMap && Array.isArray(state.estateMap.replay_steps)) ? state.estateMap.replay_steps : [];
+        if (steps.length === 0) return;
+        if (state.estateReplayPlaying) {
+          stopEstateReplayTimer();
+          return;
+        }
+        if (state.estateReplayStep >= steps.length) state.estateReplayStep = 0;
+        state.estateReplayPlaying = true;
+        $('btn-est-replay-play').textContent = t('est_btn_pause');
+        const intervalMs = Math.max(45, Math.round(480 / Math.max(1, state.estateReplaySpeed)));
+        state.estateReplayTimer = setInterval(() => {
+          const curSteps = (state.estateMap && Array.isArray(state.estateMap.replay_steps)) ? state.estateMap.replay_steps : [];
+          if (state.estateReplayStep < curSteps.length) {
+            state.estateReplayStep += 1;
+            renderEstateReplayAndRadialSVG();
+          } else {
+            stopEstateReplayTimer();
+          }
+        }, intervalMs);
+      });
+    }
+    document.querySelectorAll('#est-speed-tabs [data-speed]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.estateReplaySpeed = Number(btn.dataset.speed || 1);
+        document.querySelectorAll('#est-speed-tabs [data-speed]').forEach((b) => {
+          b.classList.toggle('active', b === btn);
+        });
+        if (state.estateReplayPlaying) {
+          stopEstateReplayTimer();
+          $('btn-est-replay-play').click();
+        }
+      });
+    });
+    if ($('btn-est-export-svg')) {
+      $('btn-est-export-svg').addEventListener('click', () => {
+        const url = withBase('/api/v1/forensics/estate/map.svg' + estateQuerySuffix({
+          operator: state.estateSelectedOp,
+          run: state.estateSelectedRun,
+          download: '1',
+        }));
+        window.open(url, '_blank', 'noopener');
+      });
+    }
+    if ($('btn-est-new-run')) {
+      $('btn-est-new-run').addEventListener('click', async () => {
+        try {
+          const label = 'Run ' + new Date().toISOString().slice(11, 19) + ' UTC';
+          const cr = await api('/api/v1/forensics/estate/runs' + siteQuery(), {
+            method: 'POST',
+            body: { label: label },
+          });
+          toast('Started ' + (cr.id || 'new run') + ' (' + label + ')');
+          loadEstateForensics(false);
+        } catch (err) { toast(err.message); }
+      });
+    }
+    const updateCmp = async () => {
+      const rA = $('est-cmp-a') ? $('est-cmp-a').value : '';
+      const rB = $('est-cmp-b') ? $('est-cmp-b').value : '';
+      if (!rA || !rB) return;
+      try {
+        state.estateCompare = await api('/api/v1/forensics/estate/compare' + estateQuerySuffix({ run_a: rA, run_b: rB }));
+        renderEstatePanel();
+      } catch (_) {}
+    };
+    if ($('est-cmp-a')) $('est-cmp-a').addEventListener('change', updateCmp);
+    if ($('est-cmp-b')) $('est-cmp-b').addEventListener('change', updateCmp);
+
+    if ($('btn-est-suspect')) {
+      $('btn-est-suspect').addEventListener('click', async () => {
+        const btn = $('btn-est-suspect');
+        btn.disabled = true;
+        try {
+          const rep = await api('/api/v1/selftest/suspect' + siteQuery(), { method: 'POST', body: {} });
+          const badge = $('est-insp-suspect-badge');
+          if (badge && rep) {
+            badge.textContent = 'Suspect: ' + rep.passed_checks + '/' + rep.total_checks + ' (' + rep.median_gen_us + 'µs)';
+          }
+          toast('Suspect Statistical Audit: ' + (rep.passed_checks || 0) + '/' + (rep.total_checks || 24) + ' PASSED (' + (rep.median_gen_us || 0) + 'µs median)');
+        } catch (err) {
+          toast('Suspect Audit: ' + err.message);
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    }
   }
 
   applyTheme();

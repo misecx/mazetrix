@@ -85,6 +85,7 @@ func IsVirtualHoneyGraphTarget(targetURI, mazeBase string) bool {
 		strings.HasPrefix(lp, "/api/v1/topology"),
 		lp == "/api/v1/vault" || strings.HasPrefix(lp, "/api/v1/vault/"),
 		lp == "/api/v1/exports" || strings.HasPrefix(lp, "/api/v1/exports/"),
+		lp == "/_gw" || strings.HasPrefix(lp, "/_gw/") || strings.HasPrefix(lp, "/_gw-"),
 		lp == "/ops/topology":
 		return true
 	}
@@ -206,6 +207,7 @@ func (d *Decoys) BuildHoneyGraphManifest(sessionID string, epoch uint32, ratchet
 			Properties: map[string]string{
 				"classification": "tier-0-ledger",
 				"archive_index":  mkURI(mazeBase + "/"),
+				"estate_mesh":    mkURI(d.curConfig().EffectiveEstatePathPrefix() + "/llm-gw-core-01/v1/models"),
 			},
 		},
 	}

@@ -115,6 +115,11 @@ func deriveAutoAdminBase(secret string) string {
 	return "/_ops-" + hex.EncodeToString(sum[:3])
 }
 
+func deriveAutoEstatePrefix(secret string) string {
+	sum := sha256.Sum256([]byte("mz-estate-prefix|" + secret))
+	return "/_gw-" + hex.EncodeToString(sum[:3])
+}
+
 // Site is one protected website when a gateway or sidecar serves several.
 type Site struct {
 	Name            string          `json:"name"`
@@ -204,6 +209,58 @@ type HoneyVuln struct {
 	Engine         string `json:"engine,omitempty"` // mysql | postgres | mssql | oracle
 }
 
+// EstateConfig configures the 16-Service Virtual Corporate Estate (65,536+ hosts,
+// Dual-Topology Zero-DNS Path Multiplexing + Wildcard Subdomain Honeynet, 8 <5us
+// Cognitive/Crypto Puzzle Chains, Stateful Causal Write-Back Ring, and Adaptive WAL).
+type EstateConfig struct {
+	Enabled         *bool  `json:"enabled,omitempty"`
+	PathPrefix      string `json:"path_prefix,omitempty"`       // "" -> "/_gw", "auto" -> secret-derived
+	WildcardDomain  string `json:"wildcard_domain,omitempty"`   // optional "*.domain" honeynet domain
+	CompactGroup    *bool  `json:"compact_group,omitempty"`     // default true: multi-subsidiary corporate topology + 65,536+ host inventory
+	Profile         string `json:"profile,omitempty"`           // "" auto-maps from VerticalPack; or banking|government|maritime|freight|payments|healthcare|ecommerce|ai-saas
+	AdaptiveMode    string `json:"adaptive_mode,omitempty"`     // "auto" (default), "suggest" (monitor), "off"
+	WriteBack       *bool  `json:"write_back,omitempty"`        // default true: per-Operator Stateful Causal Write-Back Ring
+	CrossRingPivots *bool  `json:"cross_ring_pivots,omitempty"` // default true: embed Ring-2 TCP / Ring-3 DNS canary leads in EE
+	EpochDate       string `json:"epoch_date,omitempty"`        // optional "YYYY-MM-DD" fixed anchor; "" uses rolling fresh <24h anchor
+	ASNFile         string `json:"asn_file,omitempty"`          // optional offline ip2asn TSV / .tsv.gz path (0 outbound sockets)
+}
+
+// EffectiveEnabled reports whether the 16-service Virtual Corporate Estate is active (default true).
+func (e EstateConfig) EffectiveEnabled() bool {
+	return e.Enabled == nil || *e.Enabled
+}
+
+// EffectiveCompactGroup reports whether subsidiary corporate cluster hostnames are active alongside the 65,536+ host inventory (default true).
+func (e EstateConfig) EffectiveCompactGroup() bool {
+	return e.CompactGroup == nil || *e.CompactGroup
+}
+
+// EffectiveWriteBack reports whether per-Operator Stateful Causal Write-Back (POST/PUT/PATCH/DELETE -> GET) is active (default true).
+func (e EstateConfig) EffectiveWriteBack() bool {
+	return e.WriteBack == nil || *e.WriteBack
+}
+
+// EffectiveCrossRingPivots reports whether Ring-1 Estate artifacts weave Ring-2 TCP and Ring-3 DNS canary leads when supported (default true).
+func (e EstateConfig) EffectiveCrossRingPivots() bool {
+	return e.CrossRingPivots == nil || *e.CrossRingPivots
+}
+
+// EffectiveAdaptiveMode resolves AdaptiveMode ("auto" | "suggest" | "off").
+func (e EstateConfig) EffectiveAdaptiveMode(postureProfile string) string {
+	switch strings.ToLower(strings.TrimSpace(e.AdaptiveMode)) {
+	case "auto":
+		return "auto"
+	case "suggest":
+		return "suggest"
+	case "off":
+		return "off"
+	}
+	if strings.EqualFold(strings.TrimSpace(postureProfile), "monitor") {
+		return "suggest"
+	}
+	return "auto"
+}
+
 // PersonaConfig defines stack-authentic headers, cookies, login fields, and DB engine for decoys.
 type PersonaConfig struct {
 	Server            string `json:"server,omitempty"`
@@ -251,6 +308,7 @@ type Deception struct {
 	Polymorphic   PolymorphicDeception `json:"polymorphic,omitempty"`
 	Escalation    EscalationPolicy     `json:"escalation,omitempty"`
 	HoneyVuln     HoneyVuln            `json:"honey_vuln,omitempty"`
+	Estate        EstateConfig         `json:"estate,omitempty"`
 }
 
 // Perf tunes the pass-through path.
@@ -302,6 +360,10 @@ func defaultDeception() Deception {
 			ProtocolCanary: true,
 			MaxSleepSec:    5,
 			Engine:         "mysql",
+		},
+		Estate: EstateConfig{
+			PathPrefix:   "/_gw",
+			AdaptiveMode: "auto",
 		},
 	}
 }
@@ -393,6 +455,7 @@ func ApplyProfile(c *Config, name string) error {
 	c.Deception.Polymorphic.EpochHours = def.Deception.Polymorphic.EpochHours
 	c.Deception.HoneyVuln.Enabled = def.Deception.HoneyVuln.Enabled
 	c.Deception.HoneyVuln.ProtocolCanary = def.Deception.HoneyVuln.ProtocolCanary
+	c.Deception.Estate.AdaptiveMode = def.Deception.Estate.AdaptiveMode
 
 	c.Steering.Mode = def.Steering.Mode
 	c.Steering.PromptShield.Enabled = def.Steering.PromptShield.Enabled
@@ -415,6 +478,7 @@ func ApplyProfile(c *Config, name string) error {
 		c.Deception.AgentBackoff = false
 		c.Deception.HoneyVuln.Enabled = false
 		c.Deception.HoneyVuln.ProtocolCanary = false
+		c.Deception.Estate.AdaptiveMode = "suggest"
 	case "strict":
 		c.Scoring.ChallengeAt, c.Scoring.DeceiveAt = 25, 50
 		c.Scoring.AICrawlerPolicy = "challenge"
@@ -506,6 +570,77 @@ func (c *Config) EffectiveAdminBase() string {
 		return "/admin-staging"
 	}
 	return p
+}
+
+// EffectiveEstatePathPrefix returns the normalized Zero-DNS Estate gateway prefix (default "/_gw") with 0 heap allocations.
+func (c *Config) EffectiveEstatePathPrefix() string {
+	if c == nil {
+		return "/_gw"
+	}
+	raw := c.Deception.Estate.PathPrefix
+	if raw == "" || raw == "/_gw" {
+		return "/_gw"
+	}
+	raw = strings.TrimSpace(raw)
+	if raw == "" || raw == "/_gw" {
+		return "/_gw"
+	}
+	if len(raw) == 4 && (raw == "auto" || strings.EqualFold(raw, "auto")) {
+		return deriveAutoEstatePrefix(c.Secret)
+	}
+	p := strings.TrimRight(raw, "/")
+	if len(p) >= 2 && p[0] == '/' && p[1] != '/' && !strings.Contains(p, "//") && !strings.Contains(p, "..") && !strings.ContainsAny(p, "\\<> \t\r\n") && !hasControlByte(p) {
+		return p
+	}
+	return "/_gw"
+}
+
+// EffectiveEstateWildcardDomain returns the normalized lowercase wildcard honeynet base domain (without leading "*."), or "".
+func (c *Config) EffectiveEstateWildcardDomain() string {
+	if c == nil {
+		return ""
+	}
+	d := strings.ToLower(strings.TrimSpace(c.Deception.Estate.WildcardDomain))
+	d = strings.TrimPrefix(d, "*.")
+	d = strings.Trim(d, ".")
+	return d
+}
+
+// EffectiveEstateProfile resolves the active corporate industry persona for the 16-service Estate.
+func (c *Config) EffectiveEstateProfile() string {
+	if c != nil {
+		switch strings.ToLower(strings.TrimSpace(c.Deception.Estate.Profile)) {
+		case "banking":
+			return "banking"
+		case "government", "gov":
+			return "government"
+		case "maritime":
+			return "maritime"
+		case "freight", "freight-logistics":
+			return "freight"
+		case "payments", "fintech", "fintech-payments":
+			return "payments"
+		case "healthcare":
+			return "healthcare"
+		case "ecommerce", "retail":
+			return "ecommerce"
+		case "ai-saas", "saas":
+			return "ai-saas"
+		}
+		switch strings.ToLower(strings.TrimSpace(c.Deception.VerticalPack)) {
+		case "banking":
+			return "banking"
+		case "government":
+			return "government"
+		case "maritime":
+			return "maritime"
+		case "ecommerce":
+			return "ecommerce"
+		case "enterprise":
+			return "freight"
+		}
+	}
+	return "ai-saas"
 }
 
 // EffectivePoWChallengeStatus returns the HTTP status code for PoW challenges (default 403).

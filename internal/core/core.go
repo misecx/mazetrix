@@ -371,6 +371,7 @@ type Store struct {
 	epochRatchetFn     func(bool) (uint32, bool)
 	forensicCacheMu    sync.Mutex
 	forensicGraphCache map[string]ForensicGraph
+	estatePtr          atomic.Pointer[any]
 
 	enterpriseCoreState
 
@@ -380,6 +381,25 @@ type Store struct {
 type logReq struct {
 	ev    Event
 	flush chan struct{}
+}
+
+// SetEstateEngine attaches the per-site Virtual Corporate Estate engine to Store without circular imports.
+func (s *Store) SetEstateEngine(eng any) {
+	if s == nil {
+		return
+	}
+	s.estatePtr.Store(&eng)
+}
+
+// EstateEngine returns the attached Virtual Corporate Estate engine, or nil.
+func (s *Store) EstateEngine() any {
+	if s == nil {
+		return nil
+	}
+	if p := s.estatePtr.Load(); p != nil {
+		return *p
+	}
+	return nil
 }
 
 // Totals are the headline counters shown on the console.

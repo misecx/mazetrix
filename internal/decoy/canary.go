@@ -69,6 +69,7 @@ type DecoyReqMeta struct {
 	RawQuery       string
 	IfMatch        string
 	IfNoneMatch    string
+	Referer        string
 	ReqScheme      string
 	ReqHost        string
 	RatchetSalt    uint16

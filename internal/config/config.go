@@ -1581,6 +1581,93 @@ func (c *Config) validateDeception() error {
 	if esc.EDLMaxNewPerMin <= 0 {
 		esc.EDLMaxNewPerMin = 60
 	}
+	if err := c.validateEstate(); err != nil {
+		return err
+	}
+	return nil
+}
+
+func isValidDomainNameASCII(d string) bool {
+	if len(d) < 3 || len(d) > 253 || !strings.Contains(d, ".") {
+		return false
+	}
+	labels := strings.Split(d, ".")
+	for _, lbl := range labels {
+		if len(lbl) == 0 || len(lbl) > 63 || lbl[0] == '-' || lbl[len(lbl)-1] == '-' {
+			return false
+		}
+		for i := 0; i < len(lbl); i++ {
+			ch := lbl[i]
+			if !((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '-') {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func (c *Config) validateEstate() error {
+	est := &c.Deception.Estate
+	rawPfx := strings.TrimSpace(est.PathPrefix)
+	if rawPfx == "" {
+		est.PathPrefix = "/_gw"
+	} else if strings.EqualFold(rawPfx, "auto") {
+		est.PathPrefix = deriveAutoEstatePrefix(c.Secret)
+	} else {
+		p := strings.TrimRight(rawPfx, "/")
+		if err := validateSafeRoutePrefix("deception.estate.path_prefix", p); err != nil {
+			return err
+		}
+		lp := strings.ToLower(p)
+		if lp == strings.ToLower(c.InternalPrefix()) || strings.HasPrefix(lp, strings.ToLower(c.InternalPrefix())+"/") {
+			return fmt.Errorf("deception.estate.path_prefix: %q conflicts with deception.internal_prefix %q", rawPfx, c.InternalPrefix())
+		}
+		if lp == "/healthz" || strings.HasPrefix(lp, "/healthz/") {
+			return fmt.Errorf("deception.estate.path_prefix: %q conflicts with /healthz", rawPfx)
+		}
+		est.PathPrefix = p
+	}
+	if wd := strings.TrimSpace(est.WildcardDomain); wd != "" {
+		norm := strings.ToLower(wd)
+		norm = strings.TrimPrefix(norm, "*.")
+		norm = strings.Trim(norm, ".")
+		if !isValidDomainNameASCII(norm) {
+			return fmt.Errorf("deception.estate.wildcard_domain: invalid domain %q", wd)
+		}
+		est.WildcardDomain = norm
+	}
+	switch strings.ToLower(strings.TrimSpace(est.Profile)) {
+	case "":
+		est.Profile = ""
+	case "banking", "government", "gov", "maritime", "freight", "freight-logistics", "payments", "fintech", "fintech-payments", "healthcare", "ecommerce", "retail", "ai-saas", "saas":
+		est.Profile = strings.ToLower(strings.TrimSpace(est.Profile))
+	default:
+		return fmt.Errorf("deception.estate.profile: unsupported profile %q", est.Profile)
+	}
+	switch strings.ToLower(strings.TrimSpace(est.AdaptiveMode)) {
+	case "":
+		if strings.EqualFold(c.Profile, "monitor") {
+			est.AdaptiveMode = "suggest"
+		} else {
+			est.AdaptiveMode = "auto"
+		}
+	case "auto", "suggest", "off":
+		est.AdaptiveMode = strings.ToLower(strings.TrimSpace(est.AdaptiveMode))
+	default:
+		return fmt.Errorf("deception.estate.adaptive_mode: want auto, suggest or off, got %q", est.AdaptiveMode)
+	}
+	if ed := strings.TrimSpace(est.EpochDate); ed != "" {
+		if _, err := time.Parse("2006-01-02", ed); err != nil {
+			return fmt.Errorf("deception.estate.epoch_date: want YYYY-MM-DD, got %q", ed)
+		}
+		est.EpochDate = ed
+	}
+	if af := strings.TrimSpace(est.ASNFile); af != "" {
+		if hasControlByte(af) {
+			return fmt.Errorf("deception.estate.asn_file: must not contain control characters")
+		}
+		est.ASNFile = af
+	}
 	return nil
 }
 

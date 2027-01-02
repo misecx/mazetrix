@@ -5,7 +5,7 @@
   <p><a href="./README.ar.md">Arabic (العربية)</a> &middot; <a href="./README.zh-CN.md">Chinese (简体中文)</a> &middot; <a href="./README.de.md">Deutsch</a> &middot; <a href="../../README.md">English</a> &middot; <a href="./README.es.md">Español</a> &middot; <a href="./README.fr.md">Français</a> &middot; <a href="./README.ja.md">Japanese (日本語)</a> &middot; <strong>Korean (한국어)</strong> &middot; <a href="./README.pt-BR.md">Português</a> &middot; <a href="./README.ru.md">Russian (Русский)</a> &middot; <a href="./README.vi.md">Tiếng Việt</a></p>
 </div>
 
-[![Go Version](https://img.shields.io/badge/Go-1.27%2B-00ADD8?style=flat-square&logo=go)](../../go.mod) [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue?style=flat-square)](../../LICENSE) [![Zero Dependencies](https://img.shields.io/badge/Dependencies-0%20external-success?style=flat-square)](../../go.mod) [![RFC 9421](https://img.shields.io/badge/Web%20Bot%20Auth-RFC%209421-orange?style=flat-square)](#5가지-anti-ai-핵심-축) [![Sidecar p50](https://img.shields.io/badge/Sidecar%20p50-0.05%E2%80%930.17%20ms-informational?style=flat-square)](#검증된-성능-벤치마크) [![Zero-Tell Stealth](https://img.shields.io/badge/Zero--Tell-42%2F42-success?style=flat-square)](#빠른-시작-및-전체-수명-주기) [![Agentic Defense](https://img.shields.io/badge/Pentest%20Agents-CyberStrike%20%7C%20Decepticon%20%7C%20HexStrike%20%7C%20Cairn%20%7C%20XBOW%20%7C%20Strix%20%7C%20Artex-critical?style=flat-square)](#5가지-anti-ai-핵심-축)
+[![Go Version](https://img.shields.io/badge/Go-1.27%2B-00ADD8?style=flat-square&logo=go)](../../go.mod) [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue?style=flat-square)](../../LICENSE) [![Zero Dependencies](https://img.shields.io/badge/Dependencies-0%20external-success?style=flat-square)](../../go.mod) [![RFC 9421](https://img.shields.io/badge/Web%20Bot%20Auth-RFC%209421-orange?style=flat-square)](#5가지-anti-ai-핵심-축) [![Sidecar p50](https://img.shields.io/badge/Sidecar%20p50-0.05%E2%80%930.17%20ms-informational?style=flat-square)](#검증된-성능-벤치마크) [![Zero-Tell Stealth](https://img.shields.io/badge/Zero--Tell-42%2F42-success?style=flat-square)](#빠른-시작-및-전체-수명-주기) [![Suspect Audit](https://img.shields.io/badge/Suspect%20Audit-24%2F24-success?style=flat-square)](#빠른-시작-및-전체-수명-주기) [![Agentic Defense](https://img.shields.io/badge/Pentest%20Agents-CyberStrike%20%7C%20Decepticon%20%7C%20HexStrike%20%7C%20Cairn%20%7C%20XBOW%20%7C%20Strix%20%7C%20Artex-critical?style=flat-square)](#5가지-anti-ai-핵심-축)
 
 AI 크롤러, 브라우저 TLS 핸드셰이크 위장 클라이언트(`curl_cffi`, `tls-client`), 자율형 모의해킹 및 API 퍼징 프레임워크(`CyberStrike`, `Decepticon`, `HexStrike`, `Cairn`, `XBOW`, `Strix`, `Artex`, `PentAGI`, `Schemathesis`)는 `robots.txt`를 무시하고 기본 JS 챌린지를 우회하며 주거용 프록시 IP를 빠르게 교체합니다. 일괄적인 `403` 차단은 검색 엔진 SEO 색인을 훼손하거나 봇이 즉시 다른 IP로 재시도하게 만듭니다.
 
@@ -58,29 +58,30 @@ docker compose up -d
 
 ```bash
 # Debian / Ubuntu (.deb — amd64 또는 arm64)
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.7.0/mazetrix_1.7.0_linux_amd64.deb
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.7.0/SHA256SUMS
-sha256sum -c --ignore-missing SHA256SUMS && sudo dpkg -i mazetrix_1.7.0_linux_amd64.deb
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.8.0/mazetrix_1.8.0_linux_amd64.deb
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.8.0/SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS && sudo dpkg -i mazetrix_1.8.0_linux_amd64.deb
 
 # RHEL 9 / Rocky 9 / AlmaLinux 9 / Oracle Linux 9 / CentOS Stream 9 (.el9.rpm, GOAMD64=v2)
-sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/download/v1.7.0/mazetrix-1.7.0-1.el9.x86_64.rpm
+sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/download/v1.8.0/mazetrix-1.8.0-1.el9.x86_64.rpm
 
 # RHEL 8 / Rocky 8 / AlmaLinux 8 / Oracle Linux 8 / CentOS 7-8 (.el8.rpm, GOAMD64=v1)
-sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/download/v1.7.0/mazetrix-1.7.0-1.el8.x86_64.rpm
+sudo rpm -Uvh https://github.com/misecx/mazetrix/releases/download/v1.8.0/mazetrix-1.8.0-1.el8.x86_64.rpm
 
 # Alpine Linux (.apk — x86_64 또는 aarch64, OpenRC /etc/init.d/mazetrix 포함)
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.7.0/mazetrix_1.7.0_linux_x86_64.apk
-sudo apk add --allow-untrusted mazetrix_1.7.0_linux_x86_64.apk
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.8.0/mazetrix_1.8.0_linux_x86_64.apk
+sudo apk add --allow-untrusted mazetrix_1.8.0_linux_x86_64.apk
 ```
 
 또는 독립형 정적 바이너리(`linux/amd64`, `linux/arm64`, `darwin/arm64`, `windows/amd64`)를 직접 설치할 수 있습니다:
 
 ```bash
 # 예시: Linux x86_64 (ARM / Apple Silicon에서는 mazetrix-linux-arm64 또는 mazetrix-darwin-arm64 사용)
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.7.0/mazetrix-linux-amd64
-curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.7.0/SHA256SUMS
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.8.0/mazetrix-linux-amd64
+curl -fsSLO https://github.com/misecx/mazetrix/releases/download/v1.8.0/SHA256SUMS
 sha256sum -c --ignore-missing SHA256SUMS && sudo install -m 0755 mazetrix-linux-amd64 /usr/local/bin/mazetrix
 mazetrix selftest -tells
+mazetrix selftest -suspect
 ```
 
 ### 옵션 3: Go 1.27+로 빌드 및 설치
@@ -96,6 +97,7 @@ mazetrix run -config mazetrix.json
 
 ```bash
 mazetrix selftest -tells
+mazetrix selftest -suspect
 ```
 
 ### 옵션 4: 네이티브 Windows Server &amp; IIS 10+ 애드온 (관리자 PowerShell)
@@ -104,8 +106,8 @@ Go 툴체인, Visual Studio, 외부 SDK 없이 PowerShell에서 사전 빌드된
 
 ```powershell
 # 1. 사전 빌드된 Windows x86_64 바이너리 다운로드 및 SHA-256 해시 검증 (Server 2016–2025)
-Invoke-WebRequest -Uri "https://github.com/misecx/mazetrix/releases/download/v1.7.0/mazetrix-windows-amd64.exe" -OutFile .\mazetrix-windows-amd64.exe
-Invoke-WebRequest -Uri "https://github.com/misecx/mazetrix/releases/download/v1.7.0/SHA256SUMS" -OutFile .\SHA256SUMS
+Invoke-WebRequest -Uri "https://github.com/misecx/mazetrix/releases/download/v1.8.0/mazetrix-windows-amd64.exe" -OutFile .\mazetrix-windows-amd64.exe
+Invoke-WebRequest -Uri "https://github.com/misecx/mazetrix/releases/download/v1.8.0/SHA256SUMS" -OutFile .\SHA256SUMS
 $expected = ((Select-String -Path .\SHA256SUMS -Pattern "mazetrix-windows-amd64\.exe$").Line -split '\s+')[0]
 if ((Get-FileHash .\mazetrix-windows-amd64.exe -Algorithm SHA256).Hash.ToLower() -ne $expected.ToLower()) { throw "SHA256 mismatch" }
 

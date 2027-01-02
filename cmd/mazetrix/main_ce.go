@@ -54,8 +54,8 @@ Usage:
   mazetrix detach -target path [-restore-backup]
                                         remove managed Add-on snippet or restore backup in 1 command
   mazetrix doctor [-config file.json]   pre-flight check: multi-site CMS/WAF detection, CSP, robots.txt gzip, TLS, Sidecar RTT
-  mazetrix selftest [-tells] [-target URL]
-                                        run deception stealth & zero-tell audit
+  mazetrix selftest [-tells | -suspect | -scorecard] [-target URL]
+                                        run protocol zero-tell, 24-check statistical suspect, or 6-phase scorecard audit
   mazetrix healthcheck [-addr http://127.0.0.1:9090/healthz/live] [-wait 0s]
                                         container/systemd health probe & preStop drain helper
   mazetrix demo-site [-listen :8081]    start sample protected website

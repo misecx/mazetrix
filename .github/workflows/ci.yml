@@ -22,6 +22,7 @@ jobs:
         run: |
           CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /tmp/mazetrix ./cmd/mazetrix
           /tmp/mazetrix selftest -tells
+          /tmp/mazetrix selftest -suspect
           rm -f /tmp/mazetrix
 
   verify-windows:
@@ -73,6 +74,7 @@ jobs:
           if ($majSub -lt 10) { throw "Unexpected PE SubsysVer < 10.0" }
           .\dist\mazetrix-windows-amd64.exe version
           .\dist\mazetrix-windows-amd64.exe selftest -tells
+          .\dist\mazetrix-windows-amd64.exe selftest -suspect
       - name: Verify native Windows Service (SCM), BOM-free JSON, T29 healthcheck & IIS csc.exe /langversion:5
         shell: pwsh
         run: |
@@ -89,7 +91,7 @@ jobs:
           .\dist\mazetrix-windows-amd64.exe healthcheck
           if ($LASTEXITCODE -ne 0) { throw "healthcheck failed" }
           $h = (Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:9090/healthz").Content
-          if ($h -match "mazetrix|1\.[345]") { throw "T29 leak in /healthz: $h" }
+          if ($h -match "mazetrix|1\.[0-9]") { throw "T29 leak in /healthz: $h" }
           .\deploy\Install-MazetrixWindows.ps1 -Uninstall
           $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
           & $csc /nologo /langversion:5 /target:library /optimize+ /out:dist\MazetrixHttpModule.dll /r:System.dll /r:System.Core.dll /r:System.Configuration.dll /r:System.Web.dll /r:System.Net.Http.dll connectors\iis\MazetrixHttpModule.cs

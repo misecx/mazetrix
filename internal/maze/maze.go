@@ -992,6 +992,9 @@ func (m *Maze) File(name, sessionID string) string {
 	fmt.Fprintf(&b, "PAYMENT_API_KEY=%s\n", m.tok.APIKey(sessionID))
 	fmt.Fprintf(&b, "ADMIN_URL=https://ops.%s/login\nADMIN_USER=%s\nADMIN_PASSWORD=%s\n", dom, svc, m.tok.Password(siteSID))
 	fmt.Fprintf(&b, "METRICS_ENABLED=true\nOTEL_EXPORTER_OTLP_ENDPOINT=http://otel.%s:4317\n", dom)
+	if m.curConfig().Deception.Estate.EffectiveEnabled() {
+		fmt.Fprintf(&b, "SERVICE_MESH_GATEWAY=%s/portal-core-01/\n", m.curConfig().EffectiveEstatePathPrefix())
+	}
 	fmt.Fprintf(&b, "INTERNAL_API=%s/api/v1/users\nARCHIVE_INDEX=%s/\n", m.base, m.base)
 	return b.String()
 }

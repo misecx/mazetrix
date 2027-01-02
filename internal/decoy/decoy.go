@@ -29,6 +29,7 @@ import (
 
 	"github.com/misecx/mazetrix/internal/config"
 	"github.com/misecx/mazetrix/internal/core"
+	"github.com/misecx/mazetrix/internal/estate"
 	"github.com/misecx/mazetrix/internal/maze"
 	"github.com/misecx/mazetrix/internal/steer"
 	"github.com/misecx/mazetrix/internal/token"
@@ -52,10 +53,11 @@ const (
 )
 
 type Decoys struct {
-	cfg   *config.Config
-	tok   *token.Maker
-	maze  *maze.Maze
-	store *core.Store
+	cfg    *config.Config
+	tok    *token.Maker
+	maze   *maze.Maze
+	store  *core.Store
+	estate *estate.Engine
 
 	artMu       sync.Mutex
 	artCond     *sync.Cond
@@ -94,7 +96,60 @@ func New(cfg *config.Config, tok *token.Maker, mz *maze.Maze, store *core.Store)
 	}
 	d.artCond = sync.NewCond(&d.artMu)
 	d.initEnterpriseState()
+	d.estate = estate.New(cfg)
+	d.estate.SetConfigProvider(d.curConfig)
+	d.estate.SetCrossRingProvider(d.buildCrossRingEstateHints)
+	if store != nil {
+		store.SetEstateEngine(d.estate)
+	}
 	return d
+}
+
+// Estate returns the 16-Service Virtual Corporate Estate engine attached to Decoys.
+func (d *Decoys) Estate() *estate.Engine {
+	if d == nil {
+		return nil
+	}
+	return d.estate
+}
+
+func (d *Decoys) buildCrossRingEstateHints(sessionID, role string) estate.CrossRingHints {
+	c := d.curConfig()
+	dom := d.domain()
+	var h estate.CrossRingHints
+	if c != nil {
+		if c.Internal.DNSCanaryDomain != "" {
+			h.DNSCanaryHost = d.dnsCanaryOrDomainHost(sessionID, role)
+		}
+		extractPort := func(listen string) string {
+			if idx := strings.LastIndexByte(listen, ':'); idx >= 0 && idx+1 < len(listen) {
+				return listen[idx+1:]
+			}
+			return ""
+		}
+		if p := extractPort(c.TCP.SSHTarpit); p != "" {
+			h.SSHHostPort = "bastion." + dom + ":" + p
+		}
+		for _, sv := range c.Services {
+			p := extractPort(sv.Listen)
+			if p == "" {
+				continue
+			}
+			switch sv.Type {
+			case "ssh_tarpit", "console":
+				if h.SSHHostPort == "" {
+					h.SSHHostPort = "bastion." + dom + ":" + p
+				}
+			case "mysql":
+				h.MySQLHostPort = "db-replica." + dom + ":" + p
+			case "redis":
+				h.RedisHostPort = "cache-mesh." + dom + ":" + p
+			case "smtp":
+				h.SMTPHostPort = "relay." + dom + ":" + p
+			}
+		}
+	}
+	return h
 }
 
 // ArtifactGenCount returns total non-cached artifact generations performed for kind ("zip" or "ssh_key").
@@ -312,6 +367,43 @@ func (d *Decoys) ServeWithMeta(ctx context.Context, sess *core.Session, method, 
 	if ans, handled := d.ServeShibbolethTripwire(sess, method, p); handled {
 		return ans
 	}
+	if d.estate != nil && estate.IsEstateRequest(d.curConfig(), meta.ReqHost, p) {
+		var actorID string
+		confirmedAI := false
+		if d.store != nil && sess != nil {
+			actorID, _ = d.store.HardActorID(sess)
+			confirmedAI = d.store.HasTag(sess, "ai_agent") || d.store.HasTag(sess, "honeytoken_user")
+		}
+		if eAns, ok := d.estate.Serve(estate.ReqContext{
+			SessionID:     sid,
+			ActorID:       actorID,
+			ClientIP:      sess.IP,
+			Method:        method,
+			ReqHost:       meta.ReqHost,
+			ReqScheme:     meta.ReqScheme,
+			Path:          p,
+			RawQuery:      meta.RawQuery,
+			RawBody:       meta.RawBody,
+			RawAuthHeader: meta.RawAuthHeader,
+			RawCookie:     meta.RawCookie,
+			CursorLease:   meta.CursorLease,
+			Referer:       meta.Referer,
+			IfNoneMatch:   meta.IfNoneMatch,
+			ConfirmedAI:   confirmedAI,
+			WAFSafe:       d.wafSafe(),
+			Locale:        d.locale(),
+		}); ok {
+			return Answer{
+				Status:      eAns.Status,
+				ContentType: eAns.ContentType,
+				Body:        eAns.Body,
+				Location:    eAns.Location,
+				Cookies:     eAns.Cookies,
+				Headers:     eAns.Headers,
+				Kind:        eAns.Kind,
+			}
+		}
+	}
 	if lp == "/robots.txt" {
 		return d.serveDecoyRobotsTxt()
 	}
@@ -518,6 +610,7 @@ func (d *Decoys) actuatorEnv(sess *core.Session) Answer {
 		"payments.api.key":     map[string]any{"value": d.tok.APIKey(sid)},
 		"security.service.jwt": map[string]any{"value": d.tok.JWT(sid)},
 		"internal.docs.url":    map[string]any{"value": d.maze.Base() + "/"},
+		"mesh.gateway.uri":     map[string]any{"value": d.curConfig().EffectiveEstatePathPrefix() + "/api-core-01/v1/catalog"},
 	}
 	dbHost := d.dnsCanaryOrDomainHost(sid, "db")
 	if d.wafSafe() {
@@ -580,6 +673,7 @@ func (d *Decoys) debugVars(sess *core.Session) Answer {
 		"account":      svc,
 		"api_key":      d.tok.APIKey(sid),
 		"archive_path": d.maze.Base() + "/",
+		"mesh_gateway": d.curConfig().EffectiveEstatePathPrefix() + "/portal-core-01/",
 		"build_date":   d.today().AddDate(0, 0, -(3 + r.IntN(30))).Format("2006-01-02"),
 	}
 	if d.wafSafe() {

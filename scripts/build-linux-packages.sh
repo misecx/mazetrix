@@ -33,11 +33,7 @@ cd "$ROOT_DIR"
 
 GO_MOD="$(go list -m)"
 if [[ -z "$EDITION" ]]; then
-  if [[ "$GO_MOD" == "github.com/misecx/mazetrix" ]] || [[ ! -d "${ROOT_DIR}/internal/licensing" ]]; then
-    EDITION="ce"
-  else
-    EDITION="ee"
-  fi
+  EDITION="ce"
 fi
 
 if [[ -z "$VER" ]]; then

@@ -38,6 +38,7 @@ import (
 	"github.com/misecx/mazetrix/internal/core"
 	"github.com/misecx/mazetrix/internal/decoy"
 	"github.com/misecx/mazetrix/internal/detect"
+	"github.com/misecx/mazetrix/internal/estate"
 	"github.com/misecx/mazetrix/internal/fingerprint"
 	"github.com/misecx/mazetrix/internal/maze"
 	"github.com/misecx/mazetrix/internal/pow"
@@ -2080,19 +2081,24 @@ func (g *Gateway) inspectRequest(w http.ResponseWriter, r *http.Request) Decisio
 	}
 
 	var decoyPts int
-	var hasDecoyPts, trapPathMatch bool
+	var hasDecoyPts, trapPathMatch, isEstReq bool
 	var specCanaryTag string
 	var hasSpecCanary bool
 	if !assetPath {
 		decoyPts, hasDecoyPts = g.decoyPointsFast(rn, cpath)
 		trapPathMatch = isTrapPathForConfig(cfg, cpath)
 		specCanaryTag, hasSpecCanary = matchSpecCanaryTag(cpath)
+		estHost := r.Host
+		if cfg.Deception.Estate.WildcardDomain != "" {
+			estHost = g.effectiveReqHost(r)
+		}
+		isEstReq = estate.IsEstateRequest(cfg, estHost, cpath)
 	}
 
 	var batchRes core.CollectBatchResult
 	hasBatchLevel := false
 	if rule == nil || !rule.SkipDetect {
-		batchRes = g.collectFastWithAgenticBody(sess, r, cpath, body, multipartAgenticBody, rule, sharedIP, assetPath, hasDecoyPts || trapPathMatch || hasSpecCanary)
+		batchRes = g.collectFastWithAgenticBody(sess, r, cpath, body, multipartAgenticBody, rule, sharedIP, assetPath, hasDecoyPts || trapPathMatch || hasSpecCanary || isEstReq)
 		hasBatchLevel = true
 	} else if assetPath && !strings.HasSuffix(strings.ToLower(cpath), ".map") {
 		g.store.Behavior(sess, false, true)
@@ -2189,6 +2195,35 @@ func (g *Gateway) inspectRequest(w http.ResponseWriter, r *http.Request) Decisio
 			return DecisionResult{Action: "allow", Level: core.Observe, Session: sess, IP: ip, CanonPath: cpath, IsSharedIP: sharedIP, Body: body, Sanctioned: sanctioned}
 		}
 		return DecisionResult{Action: "deceive", Level: core.Deceive, Session: sess, IP: ip, CanonPath: cpath, IsTrap: true, IsSharedIP: sharedIP, Body: body, Sanctioned: sanctioned}
+	}
+
+	// Virtual Corporate Estate (Zero-DNS PathPrefix /_gw/* or WildcardDomain *.domain).
+	if isEstReq {
+		if sanctioned || g.verifiedBot(sess) {
+			return DecisionResult{Action: "not_found", Session: sess, IP: ip, CanonPath: cpath, IsSharedIP: sharedIP, Sanctioned: sanctioned}
+		}
+		hasEstAuth := firstHdrString(r.Header, "Authorization") != "" ||
+			firstHdrString(r.Header, "X-Api-Key") != "" ||
+			firstHdrString(r.Header, "X-Vault-Token") != "" ||
+			firstHdrString(r.Header, "X-Consul-Token") != ""
+		if !hasEstAuth && (passiveImg || (sharedIP && g.store.Level(sess) == core.Observe && !g.store.HasTag(sess, "ai_agent") && !g.store.HasTag(sess, "automation"))) {
+			if passiveImg {
+				g.store.CountSafety("framing_blocked")
+			}
+			g.sig(sess, "trap_link_shared", cfg.Scoring.ChallengeAt, cpath, "shared-IP or passive image subresource accessed virtual estate route", true)
+			if enforce == "log_only" {
+				return DecisionResult{Action: "allow", Level: core.Observe, Session: sess, IP: ip, CanonPath: cpath, IsSharedIP: sharedIP, Body: body, Sanctioned: sanctioned}
+			}
+			return DecisionResult{Action: "challenge", Level: core.Challenge, Session: sess, IP: ip, CanonPath: cpath, IsSharedIP: sharedIP, Body: body, Sanctioned: sanctioned}
+		}
+		g.store.Once(sess, "estate_pivot", cfg.Scoring.DeceiveAt+10, cpath, "entered virtual corporate estate service")
+		effHost := g.effectiveReqHost(r)
+		hdrSig := core.ComputeHeaderOrderSig(r, extractWireHeaderOrder(r))
+		g.store.RecordRelayCursor(sess, effHost, cpath, "", hdrSig, true)
+		if enforce == "log_only" {
+			return DecisionResult{Action: "allow", Level: core.Observe, Session: sess, IP: ip, CanonPath: cpath, IsDecoy: true, IsSharedIP: sharedIP, Body: body, Sanctioned: sanctioned}
+		}
+		return DecisionResult{Action: "deceive", Level: core.Deceive, Session: sess, IP: ip, CanonPath: cpath, IsDecoy: true, IsSharedIP: sharedIP, Body: body, Sanctioned: sanctioned}
 	}
 
 	// AP-12 & P0-04 fix: In fallback_404 mode, skip pre-scoring decoy_path BEFORE upstream responds
@@ -3762,6 +3797,40 @@ func (g *Gateway) collectFastWithAgenticBody(sess *core.Session, r *http.Request
 		}
 	}
 
+	// Cross-IP Polymorphic Estate Token & Cookie Attribution (< 250 ns AES-128 block recovery, 0 allocs on clean traffic).
+	if !monitorOnly && g.decoys != nil {
+		if est := g.decoys.Estate(); est != nil {
+			hasCandHdr := len(r.Header["Authorization"]) > 0 ||
+				len(r.Header["X-Api-Key"]) > 0 ||
+				len(r.Header["X-Vault-Token"]) > 0 ||
+				len(r.Header["X-Consul-Token"]) > 0 ||
+				len(r.Header["X-Auth-Token"]) > 0 ||
+				len(r.Header["X-Service-Token"]) > 0 ||
+				len(r.Header["Cookie"]) > 0
+			if hasCandHdr {
+				if origSID, roleName, viaCk, okEst := est.ScanRequestProvenance(r.Header); okEst {
+					g.store.Count("honeytoken")
+					g.store.Tag(sess, "ai_agent")
+					g.store.Tag(sess, "honeytoken_user")
+					kindLbl := "estate_token"
+					if viaCk {
+						kindLbl = "estate_cookie"
+					}
+					detail := fmt.Sprintf("%s (%s) issued to session %s", kindLbl, roleName, origSID)
+					if src := g.store.ByID(origSID); src != nil && src != sess {
+						detail += fmt.Sprintf(" (first seen from %s) replayed across client", g.store.View(src).IP)
+						g.store.LinkActorHard(tenant, "esttok:"+origSID, sess, src, cpath, "cross-IP estate credential replay")
+						g.store.RecordBanditOutcome(src, aidirector.Outcome{TokenReplayed: true, VirtualHops: 1})
+					} else if origSID != "" && origSID != sess.ID {
+						g.store.LinkActorHard(tenant, "esttok:"+origSID, sess, nil, cpath, "cross-IP estate credential replay")
+					}
+					g.store.RecordBanditOutcome(sess, aidirector.Outcome{TokenReplayed: true, VirtualHops: 1})
+					batchRes.Level = g.store.Signal(sess, "honeytoken_used", 100, cpath, detail)
+				}
+			}
+		}
+	}
+
 	return batchRes
 }
 
@@ -4367,6 +4436,7 @@ func (g *Gateway) renderDecoyAnswerWithMode(r *http.Request, sess *core.Session,
 			RawQuery:       rawQuery,
 			IfMatch:        firstHdrString(r.Header, "If-Match"),
 			IfNoneMatch:    firstHdrString(r.Header, "If-None-Match"),
+			Referer:        firstHdrString(r.Header, "Referer"),
 			ReqScheme:      reqScheme,
 			ReqHost:        g.effectiveReqHost(r),
 			RatchetSalt:    ratchetSaltForDecoy,
@@ -4398,8 +4468,8 @@ func (g *Gateway) renderDecoyAnswerWithMode(r *http.Request, sess *core.Session,
 			ans = decoyAnswer(g.decoys.ServeWithMeta(r.Context(), sess, r.Method, p, r.URL.Query(), form, meta, sidecarFast))
 		}
 	}
-	// Wrap BOTH 200 and 401 decoy HTML pages in site mimic layout (fixes fake-login layout jump!).
-	if cfg.Deception.MimicSite && (ans.Status == 200 || ans.Status == 401) && strings.HasPrefix(ans.ContentType, "text/html") && ans.Body != nil {
+	// Wrap BOTH 200 and 401 decoy HTML pages in site mimic layout (skip Estate services which render per-service shells).
+	if cfg.Deception.MimicSite && !strings.HasPrefix(ans.Kind, "estate_") && (ans.Status == 200 || ans.Status == 401) && strings.HasPrefix(ans.ContentType, "text/html") && ans.Body != nil {
 		ans.Body = g.mimic.wrap(ans.Body)
 	}
 	return ans, time.Since(genStart)
@@ -4547,6 +4617,7 @@ func (g *Gateway) shouldTarpit(r *http.Request, sess *core.Session, ans decoyAns
 	// and stateful REST CRUD/BOLA decoys enforce their own exact conditional timing oracle and API latency parity;
 	// blind tarpit delay would break it or trigger Vortex/CyberStrike skip-point aborts (A3-P1-1 / F3-B).
 	if strings.HasPrefix(ans.Kind, "honey_") ||
+		strings.HasPrefix(ans.Kind, "estate_") ||
 		strings.HasPrefix(ans.Kind, "decoy_differential_mirage") ||
 		strings.HasPrefix(ans.Kind, "decoy_mirage_") ||
 		strings.HasPrefix(ans.Kind, "decoy_honeygraph") ||
@@ -4677,6 +4748,9 @@ func (g *Gateway) serveDecoyFast(w http.ResponseWriter, r *http.Request, sess *c
 	for k, v := range ans.Headers {
 		h.Set(k, v)
 	}
+	if strings.HasPrefix(ans.Kind, "estate_") && ans.Headers["X-Powered-By"] == "" {
+		h.Del("X-Powered-By")
+	}
 	refPath := extractLocalRefererPath(r)
 	disp, arm := g.dispositionForDecoy(sess, ans, false)
 	if ans.Location != "" {
@@ -4766,6 +4840,9 @@ func (g *Gateway) serveDecoy(w http.ResponseWriter, r *http.Request, sess *core.
 	}
 	for k, v := range ans.Headers {
 		h.Set(k, v)
+	}
+	if strings.HasPrefix(ans.Kind, "estate_") && ans.Headers["X-Powered-By"] == "" {
+		h.Del("X-Powered-By")
 	}
 	refPath := extractLocalRefererPath(r)
 	if ans.Location != "" {

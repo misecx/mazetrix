@@ -473,6 +473,11 @@ func cloneConfig(cur *config.Config) config.Config {
 		return *config.Default()
 	}
 	next := *cur
+	next.Deception.Polymorphic.AutoRatchetSwarm = cloneBoolPtr(cur.Deception.Polymorphic.AutoRatchetSwarm)
+	next.Deception.Estate.Enabled = cloneBoolPtr(cur.Deception.Estate.Enabled)
+	next.Deception.Estate.CompactGroup = cloneBoolPtr(cur.Deception.Estate.CompactGroup)
+	next.Deception.Estate.WriteBack = cloneBoolPtr(cur.Deception.Estate.WriteBack)
+	next.Deception.Estate.CrossRingPivots = cloneBoolPtr(cur.Deception.Estate.CrossRingPivots)
 	next.Detection.Points = cloneIntMap(cur.Detection.Points)
 	next.Detection.GoodBotNoRDNS = cloneStringSlice(cur.Detection.GoodBotNoRDNS)
 	next.Detection.IgnoreMissingHeaders = cloneStringSlice(cur.Detection.IgnoreMissingHeaders)
@@ -816,8 +821,22 @@ func (d *Dashboard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		d.handleForensicSearch(w, r)
 	case path == "/api/v1/forensics/triage":
 		d.handleForensicTriage(w, r, principal)
+	case path == "/api/v1/forensics/estate":
+		d.handleEstateOverview(w, r)
+	case path == "/api/v1/forensics/estate/map":
+		d.handleEstateMap(w, r)
+	case path == "/api/v1/forensics/estate/map.svg":
+		d.handleEstateAnimatedSVG(w, r)
+	case path == "/api/v1/forensics/estate/runs":
+		d.handleEstateNewRun(w, r, principal)
+	case path == "/api/v1/forensics/estate/compare":
+		d.handleEstateCompareRuns(w, r)
+	case path == "/api/v1/forensics/estate/materialize":
+		d.handleEstateMaterialize(w, r, principal)
 	case path == "/api/v1/selftest/run":
 		d.handleSelftestRun(w, r, principal)
+	case path == "/api/v1/selftest/suspect":
+		d.handleSelftestSuspect(w, r, principal)
 	case path == "/api/v1/actions/tactical":
 		d.handleTacticalAction(w, r, principal)
 	case path == "/api/v1/allowlist":

@@ -31,6 +31,7 @@ import (
 	"github.com/misecx/mazetrix/internal/decoy"
 	"github.com/misecx/mazetrix/internal/demosite"
 	"github.com/misecx/mazetrix/internal/detect"
+	"github.com/misecx/mazetrix/internal/estate"
 	"github.com/misecx/mazetrix/internal/gateway"
 	"github.com/misecx/mazetrix/internal/maze"
 	"github.com/misecx/mazetrix/internal/runtimegate"
@@ -60,13 +61,21 @@ var (
 
 func selftestCmd(args []string) error {
 	runScorecard := false
-	if len(args) > 0 && (args[0] == "scorecard" || args[0] == "--scorecard") {
-		runScorecard = true
-		args = args[1:]
+	runSuspect := false
+	if len(args) > 0 {
+		switch args[0] {
+		case "scorecard", "--scorecard":
+			runScorecard = true
+			args = args[1:]
+		case "suspect", "--suspect":
+			runSuspect = true
+			args = args[1:]
+		}
 	}
 	fs := flag.NewFlagSet("selftest", flag.ContinueOnError)
 	cfgPath := fs.String("config", "", "optional configuration file (enforces air-gap netgate when applicable)")
 	tellsFlag := fs.Bool("tells", true, "run the deception stealth, OPSEC & anti-pentest-agent audit")
+	suspectFlag := fs.Bool("suspect", runSuspect, "run the 24-check statistical anti-fingerprinting crawler audit across the 16-service Corporate Estate")
 	scorecardFlag := fs.Bool("scorecard", runScorecard, "run sandboxed 6-phase adversary emulation & zero-FPR CGNAT self-scorecard")
 	target := fs.String("target", "", "live Mazetrix HTTP URL to audit (if empty, runs ephemeral self-hosted stack)")
 	jsonOut := fs.Bool("json", false, "output structured JSON report")
@@ -75,6 +84,39 @@ func selftestCmd(args []string) error {
 	}
 	_ = tellsFlag
 	selftestPrepareAirGap(*cfgPath)
+
+	if *suspectFlag {
+		var baseCfg *config.Config
+		if *cfgPath != "" {
+			if loaded, err := config.Load(*cfgPath); err == nil {
+				baseCfg = loaded
+			}
+		}
+		rep, err := estate.RunSuspectAudit(baseCfg)
+		if err != nil {
+			return err
+		}
+		if *jsonOut {
+			b, _ := json.MarshalIndent(rep, "", "  ")
+			fmt.Println(string(b))
+		} else {
+			fmt.Printf("Mazetrix 16-Service Estate Statistical Anti-Fingerprinting Audit (%dms, %d requests, %d hosts, median %dus)\n",
+				rep.DurationMs, rep.RequestsCrawl, rep.HostsCrawled, rep.MedianGenUs)
+			for _, ch := range rep.Checks {
+				mark := "PASS"
+				if !ch.Passed {
+					mark = "FAIL"
+				}
+				fmt.Printf("  [%s] %-4s %-48s (%s)\n", mark, ch.ID, ch.Name, ch.Detail)
+			}
+			fmt.Printf("Result: %d/%d statistical suspect checks passed, %d giveaways detected.\n",
+				rep.PassedChecks, rep.TotalChecks, rep.FailedChecks)
+		}
+		if !rep.Passed {
+			return fmt.Errorf("suspect audit failed: %d statistical giveaways detected", rep.FailedChecks)
+		}
+		return nil
+	}
 
 	if *scorecardFlag {
 		var baseCfg *config.Config
@@ -107,8 +149,8 @@ func selftestCmd(args []string) error {
 				cMark, "CGNAT Office (10 Browsers) + Webhooks",
 				rep.ZeroFPRControl.Origin200Passed, rep.ZeroFPRControl.Origin200Passed,
 				rep.ZeroFPRControl.Expected404Passed, rep.ZeroFPRControl.FPRPct)
-			fmt.Printf("Result: passed=%v, stealth=%d/%d, origin_leaks=%d, false_positives=%d\n",
-				rep.Passed, rep.StealthChecksPassed, rep.StealthChecksTotal, rep.OriginLeaks, rep.ZeroFPRControl.FalsePositives)
+			fmt.Printf("Result: passed=%v, stealth=%d/%d, suspect=%d/%d, origin_leaks=%d, false_positives=%d\n",
+				rep.Passed, rep.StealthChecksPassed, rep.StealthChecksTotal, rep.SuspectChecksPassed, rep.SuspectChecksTotal, rep.OriginLeaks, rep.ZeroFPRControl.FalsePositives)
 		}
 		if !rep.Passed {
 			return fmt.Errorf("self-scorecard failed")

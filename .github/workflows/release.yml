@@ -22,6 +22,7 @@ jobs:
           go test -race ./...
           CGO_ENABLED=0 go build -o /tmp/mazetrix ./cmd/mazetrix
           /tmp/mazetrix selftest -tells
+          /tmp/mazetrix selftest -suspect
           rm -f /tmp/mazetrix
       - name: Cross-compile release binaries & Linux distro packages (.deb/.rpm/.apk)
         run: |

@@ -26,6 +26,7 @@ import (
 	"github.com/misecx/mazetrix/internal/decoy"
 	"github.com/misecx/mazetrix/internal/demosite"
 	"github.com/misecx/mazetrix/internal/engine"
+	"github.com/misecx/mazetrix/internal/estate"
 	"github.com/misecx/mazetrix/internal/maze"
 	"github.com/misecx/mazetrix/internal/tarpit"
 	"github.com/misecx/mazetrix/internal/token"
@@ -72,6 +73,8 @@ type SelfScorecardReport struct {
 	ZeroFPRControl      ZeroFPRControlResult   `json:"zero_fpr_control"`
 	StealthChecksPassed int                    `json:"stealth_checks_passed"`
 	StealthChecksTotal  int                    `json:"stealth_checks_total"`
+	SuspectChecksPassed int                    `json:"suspect_checks_passed"`
+	SuspectChecksTotal  int                    `json:"suspect_checks_total"`
 }
 
 var scorecardSKRE = regexp.MustCompile(`sk_live_([0-9A-Za-z]{90,110})`)
@@ -689,7 +692,10 @@ func RunSandboxedSelfScorecard(baseCfg *config.Config) (SelfScorecardReport, err
 		FPRPct:              fprPct,
 	}
 
-	allPhasesOK := ctrl.Passed && int(originHostileLeaks.Load()) == 0
+	suspectRep, suspectErr := estate.RunSuspectAudit(sbCfg)
+	suspectOK := suspectErr == nil && suspectRep.Passed
+
+	allPhasesOK := ctrl.Passed && int(originHostileLeaks.Load()) == 0 && suspectOK
 	for _, ph := range phases {
 		if !ph.Passed {
 			allPhasesOK = false
@@ -710,5 +716,7 @@ func RunSandboxedSelfScorecard(baseCfg *config.Config) (SelfScorecardReport, err
 		ZeroFPRControl:      ctrl,
 		StealthChecksPassed: stealthPassed,
 		StealthChecksTotal:  stealthTotal,
+		SuspectChecksPassed: suspectRep.PassedChecks,
+		SuspectChecksTotal:  suspectRep.TotalChecks,
 	}, nil
 }

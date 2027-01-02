@@ -85,7 +85,7 @@
         <div id="login-error" class="alert-err hidden" role="alert"></div>
         <button type="submit" class="btn btn-primary btn-block" data-i18n="login_submit">Đăng nhập an toàn</button>
       </form>
-      <div class="login-footer" id="login-footer-version">Mazetrix v1.7.0 &bull; &copy; 2026 PhuongNA (@misecx)</div>
+      <div class="login-footer" id="login-footer-version">Mazetrix v1.8.0 &bull; &copy; 2026 PhuongNA (@misecx)</div>
     </div>
   </div>
 
@@ -94,7 +94,7 @@
     <!-- Primary Sticky Institutional Header (60px) -->
     <header class="site-header">
       <div class="header-inner">
-        <a href="#command" class="brand-lockup" id="brand-home" aria-label="Mazetrix CE Home">
+        <a href="#command" class="brand-lockup" id="brand-home">
           <span class="ce-mark" aria-hidden="true">
             <svg viewBox="0 0 32 32" fill="none">
               <path class="mz-p1" d="M11.56 4.71L16 2.14L28 9.07V14.2H23.2V11.84L16 7.69L13.96 8.86L11.56 4.71Z"/>
@@ -862,6 +862,155 @@
                 </thead>
                 <tbody id="attack-causal-ledger-tbody"></tbody>
               </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- v1.8.0 Virtual Corporate Estate (16 Services · 65K+ Hosts) Concentric Operator Map, Time-Travel Replay & Learned Funnel -->
+        <div class="panel estate-labyrinth-panel" id="estate-labyrinth-panel">
+          <div class="panel-head panel-head-wrap">
+            <div class="panel-title-wrap">
+              <svg class="ic panel-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.8"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/></svg>
+              <div>
+                <h2 data-i18n="est_heading">Quần thể Doanh nghiệp Ảo 16 Dịch vụ &amp; Bản đồ Khám phá Đồng tâm Operator</h2>
+                <div class="story-subtitle" id="est-subtitle" data-i18n="est_sub">66.304+ máy chủ xác thực MAC (Zero-DNS &amp; Wildcard) · 8 chuỗi câu đố Shamir GF(256) &amp; Turing &lt;5µs · Ghi-đọc có trạng thái theo Operator.</div>
+              </div>
+            </div>
+            <div class="toolbar est-toolbar">
+              <select id="est-operator-select" class="ctrl-select ctrl-select-sm mono" aria-label="Select Estate Operator"></select>
+              <select id="est-run-select" class="ctrl-select ctrl-select-sm mono" aria-label="Select Campaign Run"></select>
+              <button type="button" id="btn-est-new-run" class="btn btn-sm btn-outline" data-i18n="est_btn_new_run">+ Mốc Run Mới</button>
+              <button type="button" id="btn-est-suspect" class="btn btn-sm btn-tinted" data-i18n="est_btn_suspect">Kiểm toán Suspect 24/24</button>
+              <button type="button" id="btn-est-export-svg" class="btn btn-sm btn-primary" data-i18n="est_btn_svg">Xuất Animated SVG</button>
+            </div>
+          </div>
+
+          <div class="panel-body story-workspace">
+            <!-- 4-Card Estate Headline Telemetry -->
+            <div class="est-kpi-strip">
+              <div class="storage-card">
+                <div class="storage-k" data-i18n="est_kpi_ops">Operator Hợp nhất (Union-Find)</div>
+                <div class="storage-v mono" id="est-val-ops">0 Operators · 0 AI</div>
+                <div class="storage-sub mono" id="est-sub-ops">Token · Cookie · Lease · OOB Callback</div>
+              </div>
+              <div class="storage-card">
+                <div class="storage-k" data-i18n="est_kpi_depth">Độ sâu Mê trận &amp; Quy mô Host</div>
+                <div class="storage-v mono" id="est-val-depth">L0 · 66,304 hosts</div>
+                <div class="storage-sub mono" id="est-sub-depth">16 dịch vụ · 0 Wanted-404 mở sống</div>
+              </div>
+              <div class="storage-card">
+                <div class="storage-k" data-i18n="est_kpi_tokens">Token LLM Bị Đốt (Chống Đếm Vống)</div>
+                <div class="storage-v mono" id="est-val-tokens">0 tok</div>
+                <div class="storage-sub mono" id="est-sub-tokens">$0.00 – $0.00 (0 tok cho script quét mù)</div>
+              </div>
+              <div class="storage-card">
+                <div class="storage-k" data-i18n="est_kpi_puzzles">Câu đố Giải · Ghi-Đọc · PII Mark</div>
+                <div class="storage-v mono" id="est-val-puzzles">0 solved · 0 writes</div>
+                <div class="storage-sub mono" id="est-sub-puzzles">0 [MARK:hmac8] · 4–24 MiB Ring</div>
+              </div>
+            </div>
+
+            <!-- Time-Travel Replay Scrubber Bar (1x / 4x / 16x) -->
+            <div class="est-replay-bar" role="region" aria-label="Estate Time-Travel Replay Controls">
+              <div class="est-replay-left">
+                <button type="button" id="btn-est-replay-play" class="btn btn-sm btn-tinted" data-i18n="est_btn_play">▶ Tua lại</button>
+                <div class="seg-group" id="est-speed-tabs" role="tablist" aria-label="Replay Speed">
+                  <button type="button" role="tab" aria-selected="true" class="seg active" data-speed="1">1x</button>
+                  <button type="button" role="tab" aria-selected="false" class="seg" data-speed="4">4x</button>
+                  <button type="button" role="tab" aria-selected="false" class="seg" data-speed="16">16x</button>
+                </div>
+              </div>
+              <div class="est-replay-mid">
+                <input id="est-replay-range" class="est-range-input" type="range" min="0" max="0" value="0" aria-label="Time-Travel Replay Step Slider">
+              </div>
+              <div class="est-replay-right mono" id="est-replay-status">Step 0/0 · T+0.0s · 0 tok</div>
+            </div>
+
+            <!-- Concentric Radial Operator Discovery Map SVG -->
+            <div class="est-radial-scroll" id="est-radial-scroll" tabindex="0" aria-label="Concentric Operator Estate Discovery Map">
+              <svg id="est-radial-svg" class="est-radial-svg" viewBox="0 0 1040 500" preserveAspectRatio="xMidYMid meet" role="group" aria-label="Concentric Operator Discovery Rings"></svg>
+            </div>
+
+            <!-- Interactive Host / +N Cluster Inspector Strip -->
+            <div class="story-inspector-bar" id="est-node-inspector" role="region" aria-label="Selected Virtual Estate Host Details">
+              <div class="story-insp-main">
+                <span class="badge badge-navy mono" id="est-insp-role">ESTATE</span>
+                <span class="story-insp-path mono" id="est-insp-detail" data-i18n="est_insp_idle">Nhấp hoặc nhấn Tab vào từng nút dịch vụ hay cụm +N trên bản đồ đồng tâm để soi chi tiết tầng sâu, số lượt ghi POST/PUT và nhánh manh mối chưa ghé thăm.</span>
+              </div>
+              <div class="story-insp-side">
+                <span class="story-insp-metrics mono" id="est-insp-suspect-badge">Suspect: 24/24 Ready</span>
+              </div>
+            </div>
+
+            <!-- Run A vs. Run B Side-by-Side Campaign Comparison Bar -->
+            <div class="est-compare-bar" role="region" aria-label="Campaign Run A vs Run B Comparison">
+              <div class="est-cmp-pickers">
+                <span class="storage-k" data-i18n="est_cmp_title">Đối chiếu Chiến dịch (Run A vs. Run B):</span>
+                <select id="est-cmp-a" class="ctrl-select ctrl-select-sm mono" aria-label="Baseline Run A"></select>
+                <span class="mono">vs.</span>
+                <select id="est-cmp-b" class="ctrl-select ctrl-select-sm mono" aria-label="Target Run B"></select>
+              </div>
+              <div class="est-cmp-deltas mono" id="est-cmp-output">—</div>
+            </div>
+
+            <!-- 3-Column Bottom Grid: Learned Bait Funnel | Puzzle Conversion | Wanted-404 1-Click Materializer -->
+            <div class="est-bottom-grid">
+              <div class="est-subpanel">
+                <div class="story-section-head">
+                  <span class="storage-k" data-i18n="est_tbl_baits">Phễu Chuyển đổi Mồi Học máy (Shown &rarr; Used &rarr; Lag)</span>
+                </div>
+                <div class="table-wrap" tabindex="0">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th data-i18n="est_col_bait">Loại Mồi</th>
+                        <th>Shown</th>
+                        <th>Used (%)</th>
+                        <th>Lag</th>
+                      </tr>
+                    </thead>
+                    <tbody id="est-bait-tbody"></tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div class="est-subpanel">
+                <div class="story-section-head">
+                  <span class="storage-k" data-i18n="est_tbl_puzzles">Phễu 8 Chuỗi Câu đố Nhận thức &amp; Shamir GF(256)</span>
+                </div>
+                <div class="table-wrap" tabindex="0">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th data-i18n="est_col_puzzle">Câu đố</th>
+                        <th>Open</th>
+                        <th>Wrong</th>
+                        <th>Solved</th>
+                      </tr>
+                    </thead>
+                    <tbody id="est-puzzle-tbody"></tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div class="est-subpanel">
+                <div class="story-section-head">
+                  <span class="storage-k" data-i18n="est_tbl_wanted">Mê cung Tự học Wanted-404 (Ghim WAL &amp; Chống Spam Subnet)</span>
+                </div>
+                <div class="table-wrap" tabindex="0">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th>Host</th>
+                        <th>Hits</th>
+                        <th data-i18n="est_col_status">Trạng thái</th>
+                        <th class="col-right" data-i18n="col_action">Thao tác</th>
+                      </tr>
+                    </thead>
+                    <tbody id="est-wanted-tbody"></tbody>
+                  </table>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -1738,7 +1887,7 @@
 
       <!-- Institutional Footer -->
       <footer class="workspace-footer">
-        <span id="footer-product-version">Mazetrix CE v1.7.0 &bull; ASM &amp; Cyber Deception Platform</span>
+        <span id="footer-product-version">Mazetrix CE v1.8.0 &bull; ASM &amp; Cyber Deception Platform</span>
         <span id="workspace-copyright">&copy; 2026 PhuongNA (@misecx). Licensed under GNU AGPL-3.0.</span>
       </footer>
     </main>
