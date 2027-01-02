@@ -16,6 +16,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: "1.27.4"
+          cache: false
       - name: Go vet & zero external dependency check
         run: |
           ! grep -Eq '^\s*require\b' go.mod
@@ -144,6 +145,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: "1.27.4"
+          cache: false
       - name: Go vet & race test suite (darwin/arm64)
         run: |
           uname -m
@@ -199,6 +201,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: "1.27.4"
+          cache: false
       - name: Print Windows Server & PowerShell versions
         shell: pwsh
         run: |
@@ -208,18 +211,23 @@ jobs:
         shell: pwsh
         run: |
           go vet ./...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           go test ./...
-      - name: Build Windows binaries, inspect PE header & verify 42-point selftest, suspect & scorecard
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build Windows binaries, inspect PE header, selftests & live load benchmark
         shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
           $env:CGO_ENABLED = "0"
           $ver = (Get-Content VERSION -Raw).Trim()
           $mod = (go list -m).Trim()
           $sha = $env:GITHUB_SHA.Substring(0, 12)
           $ld = "-s -w -X $mod/internal/version.Version=$ver -X $mod/internal/version.Commit=$sha"
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          go build -pgo=cmd/mazetrix/default.pgo -trimpath -buildvcs=false -ldflags="$ld" -o dist\mazetrix-windows-amd64.exe .\cmd\mazetrix
-          go build -trimpath -buildvcs=false -ldflags="$ld" -o dist\mazetrix-bench.exe .\cmd\mazetrix-bench
+          go build "-pgo=cmd/mazetrix/default.pgo" -trimpath "-buildvcs=false" "-ldflags=$ld" -o dist\mazetrix-windows-amd64.exe .\cmd\mazetrix
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go build -trimpath "-buildvcs=false" "-ldflags=$ld" -o dist\mazetrix-bench.exe .\cmd\mazetrix-bench
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $bytes = [System.IO.File]::ReadAllBytes("dist\mazetrix-windows-amd64.exe")
           $peOff = [BitConverter]::ToInt32($bytes, 0x3C)
           $optOff = $peOff + 24
@@ -230,9 +238,52 @@ jobs:
           Write-Host "[PE] MajorOS=${majOS}.${minOS} SubsysVer=${majSub}.${minSub}"
           if ($majSub -lt 10) { throw "Unexpected PE SubsysVer < 10.0" }
           .\dist\mazetrix-windows-amd64.exe version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           .\dist\mazetrix-windows-amd64.exe selftest -tells
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           .\dist\mazetrix-windows-amd64.exe selftest -suspect
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           .\dist\mazetrix-windows-amd64.exe selftest -scorecard
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $work = Join-Path $env:RUNNER_TEMP "mz-win-bench"
+          New-Item -ItemType Directory -Force -Path $work | Out-Null
+          $demoProc = Start-Process -FilePath .\dist\mazetrix-windows-amd64.exe -ArgumentList "demo-site","-listen","127.0.0.1:18081" -PassThru -WindowStyle Hidden
+          $gwCfgPath = Join-Path $work "gw.json"
+          $gwCfg = @{
+            mode = "gateway"
+            profile = "balanced"
+            listen = "127.0.0.1:18080"
+            upstream = "http://127.0.0.1:18081"
+            data_dir = (Join-Path $work "data")
+            secret = "ci-windows-bench-secret-0123456789abcdef01234567"
+            trusted_proxies = @("127.0.0.1/32")
+            scoring = @{ rate_limit = 1000000000; not_found_burst = 1000000000 }
+            detection = @{ ua_rotation = 0; verify_good_bots = $false }
+            admin = @{ listen = "127.0.0.1:19090" }
+          } | ConvertTo-Json -Depth 5
+          [System.IO.File]::WriteAllText($gwCfgPath, $gwCfg, [System.Text.UTF8Encoding]::new($false))
+          $gwProc = Start-Process -FilePath .\dist\mazetrix-windows-amd64.exe -ArgumentList "run","-config",$gwCfgPath -PassThru -WindowStyle Hidden
+          try {
+            $ready = $false
+            for ($i = 0; $i -lt 40; $i++) {
+              try {
+                $r = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:19090/healthz" -TimeoutSec 2
+                if ($r.StatusCode -eq 200) { $ready = $true; break }
+              } catch {}
+              Start-Sleep -Milliseconds 250
+            }
+            if (-not $ready) { throw "Windows gateway failed to start on 127.0.0.1:19090" }
+            $benchJson = & .\dist\mazetrix-bench.exe -url "http://127.0.0.1:18080/" -c 16 -d 2s -warm 300ms -mix -json
+            if ($LASTEXITCODE -ne 0) { throw "mazetrix-bench.exe failed with exit code $LASTEXITCODE" }
+            Write-Host ($benchJson | Out-String)
+            $bench = ($benchJson | Out-String) | ConvertFrom-Json
+            if ($bench.errors -ne 0 -or $bench.requests -lt 500) { throw "Unexpected Windows bench metrics: $benchJson" }
+          } finally {
+            if ($gwProc) { Stop-Process -Id $gwProc.Id -Force -ErrorAction SilentlyContinue }
+            if ($demoProc) { Stop-Process -Id $demoProc.Id -Force -ErrorAction SilentlyContinue }
+            Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
+          }
       - name: Verify native Windows Service (SCM), BOM-free JSON, T29 healthcheck & IIS csc.exe /langversion:5
         shell: pwsh
         run: |
