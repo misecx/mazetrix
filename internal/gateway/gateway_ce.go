@@ -10,6 +10,7 @@ import (
 
 type enterpriseGatewayState struct{}
 
+func (g *Gateway) EnableSelftestSandbox()                  {}
 func (g *Gateway) syncLicenseHosts([]string)               {}
 func (g *Gateway) isSiteEntitled() bool                    { return true }
 func (g *Gateway) hasLicenseAttached() bool                { return false }

@@ -188,6 +188,7 @@ func selftestCmd(args []string) error {
 			up.Close()
 			return err
 		}
+		gw.EnableSelftestSandbox()
 		srv := httptest.NewServer(gw)
 		baseURL = srv.URL
 		cleanup = func() {
@@ -602,6 +603,7 @@ func runTwelveTellAudit(baseURL, ephemSecret string) ([]TellCheck, error) {
 			cdTok := token.New(cdCfg.Secret)
 			cdMz := maze.New(cdCfg, cdTok, nil)
 			if cdGW, err := gateway.New(cdCfg, cdSt, cdTok, cdMz, decoy.New(cdCfg, cdTok, cdMz, cdSt), nil); err == nil {
+				cdGW.EnableSelftestSandbox()
 				cdRec := httptest.NewRecorder()
 				cdReq := httptest.NewRequest(http.MethodGet, "/.env", nil)
 				cdReq.RemoteAddr = "127.0.0.1:44123"
