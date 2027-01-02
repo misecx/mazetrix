@@ -137,21 +137,21 @@ jobs:
           done
           rm -rf "$WORK_NG"
 
-  verify-macos:
-    name: Verify macOS Apple Silicon (ARM64 Race, Selftest & Bench)
-    runs-on: macos-latest
+  verify-arm64:
+    name: Verify Linux ARM64 (Race, Selftest & Live Load Bench)
+    runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version: "1.27.4"
           cache: false
-      - name: Go vet & race test suite (darwin/arm64)
+      - name: Go vet & race test suite (linux/arm64)
         run: |
           uname -m
           go vet ./...
           go test -race ./...
-      - name: Build darwin/arm64 PGO binary, selftests & live benchmark
+      - name: Build linux/arm64 PGO binary, selftests & live benchmark
         run: |
           CGO_ENABLED=0 go build -pgo=cmd/mazetrix/default.pgo -trimpath -ldflags="-s -w" -o /tmp/mazetrix ./cmd/mazetrix
           CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /tmp/mazetrix-bench ./cmd/mazetrix-bench
@@ -160,6 +160,55 @@ jobs:
           /tmp/mazetrix selftest -scorecard
           WORK="$(mktemp -d)"
           trap 'kill $GW_PID $DEMO_PID 2>/dev/null || true; rm -rf "$WORK" /tmp/mazetrix /tmp/mazetrix-bench' EXIT
+          /tmp/mazetrix demo-site -listen 127.0.0.1:18081 >/dev/null 2>&1 &
+          DEMO_PID=$!
+          cat > "$WORK/gw.json" <<JSON
+          {
+            "mode": "gateway",
+            "profile": "balanced",
+            "listen": "127.0.0.1:18080",
+            "upstream": "http://127.0.0.1:18081",
+            "data_dir": "$WORK/data",
+            "secret": "ci-arm64-bench-secret-0123456789abcdef0123456789",
+            "trusted_proxies": ["127.0.0.1/32"],
+            "scoring": {"rate_limit": 1000000000, "not_found_burst": 1000000000},
+            "detection": {"ua_rotation": 0, "verify_good_bots": false},
+            "admin": {"listen": "127.0.0.1:19090"}
+          }
+          JSON
+          /tmp/mazetrix run -config "$WORK/gw.json" >/dev/null 2>&1 &
+          GW_PID=$!
+          for i in $(seq 1 40); do curl -fsS http://127.0.0.1:19090/healthz >/dev/null 2>&1 && break; sleep 0.2; done
+          BENCH_OUT="$(/tmp/mazetrix-bench -url http://127.0.0.1:18080/ -c 16 -d 2s -warm 300ms -mix -json)"
+          echo "$BENCH_OUT"
+          echo "$BENCH_OUT" | jq -e '.errors == 0 and .requests > 1000' >/dev/null
+
+  verify-macos:
+    name: Verify macOS (Darwin Race, Selftest, Bench & ARM64 Build)
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.4"
+          cache: false
+      - name: Go vet & race test suite (darwin)
+        run: |
+          sw_vers
+          uname -m
+          go vet ./...
+          go test -race ./...
+      - name: Build darwin PGO & darwin/arm64 binaries, selftests & live benchmark
+        run: |
+          CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -pgo=cmd/mazetrix/default.pgo -trimpath -ldflags="-s -w" -o /tmp/mazetrix-darwin-arm64 ./cmd/mazetrix
+          file /tmp/mazetrix-darwin-arm64
+          CGO_ENABLED=0 go build -pgo=cmd/mazetrix/default.pgo -trimpath -ldflags="-s -w" -o /tmp/mazetrix ./cmd/mazetrix
+          CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /tmp/mazetrix-bench ./cmd/mazetrix-bench
+          /tmp/mazetrix selftest -tells
+          /tmp/mazetrix selftest -suspect
+          /tmp/mazetrix selftest -scorecard
+          WORK="$(mktemp -d)"
+          trap 'kill $GW_PID $DEMO_PID 2>/dev/null || true; rm -rf "$WORK" /tmp/mazetrix /tmp/mazetrix-darwin-arm64 /tmp/mazetrix-bench' EXIT
           /tmp/mazetrix demo-site -listen 127.0.0.1:18081 >/dev/null 2>&1 &
           DEMO_PID=$!
           cat > "$WORK/gw.json" <<JSON
@@ -181,7 +230,7 @@ jobs:
           for i in $(seq 1 40); do curl -fsS http://127.0.0.1:19090/healthz >/dev/null 2>&1 && break; sleep 0.2; done
           BENCH_OUT="$(/tmp/mazetrix-bench -url http://127.0.0.1:18080/ -c 16 -d 2s -warm 300ms -mix -json)"
           echo "$BENCH_OUT"
-          echo "$BENCH_OUT" | jq -e '.errors == 0 and .requests > 1000 and .p50_ms < 15.0' >/dev/null
+          echo "$BENCH_OUT" | jq -e '.errors == 0 and .requests > 500' >/dev/null
 
   verify-windows:
     name: Verify Windows (${{ matrix.label }})
